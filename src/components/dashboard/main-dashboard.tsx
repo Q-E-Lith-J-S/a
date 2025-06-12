@@ -116,66 +116,61 @@ export default function MainDashboard() {
   const handleUpdateOrderStatus = useCallback((orderId: string, newStatus: OrderStatus) => {
     const lockKey = `${orderId}-${newStatus}`;
     if (orderUpdateLockRef.current.has(lockKey)) {
-      // console.warn(`Update for ${lockKey} already processing, skipping.`);
       return; 
     }
     orderUpdateLockRef.current.add(lockKey);
 
     let showRestockToast = false;
     let showDeductStockToast = false;
-    let toastOrderShortId = '';
+    
+    const orderToUpdate = orders.find(o => o.id === orderId);
+    if (!orderToUpdate) {
+      orderUpdateLockRef.current.delete(lockKey);
+      return;
+    }
 
-    setOrders(prevOrders => {
-      const orderIndex = prevOrders.findIndex(o => o.id === orderId);
-      if (orderIndex === -1) {
-        orderUpdateLockRef.current.delete(lockKey); // Release lock if order not found
-        return prevOrders;
+    const originalStatus = orderToUpdate.deliveryStatus;
+    const toastOrderShortId = orderToUpdate.id.substring(0,6);
+    let nextItemsState: Item[] | null = null;
+
+    if (originalStatus !== newStatus) {
+      if (newStatus === 'returned') {
+        nextItemsState = items.map(invItem => {
+          const orderItemDetail = orderToUpdate.items.find(oi => oi.itemId === invItem.id);
+          if (orderItemDetail) {
+            return {
+              ...invItem,
+              quantityInStock: invItem.quantityInStock + orderItemDetail.quantity,
+            };
+          }
+          return invItem;
+        });
+        showRestockToast = true;
+      } else if (originalStatus === 'returned') { // Moving from 'returned' to something else
+        nextItemsState = items.map(invItem => {
+          const orderItemDetail = orderToUpdate.items.find(oi => oi.itemId === invItem.id);
+          if (orderItemDetail) {
+            return {
+              ...invItem,
+              quantityInStock: invItem.quantityInStock - orderItemDetail.quantity,
+            };
+          }
+          return invItem;
+        });
+        showDeductStockToast = true;
       }
+    }
 
-      const updatedOrders = [...prevOrders];
-      const orderToUpdate = { ...updatedOrders[orderIndex] };
-      const originalStatus = orderToUpdate.deliveryStatus;
-      toastOrderShortId = orderToUpdate.id.substring(0,6);
+    if (nextItemsState) {
+      setItems(nextItemsState);
+    }
 
-      if (originalStatus !== newStatus) {
-        if (newStatus === 'returned') {
-          setItems(currentItems => {
-            const newItemsState = [...currentItems];
-            orderToUpdate.items.forEach(orderItem => {
-              const itemIndex = newItemsState.findIndex(invItem => invItem.id === orderItem.itemId);
-              if (itemIndex !== -1) {
-                newItemsState[itemIndex] = {
-                  ...newItemsState[itemIndex],
-                  quantityInStock: newItemsState[itemIndex].quantityInStock + orderItem.quantity,
-                };
-              }
-            });
-            return newItemsState;
-          });
-          showRestockToast = true;
-        } else if (originalStatus === 'returned') {
-          setItems(currentItems => {
-            const newItemsState = [...currentItems];
-            orderToUpdate.items.forEach(orderItem => {
-              const itemIndex = newItemsState.findIndex(invItem => invItem.id === orderItem.itemId);
-              if (itemIndex !== -1) {
-                newItemsState[itemIndex] = {
-                  ...newItemsState[itemIndex],
-                  quantityInStock: newItemsState[itemIndex].quantityInStock - orderItem.quantity,
-                };
-              }
-            });
-            return newItemsState;
-          });
-          showDeductStockToast = true;
-        }
-      }
-      
-      updatedOrders[orderIndex] = { ...orderToUpdate, deliveryStatus: newStatus };
-      return updatedOrders;
-    });
-
-    // Show toasts after state update calls
+    setOrders(prevOrders => 
+      prevOrders.map(o => 
+        o.id === orderId ? { ...o, deliveryStatus: newStatus } : o
+      )
+    );
+    
     if (showRestockToast) {
       toast({
         title: "تم إرجاع المنتجات",
@@ -189,12 +184,11 @@ export default function MainDashboard() {
       });
     }
     
-    // Release the lock after a short delay
     setTimeout(() => {
       orderUpdateLockRef.current.delete(lockKey);
-    }, 200); // Adjusted delay
+    }, 300);
 
-  }, [toast]);
+  }, [orders, items, toast]);
 
 
   const inventoryItems = items.filter(item => item.quantityInStock > 0);
