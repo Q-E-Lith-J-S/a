@@ -20,7 +20,6 @@ export default function MainDashboard() {
   const [isMounted, setIsMounted] = useState(false);
   const { toast } = useToast();
 
-  // Load data from localStorage on mount
   useEffect(() => {
     setIsMounted(true);
     const storedItems = localStorage.getItem(LOCAL_STORAGE_ITEMS_KEY);
@@ -33,14 +32,12 @@ export default function MainDashboard() {
     }
   }, []);
 
-  // Save items to localStorage whenever they change
   useEffect(() => {
     if (isMounted) {
       localStorage.setItem(LOCAL_STORAGE_ITEMS_KEY, JSON.stringify(items));
     }
   }, [items, isMounted]);
 
-  // Save orders to localStorage whenever they change
   useEffect(() => {
     if (isMounted) {
       localStorage.setItem(LOCAL_STORAGE_ORDERS_KEY, JSON.stringify(orders));
@@ -52,7 +49,7 @@ export default function MainDashboard() {
       ...itemData,
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
-      quantityInStock: 0, // New items start with 0 stock, purchased separately
+      quantityInStock: 0,
     };
     setItems(prevItems => [newItem, ...prevItems]);
   }, []);
@@ -75,10 +72,11 @@ export default function MainDashboard() {
       totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
       return {
         ...orderItem,
-        purchasePriceAtSale: inventoryItem.purchasePrice, // Ensure this is correctly set
+        purchasePriceAtSale: inventoryItem.purchasePrice,
       };
     });
-
+    
+    // orderData.totalSalePrice is now the net price after discount
     const totalProfit = orderData.totalSalePrice - totalPurchaseCost;
     
     const newOrder: Order = {
@@ -88,27 +86,28 @@ export default function MainDashboard() {
       items: updatedOrderItems,
       totalPurchaseCost,
       totalProfit,
+      discountAmount: orderData.discountAmount || 0,
       calculatedTotalSalePrice: orderData.items.reduce((sum, currentItem) => {
         const inventoryItem = items.find(i => i.id === currentItem.itemId);
         if (!inventoryItem) return sum;
-        const price = orderData.saleChannel === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
-        return sum + (price * currentItem.quantity);
+        // This price is based on saleChannel, used to calculate pre-discount total
+        const pricePerUnit = orderData.saleChannel === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
+        return sum + (pricePerUnit * currentItem.quantity);
       },0)
     };
 
-    // Deduct stock
     setItems(prevItems => {
-      const newItems = [...prevItems];
+      const newItemsState = [...prevItems];
       newOrder.items.forEach(orderItem => {
-        const itemIndex = newItems.findIndex(invItem => invItem.id === orderItem.itemId);
+        const itemIndex = newItemsState.findIndex(invItem => invItem.id === orderItem.itemId);
         if (itemIndex !== -1) {
-          newItems[itemIndex] = {
-            ...newItems[itemIndex],
-            quantityInStock: newItems[itemIndex].quantityInStock - orderItem.quantity,
+          newItemsState[itemIndex] = {
+            ...newItemsState[itemIndex],
+            quantityInStock: newItemsState[itemIndex].quantityInStock - orderItem.quantity,
           };
         }
       });
-      return newItems;
+      return newItemsState;
     });
 
     setOrders(prevOrders => [newOrder, ...prevOrders]);
@@ -116,7 +115,8 @@ export default function MainDashboard() {
 
   const handleUpdateOrderStatus = useCallback((orderId: string, newStatus: OrderStatus) => {
     let showRestockToast = false;
-    let originalOrderForToast: Order | undefined;
+    let showDeductStockToast = false;
+    let toastOrderShortId = '';
 
     setOrders(prevOrders => {
       const orderIndex = prevOrders.findIndex(o => o.id === orderId);
@@ -124,33 +124,59 @@ export default function MainDashboard() {
 
       const updatedOrders = [...prevOrders];
       const orderToUpdate = { ...updatedOrders[orderIndex] };
-      originalOrderForToast = orderToUpdate; // Capture for toast message later
-      
-      if (newStatus === 'returned' && orderToUpdate.deliveryStatus !== 'returned') {
-        showRestockToast = true; // Mark that a toast should be shown
-        setItems(prevItems => {
-          const newItems = [...prevItems];
-          orderToUpdate.items.forEach(orderItem => {
-            const itemIndex = newItems.findIndex(invItem => invItem.id === orderItem.itemId);
-            if (itemIndex !== -1) {
-              newItems[itemIndex] = {
-                ...newItems[itemIndex],
-                quantityInStock: newItems[itemIndex].quantityInStock + orderItem.quantity,
-              };
-            }
+      const originalStatus = orderToUpdate.deliveryStatus;
+      toastOrderShortId = orderToUpdate.id.substring(0,6);
+
+      if (originalStatus !== newStatus) {
+        if (newStatus === 'returned' && originalStatus !== 'returned') {
+          // Restock inventory
+          setItems(prevItems => {
+            const newItemsState = [...prevItems];
+            orderToUpdate.items.forEach(orderItem => {
+              const itemIndex = newItemsState.findIndex(invItem => invItem.id === orderItem.itemId);
+              if (itemIndex !== -1) {
+                newItemsState[itemIndex] = {
+                  ...newItemsState[itemIndex],
+                  quantityInStock: newItemsState[itemIndex].quantityInStock + orderItem.quantity,
+                };
+              }
+            });
+            return newItemsState;
           });
-          return newItems;
-        });
+          showRestockToast = true;
+        } else if (originalStatus === 'returned' && (newStatus === 'pending' || newStatus === 'delivered')) {
+          // Deduct inventory again
+          setItems(prevItems => {
+            const newItemsState = [...prevItems];
+            orderToUpdate.items.forEach(orderItem => {
+              const itemIndex = newItemsState.findIndex(invItem => invItem.id === orderItem.itemId);
+              if (itemIndex !== -1) {
+                newItemsState[itemIndex] = {
+                  ...newItemsState[itemIndex],
+                  quantityInStock: newItemsState[itemIndex].quantityInStock - orderItem.quantity,
+                };
+              }
+            });
+            return newItemsState;
+          });
+          showDeductStockToast = true;
+        }
       }
       
       updatedOrders[orderIndex] = { ...orderToUpdate, deliveryStatus: newStatus };
       return updatedOrders;
     });
 
-    if (showRestockToast && originalOrderForToast) {
+    if (showRestockToast) {
       toast({
         title: "تم إرجاع المنتجات",
-        description: `تم إرجاع كميات منتجات الطلب #${originalOrderForToast.id.substring(0,6)} إلى المخزون.`,
+        description: `تم إرجاع كميات منتجات الطلب #${toastOrderShortId} إلى المخزون.`,
+      });
+    }
+    if (showDeductStockToast) {
+      toast({
+        title: "تم خصم المنتجات",
+        description: `تم خصم كميات منتجات الطلب #${toastOrderShortId} من المخزون مجددًا.`,
       });
     }
   }, [toast]);

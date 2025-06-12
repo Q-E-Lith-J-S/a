@@ -39,10 +39,18 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
               <p><strong>رقم الهاتف:</strong> {order.phoneNumber || 'غير متوفر'}</p>
               <p className="md:col-span-2"><strong>ملاحظات:</strong> {order.notes || 'لا يوجد'}</p>
             </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 p-4 bg-accent/20 rounded-lg">
+                <p><strong>المجموع قبل الخصم:</strong> {order.calculatedTotalSalePrice.toLocaleString()} د.ع</p>
+                {order.discountAmount && order.discountAmount > 0 && (
+                    <p><strong>الخصم:</strong> {order.discountAmount.toLocaleString()} د.ع</p>
+                )}
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center mt-4">
               <div className="p-3 bg-red-100 text-red-800 rounded-lg"><strong className="block">إجمالي الشراء</strong>{order.totalPurchaseCost.toLocaleString()} د.ع</div>
-              <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">إجمالي البيع</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
+              <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">إجمالي البيع (الصافي)</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
               <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">إجمالي الربح</strong>{order.totalProfit.toLocaleString()} د.ع</div>
             </div>
 
@@ -63,9 +71,8 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
                   </div>
                   <div className="flex-1">
                     <p className="font-semibold text-foreground">{item.itemName} (x{item.quantity})</p>
-                    <p className="text-xs text-muted-foreground">سعر البيع للوحدة: {item.priceAtSale.toLocaleString()} د.ع</p>
+                    <p className="text-xs text-muted-foreground">سعر البيع للوحدة (قبل الخصم الكلي): {item.priceAtSale.toLocaleString()} د.ع</p>
                     <p className="text-xs text-muted-foreground">سعر الشراء للوحدة: {item.purchasePriceAtSale.toLocaleString()} د.ع</p>
-                    <p className="text-xs font-medium text-green-600">ربح الوحدة: {(item.priceAtSale - item.purchasePriceAtSale).toLocaleString()} د.ع</p>
                   </div>
                 </li>
               ))}

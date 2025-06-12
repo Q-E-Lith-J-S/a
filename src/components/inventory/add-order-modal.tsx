@@ -29,38 +29,46 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
   const [customerName, setCustomerName] = useState('');
   const [saleChannel, setSaleChannel] = useState<'client' | 'customer'>('customer');
   const [selectedProducts, setSelectedProducts] = useState<SelectedProductForOrder[]>([]);
+  const [discount, setDiscount] = useState('');
   const [manualTotalSalePrice, setManualTotalSalePrice] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [notes, setNotes] = useState('');
-  const [calculatedPrice, setCalculatedPrice] = useState(0);
+  const [calculatedSubtotal, setCalculatedSubtotal] = useState(0);
+  const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
 
   useEffect(() => {
     if (isOpen) {
-      // Reset form state when modal opens
       setCustomerName('');
       setSaleChannel('customer');
       setSelectedProducts([]);
+      setDiscount('');
       setManualTotalSalePrice('');
       setPhoneNumber('');
       setNotes('');
-      setCalculatedPrice(0);
+      setCalculatedSubtotal(0);
+      setPriceAfterDiscount(0);
     }
   }, [isOpen]);
   
   useEffect(() => {
-    let total = 0;
+    let subtotal = 0;
     selectedProducts.forEach(prod => {
       const inventoryItem = inventoryItems.find(item => item.id === prod.itemId);
       if (inventoryItem) {
         const price = saleChannel === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
-        total += price * prod.quantity;
+        subtotal += price * prod.quantity;
       }
     });
-    setCalculatedPrice(total);
-    if (!manualTotalSalePrice || parseFloat(manualTotalSalePrice) === 0) { // only auto-update if manual is not set or 0
-      setManualTotalSalePrice(total.toFixed(2));
+    setCalculatedSubtotal(subtotal);
+
+    const parsedDiscount = parseFloat(discount || '0');
+    const currentPriceAfterDiscount = subtotal - parsedDiscount;
+    setPriceAfterDiscount(currentPriceAfterDiscount);
+
+    if (!manualTotalSalePrice || parseFloat(manualTotalSalePrice) === 0) {
+      setManualTotalSalePrice(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(2) : '0');
     }
-  }, [selectedProducts, saleChannel, inventoryItems, manualTotalSalePrice]);
+  }, [selectedProducts, saleChannel, inventoryItems, discount, manualTotalSalePrice]);
 
 
   const handleAddProductToOrder = (itemId: string) => {
@@ -71,7 +79,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
         itemName: itemToAdd.name,
         quantity: 1,
         priceAtSale: saleChannel === 'client' ? itemToAdd.clientSalePrice : itemToAdd.customerSalePrice,
-        purchasePriceAtSale: itemToAdd.purchasePrice, // This will be used later for profit calculation
+        purchasePriceAtSale: itemToAdd.purchasePrice,
         imageUrl: itemToAdd.imageUrl,
         maxQuantity: itemToAdd.quantityInStock,
       }]);
@@ -85,7 +93,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
   const handleQuantityChange = (itemId: string, newQuantity: number) => {
     setSelectedProducts(prev => prev.map(p =>
       p.itemId === itemId ? { ...p, quantity: Math.max(0, Math.min(newQuantity, p.maxQuantity)) } : p
-    ).filter(p => p.quantity > 0)); // Remove if quantity becomes 0
+    ).filter(p => p.quantity > 0)); 
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -99,13 +107,15 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
       return;
     }
 
-    const finalTotalSalePrice = parseFloat(manualTotalSalePrice) || calculatedPrice;
+    const finalTotalSalePriceForOrder = parseFloat(manualTotalSalePrice) || priceAfterDiscount;
+    const orderDiscountAmount = parseFloat(discount || '0');
 
     onAddOrder({
       customerName,
       saleChannel,
-      items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData), // strip maxQuantity before saving
-      totalSalePrice: finalTotalSalePrice,
+      items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData),
+      totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
+      discountAmount: orderDiscountAmount,
       deliveryStatus: 'pending',
       phoneNumber: phoneNumber || undefined,
       notes: notes || undefined,
@@ -186,15 +196,31 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
           </div>
           
           <div>
+            <Label htmlFor="calculatedSubtotalDisplay">المجموع الفرعي (محسوب)</Label>
+            <Input id="calculatedSubtotalDisplay" type="text" value={`${calculatedSubtotal.toLocaleString()} د.ع`} readOnly className="bg-muted/30" />
+          </div>
+
+          <div>
+            <Label htmlFor="discount">الخصم (اختياري)</Label>
+            <Input 
+              id="discount" 
+              type="number" 
+              value={discount} 
+              onChange={(e) => setDiscount(e.target.value)} 
+              placeholder="أدخل قيمة الخصم"
+            />
+          </div>
+          
+          <div>
             <Label htmlFor="manualTotalSalePrice">
-              مجموع سعر البيع (محسوب: <span className="font-bold text-primary">{calculatedPrice.toLocaleString()} د.ع</span>)
+              مجموع سعر البيع النهائي (المحسوب بعد الخصم: <span className="font-bold text-primary">{priceAfterDiscount >= 0 ? priceAfterDiscount.toLocaleString() : '0'} د.ع</span>)
             </Label>
             <Input 
               id="manualTotalSalePrice" 
               type="number" 
               value={manualTotalSalePrice} 
               onChange={(e) => setManualTotalSalePrice(e.target.value)} 
-              placeholder="تغيير السعر الافتراضي إن أردت"
+              placeholder="يمكنك تغيير السعر النهائي هنا إذا أردت"
             />
           </div>
 

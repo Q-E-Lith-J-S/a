@@ -26,10 +26,11 @@ export interface Order {
   id: string;
   customerName: string;
   saleChannel: 'client' | 'customer';
-  totalSalePrice: number; // Could be auto-calculated or manually overridden
-  calculatedTotalSalePrice: number; // Store the auto-calculated one for reference
+  totalSalePrice: number; // Final price after any discount, this is what the customer pays.
+  calculatedTotalSalePrice: number; // Auto-calculated price of items before discount (for reference on the order if needed)
+  discountAmount?: number; // The amount of discount applied
   totalPurchaseCost: number; // Sum of purchasePriceAtSale * quantity for all items
-  totalProfit: number; // totalSalePrice - totalPurchaseCost
+  totalProfit: number; // totalSalePrice (net) - totalPurchaseCost
   phoneNumber?: string;
   notes?: string;
   deliveryStatus: OrderStatus;
