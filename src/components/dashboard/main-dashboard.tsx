@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { Item, Order, OrderStatus } from '@/types';
 import DashboardHeader from './dashboard-header';
 import ItemsTabContent from '../items/items-tab-content';
@@ -19,6 +19,8 @@ export default function MainDashboard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [isMounted, setIsMounted] = useState(false);
   const { toast } = useToast();
+  const orderUpdateLockRef = useRef<Set<string>>(new Set());
+
 
   useEffect(() => {
     setIsMounted(true);
@@ -76,7 +78,6 @@ export default function MainDashboard() {
       };
     });
     
-    // orderData.totalSalePrice is now the net price after discount
     const totalProfit = orderData.totalSalePrice - totalPurchaseCost;
     
     const newOrder: Order = {
@@ -90,7 +91,6 @@ export default function MainDashboard() {
       calculatedTotalSalePrice: orderData.items.reduce((sum, currentItem) => {
         const inventoryItem = items.find(i => i.id === currentItem.itemId);
         if (!inventoryItem) return sum;
-        // This price is based on saleChannel, used to calculate pre-discount total
         const pricePerUnit = orderData.saleChannel === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
         return sum + (pricePerUnit * currentItem.quantity);
       },0)
@@ -114,13 +114,23 @@ export default function MainDashboard() {
   }, [items]);
 
   const handleUpdateOrderStatus = useCallback((orderId: string, newStatus: OrderStatus) => {
+    const lockKey = `${orderId}-${newStatus}`;
+    if (orderUpdateLockRef.current.has(lockKey)) {
+      // console.warn(`Update for ${lockKey} already processing, skipping.`);
+      return; 
+    }
+    orderUpdateLockRef.current.add(lockKey);
+
     let showRestockToast = false;
     let showDeductStockToast = false;
     let toastOrderShortId = '';
 
     setOrders(prevOrders => {
       const orderIndex = prevOrders.findIndex(o => o.id === orderId);
-      if (orderIndex === -1) return prevOrders;
+      if (orderIndex === -1) {
+        orderUpdateLockRef.current.delete(lockKey); // Release lock if order not found
+        return prevOrders;
+      }
 
       const updatedOrders = [...prevOrders];
       const orderToUpdate = { ...updatedOrders[orderIndex] };
@@ -128,10 +138,9 @@ export default function MainDashboard() {
       toastOrderShortId = orderToUpdate.id.substring(0,6);
 
       if (originalStatus !== newStatus) {
-        if (newStatus === 'returned' && originalStatus !== 'returned') {
-          // Restock inventory
-          setItems(prevItems => {
-            const newItemsState = [...prevItems];
+        if (newStatus === 'returned') {
+          setItems(currentItems => {
+            const newItemsState = [...currentItems];
             orderToUpdate.items.forEach(orderItem => {
               const itemIndex = newItemsState.findIndex(invItem => invItem.id === orderItem.itemId);
               if (itemIndex !== -1) {
@@ -144,10 +153,9 @@ export default function MainDashboard() {
             return newItemsState;
           });
           showRestockToast = true;
-        } else if (originalStatus === 'returned' && (newStatus === 'pending' || newStatus === 'delivered')) {
-          // Deduct inventory again
-          setItems(prevItems => {
-            const newItemsState = [...prevItems];
+        } else if (originalStatus === 'returned') {
+          setItems(currentItems => {
+            const newItemsState = [...currentItems];
             orderToUpdate.items.forEach(orderItem => {
               const itemIndex = newItemsState.findIndex(invItem => invItem.id === orderItem.itemId);
               if (itemIndex !== -1) {
@@ -167,6 +175,7 @@ export default function MainDashboard() {
       return updatedOrders;
     });
 
+    // Show toasts after state update calls
     if (showRestockToast) {
       toast({
         title: "تم إرجاع المنتجات",
@@ -179,6 +188,12 @@ export default function MainDashboard() {
         description: `تم خصم كميات منتجات الطلب #${toastOrderShortId} من المخزون مجددًا.`,
       });
     }
+    
+    // Release the lock after a short delay
+    setTimeout(() => {
+      orderUpdateLockRef.current.delete(lockKey);
+    }, 200); // Adjusted delay
+
   }, [toast]);
 
 
@@ -217,3 +232,4 @@ export default function MainDashboard() {
     </div>
   );
 }
+
