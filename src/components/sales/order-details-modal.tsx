@@ -1,7 +1,8 @@
+
 'use client';
 
 import type React from 'react';
-import type { Order } from '@/types';
+import type { Order, OrderDivisionStatus } from '@/types';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -22,13 +23,18 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
     returned: 'راجع',
   };
 
+  const divisionStatusTextMap: Record<OrderDivisionStatus, string> = {
+    divided: 'تم التقسيم',
+    not_divided: 'لم يتم التقسيم',
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
       <DialogContent className="sm:max-w-2xl max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">تفاصيل الطلب #{order.id.substring(0, 6)}</DialogTitle>
           <DialogDescription>
-            حالة الطلب: <span className="font-semibold">{statusTextMap[order.deliveryStatus]}</span> - تاريخ الطلب: {new Date(order.createdAt).toLocaleString('ar-EG')}
+            حالة التوصيل: <span className="font-semibold">{statusTextMap[order.deliveryStatus]}</span> - حالة التقسيم: <span className="font-semibold">{divisionStatusTextMap[order.divisionStatus || 'not_divided']}</span> - تاريخ الطلب: {new Date(order.createdAt).toLocaleString('ar-EG')}
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="max-h-[calc(90vh-250px)] p-1">

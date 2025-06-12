@@ -1,21 +1,23 @@
+
 'use client';
 
 import type React from 'react';
 import { useState } from 'react';
-import type { Order, OrderStatus } from '@/types';
+import type { Order, OrderStatus, OrderDivisionStatus } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Info, FileSpreadsheet } from 'lucide-react';
+import { Info, FileSpreadsheet, DivideCircle, CheckCircle2 } from 'lucide-react';
 
 interface SalesTabContentProps {
   orders: Order[];
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
+  onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
 }
 
-export default function SalesTabContent({ orders, onUpdateOrderStatus }: SalesTabContentProps) {
+export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateOrderDivisionStatus }: SalesTabContentProps) {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
 
@@ -33,10 +35,23 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus }: SalesTa
     }
   };
   
+  const getDivisionStatusColor = (status?: OrderDivisionStatus) => {
+    switch (status) {
+      case 'divided': return 'bg-blue-500 hover:bg-blue-600';
+      case 'not_divided': return 'bg-slate-500 hover:bg-slate-600';
+      default: return 'bg-gray-500 hover:bg-gray-600';
+    }
+  };
+
   const statusTextMap: Record<OrderStatus, string> = {
     pending: 'قيد التوصيل',
     delivered: 'واصل',
     returned: 'راجع',
+  };
+  
+  const divisionStatusTextMap: Record<OrderDivisionStatus, string> = {
+    divided: 'تم التقسيم',
+    not_divided: 'لم يتم التقسيم',
   };
 
 
@@ -57,7 +72,8 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus }: SalesTa
                 <TableHead>السعر الإجمالي</TableHead>
                 <TableHead>الربح</TableHead>
                 <TableHead>تاريخ الطلب</TableHead>
-                <TableHead>الحالة</TableHead>
+                <TableHead>حالة التوصيل</TableHead>
+                <TableHead>حالة التقسيم</TableHead>
                 <TableHead className="text-center">تفاصيل</TableHead>
               </TableRow>
             </TableHeader>
@@ -81,9 +97,32 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus }: SalesTa
                             <SelectValue placeholder="تغيير الحالة" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="pending">قيد التوصيل</SelectItem>
-                            <SelectItem value="delivered">واصل</SelectItem>
-                            <SelectItem value="returned">راجع</SelectItem>
+                            <SelectItem value="pending">{statusTextMap.pending}</SelectItem>
+                            <SelectItem value="delivered">{statusTextMap.delivered}</SelectItem>
+                            <SelectItem value="returned">{statusTextMap.returned}</SelectItem>
+                        </SelectContent>
+                    </Select>
+                  </TableCell>
+                  <TableCell>
+                    <Select 
+                        dir="rtl"
+                        value={order.divisionStatus || 'not_divided'}
+                        onValueChange={(newDivStatus: OrderDivisionStatus) => onUpdateOrderDivisionStatus(order.id, newDivStatus)}
+                    >
+                        <SelectTrigger className={`w-[140px] text-xs text-white font-semibold border-0 ${getDivisionStatusColor(order.divisionStatus)} focus:ring-0`}>
+                            <SelectValue placeholder="تغيير حالة التقسيم" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="not_divided">
+                                <div className="flex items-center">
+                                    <DivideCircle className="ms-2 h-4 w-4 opacity-70" /> {divisionStatusTextMap.not_divided}
+                                </div>
+                            </SelectItem>
+                            <SelectItem value="divided">
+                                <div className="flex items-center">
+                                    <CheckCircle2 className="ms-2 h-4 w-4 opacity-70" /> {divisionStatusTextMap.divided}
+                                </div>
+                            </SelectItem>
                         </SelectContent>
                     </Select>
                   </TableCell>

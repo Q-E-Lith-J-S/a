@@ -1,3 +1,4 @@
+
 export interface Item {
   id: string;
   name: string;
@@ -21,6 +22,7 @@ export interface OrderItem {
 }
 
 export type OrderStatus = 'pending' | 'delivered' | 'returned';
+export type OrderDivisionStatus = 'divided' | 'not_divided';
 
 export interface Order {
   id: string;
@@ -34,6 +36,7 @@ export interface Order {
   phoneNumber?: string;
   notes?: string;
   deliveryStatus: OrderStatus;
+  divisionStatus: OrderDivisionStatus; // Added new field, default to 'not_divided'
   items: OrderItem[];
   createdAt: string; // ISO date string
 }

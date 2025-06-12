@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { Item, Order, OrderStatus } from '@/types';
+import type { Item, Order, OrderStatus, OrderDivisionStatus } from '@/types';
 import DashboardHeader from './dashboard-header';
 import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
@@ -30,7 +30,13 @@ export default function MainDashboard() {
     }
     const storedOrders = localStorage.getItem(LOCAL_STORAGE_ORDERS_KEY);
     if (storedOrders) {
-      setOrders(JSON.parse(storedOrders));
+      // Ensure divisionStatus has a default for older orders
+      const parsedOrders: Order[] = JSON.parse(storedOrders);
+      const ordersWithDefaults = parsedOrders.map(order => ({
+        ...order,
+        divisionStatus: order.divisionStatus || 'not_divided'
+      }));
+      setOrders(ordersWithDefaults);
     }
   }, []);
 
@@ -88,6 +94,7 @@ export default function MainDashboard() {
       totalPurchaseCost,
       totalProfit,
       discountAmount: orderData.discountAmount || 0,
+      divisionStatus: orderData.divisionStatus || 'not_divided',
       calculatedTotalSalePrice: orderData.items.reduce((sum, currentItem) => {
         const inventoryItem = items.find(i => i.id === currentItem.itemId);
         if (!inventoryItem) return sum;
@@ -114,15 +121,12 @@ export default function MainDashboard() {
   }, [items]);
 
   const handleUpdateOrderStatus = useCallback((orderId: string, newStatus: OrderStatus) => {
-    const lockKey = `${orderId}-${newStatus}`;
+    const lockKey = `status-${orderId}-${newStatus}`;
     if (orderUpdateLockRef.current.has(lockKey)) {
-      return; 
+      return;
     }
     orderUpdateLockRef.current.add(lockKey);
 
-    let showRestockToast = false;
-    let showDeductStockToast = false;
-    
     const orderToUpdate = orders.find(o => o.id === orderId);
     if (!orderToUpdate) {
       orderUpdateLockRef.current.delete(lockKey);
@@ -130,65 +134,66 @@ export default function MainDashboard() {
     }
 
     const originalStatus = orderToUpdate.deliveryStatus;
+    let itemsModified = false;
+    let showRestockToast = false;
+    let showDeductStockToast = false;
     const toastOrderShortId = orderToUpdate.id.substring(0,6);
-    let nextItemsState: Item[] | null = null;
 
     if (originalStatus !== newStatus) {
-      if (newStatus === 'returned') {
-        nextItemsState = items.map(invItem => {
-          const orderItemDetail = orderToUpdate.items.find(oi => oi.itemId === invItem.id);
-          if (orderItemDetail) {
-            return {
-              ...invItem,
-              quantityInStock: invItem.quantityInStock + orderItemDetail.quantity,
-            };
+      const updatedItems = items.map(invItem => {
+        const orderItemDetail = orderToUpdate.items.find(oi => oi.itemId === invItem.id);
+        if (orderItemDetail) {
+          let newQuantityInStock = invItem.quantityInStock;
+          if (newStatus === 'returned' && originalStatus !== 'returned') {
+            newQuantityInStock += orderItemDetail.quantity;
+            itemsModified = true;
+            showRestockToast = true;
+          } else if (newStatus !== 'returned' && originalStatus === 'returned') {
+            newQuantityInStock -= orderItemDetail.quantity;
+            itemsModified = true;
+            showDeductStockToast = true;
           }
-          return invItem;
-        });
-        showRestockToast = true;
-      } else if (originalStatus === 'returned') { // Moving from 'returned' to something else
-        nextItemsState = items.map(invItem => {
-          const orderItemDetail = orderToUpdate.items.find(oi => oi.itemId === invItem.id);
-          if (orderItemDetail) {
-            return {
-              ...invItem,
-              quantityInStock: invItem.quantityInStock - orderItemDetail.quantity,
-            };
-          }
-          return invItem;
-        });
-        showDeductStockToast = true;
+          return { ...invItem, quantityInStock: newQuantityInStock };
+        }
+        return invItem;
+      });
+
+      if (itemsModified) {
+        setItems(updatedItems);
       }
     }
 
-    if (nextItemsState) {
-      setItems(nextItemsState);
-    }
-
-    setOrders(prevOrders => 
-      prevOrders.map(o => 
+    setOrders(prevOrders =>
+      prevOrders.map(o =>
         o.id === orderId ? { ...o, deliveryStatus: newStatus } : o
       )
     );
-    
+
     if (showRestockToast) {
-      toast({
+       toast({
         title: "تم إرجاع المنتجات",
         description: `تم إرجاع كميات منتجات الطلب #${toastOrderShortId} إلى المخزون.`,
       });
     }
     if (showDeductStockToast) {
-      toast({
+       toast({
         title: "تم خصم المنتجات",
         description: `تم خصم كميات منتجات الطلب #${toastOrderShortId} من المخزون مجددًا.`,
       });
     }
-    
+
     setTimeout(() => {
       orderUpdateLockRef.current.delete(lockKey);
     }, 300);
-
   }, [orders, items, toast]);
+
+  const handleUpdateOrderDivisionStatus = useCallback((orderId: string, newDivisionStatus: OrderDivisionStatus) => {
+    setOrders(prevOrders =>
+      prevOrders.map(o =>
+        o.id === orderId ? { ...o, divisionStatus: newDivisionStatus } : o
+      )
+    );
+  }, []);
 
 
   const inventoryItems = items.filter(item => item.quantityInStock > 0);
@@ -219,11 +224,14 @@ export default function MainDashboard() {
             <InventoryTabContent inventoryItems={inventoryItems} onAddOrder={handleAddOrder} />
           </TabsContent>
           <TabsContent value="sales">
-            <SalesTabContent orders={orders} onUpdateOrderStatus={handleUpdateOrderStatus} />
+            <SalesTabContent 
+              orders={orders} 
+              onUpdateOrderStatus={handleUpdateOrderStatus}
+              onUpdateOrderDivisionStatus={handleUpdateOrderDivisionStatus}
+            />
           </TabsContent>
         </Tabs>
       </main>
     </div>
   );
 }
-

@@ -1,8 +1,9 @@
+
 'use client';
 
 import type React from 'react';
 import { useState, type FormEvent, useEffect } from 'react';
-import type { Item, Order, OrderItem } from '@/types';
+import type { Item, Order, OrderItem, OrderDivisionStatus } from '@/types';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -117,6 +118,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
       totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
       discountAmount: orderDiscountAmount,
       deliveryStatus: 'pending',
+      divisionStatus: 'not_divided', // Default division status
       phoneNumber: phoneNumber || undefined,
       notes: notes || undefined,
     });
