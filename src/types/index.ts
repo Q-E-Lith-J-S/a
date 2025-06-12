@@ -23,6 +23,7 @@ export interface OrderItem {
 
 export type OrderStatus = 'pending' | 'delivered' | 'returned';
 export type OrderDivisionStatus = 'divided' | 'not_divided';
+export type SalesFilterType = OrderStatus | OrderDivisionStatus | 'all';
 
 export interface Order {
   id: string;

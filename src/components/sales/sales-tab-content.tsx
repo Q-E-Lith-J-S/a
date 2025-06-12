@@ -2,14 +2,15 @@
 'use client';
 
 import type React from 'react';
-import { useState } from 'react';
-import type { Order, OrderStatus, OrderDivisionStatus } from '@/types';
+import { useState, useMemo } from 'react';
+import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Info, FileSpreadsheet, DivideCircle, CheckCircle2 } from 'lucide-react';
+import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, FilterX } from 'lucide-react';
 
 interface SalesTabContentProps {
   orders: Order[];
@@ -17,14 +18,54 @@ interface SalesTabContentProps {
   onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
 }
 
+const statusTextMap: Record<OrderStatus, string> = {
+  pending: 'قيد التوصيل',
+  delivered: 'واصل',
+  returned: 'راجع',
+};
+
+const divisionStatusTextMap: Record<OrderDivisionStatus, string> = {
+  divided: 'تم التقسيم',
+  not_divided: 'لم يتم التقسيم',
+};
+
 export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateOrderDivisionStatus }: SalesTabContentProps) {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
+  const [activeFilter, setActiveFilter] = useState<SalesFilterType>('all');
 
   const handleOpenDetailsModal = (order: Order) => {
     setSelectedOrderForDetails(order);
     setIsDetailsModalOpen(true);
   };
+
+  const handleStatCardClick = (filter: SalesFilterType) => {
+    setActiveFilter(filter);
+  };
+
+  const getFilterDisplayName = (filter: SalesFilterType): string => {
+    if (filter === 'all') return 'الكل';
+    if (['pending', 'delivered', 'returned'].includes(filter)) {
+      return statusTextMap[filter as OrderStatus];
+    }
+    if (['divided', 'not_divided'].includes(filter)) {
+      return divisionStatusTextMap[filter as OrderDivisionStatus];
+    }
+    return 'غير معروف';
+  };
+
+  const displayedOrders = useMemo(() => {
+    if (activeFilter === 'all') {
+      return orders;
+    }
+    if (['pending', 'delivered', 'returned'].includes(activeFilter)) {
+      return orders.filter(order => order.deliveryStatus === activeFilter);
+    }
+    if (['divided', 'not_divided'].includes(activeFilter)) {
+      return orders.filter(order => (order.divisionStatus || 'not_divided') === activeFilter);
+    }
+    return orders;
+  }, [orders, activeFilter]);
 
   const getStatusColor = (status: OrderStatus) => {
     switch (status) {
@@ -43,26 +84,34 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateO
     }
   };
 
-  const statusTextMap: Record<OrderStatus, string> = {
-    pending: 'قيد التوصيل',
-    delivered: 'واصل',
-    returned: 'راجع',
-  };
-  
-  const divisionStatusTextMap: Record<OrderDivisionStatus, string> = {
-    divided: 'تم التقسيم',
-    not_divided: 'لم يتم التقسيم',
-  };
-
-
   return (
     <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
       <h2 className="text-3xl font-bold text-card-foreground mb-6 border-b pb-4 font-headline">المبيعات والإحصائيات</h2>
       
-      <SalesDashboardStats orders={orders} />
+      <SalesDashboardStats 
+        orders={orders} 
+        onStatCardClick={handleStatCardClick}
+        activeFilter={activeFilter}
+      />
 
-      <h3 className="text-2xl font-bold text-card-foreground mb-4 mt-8 font-headline">قائمة الطلبات</h3>
-      {orders.length > 0 ? (
+      <div className="flex flex-col sm:flex-row justify-between items-center mb-4 mt-8">
+        <h3 className="text-2xl font-bold text-card-foreground font-headline">
+          قائمة الطلبات 
+          {activeFilter !== 'all' && (
+            <Badge variant="secondary" className="mr-2 align-middle">
+              فلترة: {getFilterDisplayName(activeFilter)} ({displayedOrders.length})
+            </Badge>
+          )}
+        </h3>
+        {activeFilter !== 'all' && (
+            <Button variant="outline" size="sm" onClick={() => setActiveFilter('all')} className="mt-2 sm:mt-0">
+                <FilterX className="ms-2 h-4 w-4" />
+                إلغاء الفلتر
+            </Button>
+        )}
+      </div>
+
+      {displayedOrders.length > 0 ? (
         <div className="overflow-x-auto rounded-lg shadow-md border border-border">
           <Table>
             <TableHeader className="bg-muted/50">
@@ -78,7 +127,7 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateO
               </TableRow>
             </TableHeader>
             <TableBody>
-              {orders.map((order) => (
+              {displayedOrders.map((order) => (
                 <TableRow key={order.id} className="hover:bg-muted/50">
                   <TableCell className="font-medium">{order.customerName}</TableCell>
                   <TableCell>{order.saleChannel === 'client' ? 'عميل' : 'زبون'}</TableCell>
@@ -139,8 +188,12 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateO
       ) : (
         <div className="col-span-full text-center py-12 text-muted-foreground">
           <FileSpreadsheet className="mx-auto h-16 w-16 mb-4" />
-          <p className="text-xl">لا توجد طلبات بعد.</p>
-          <p>قم بإنشاء طلبات جديدة من تبويب "المخزون" لعرضها هنا.</p>
+          <p className="text-xl">
+            {activeFilter === 'all' ? 'لا توجد طلبات بعد.' : `لا توجد طلبات تطابق الفلتر "${getFilterDisplayName(activeFilter)}".`}
+          </p>
+          <p>
+            {activeFilter === 'all' ? 'قم بإنشاء طلبات جديدة من تبويب "المخزون" لعرضها هنا.' : 'جرّب تغيير الفلتر أو إضافة طلبات جديدة.'}
+          </p>
         </div>
       )}
 
