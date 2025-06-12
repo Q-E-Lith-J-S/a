@@ -1,0 +1,47 @@
+import type { Item } from '@/types';
+import Image from 'next/image';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { PlusCircle } from 'lucide-react';
+
+interface ItemCardProps {
+  item: Item;
+  onPurchase: (item: Item) => void;
+}
+
+export default function ItemCard({ item, onPurchase }: ItemCardProps) {
+  return (
+    <Card className="flex flex-col justify-between shadow-lg hover:shadow-xl transition-shadow duration-300">
+      <CardHeader>
+        <div className="relative w-full h-48 mb-4">
+          <Image
+            src={item.imageUrl || `https://placehold.co/600x400.png`}
+            alt={item.name}
+            layout="fill"
+            objectFit="cover"
+            className="rounded-lg border"
+            data-ai-hint="product image"
+            onError={(e) => {
+              e.currentTarget.src = `https://placehold.co/600x400.png`;
+            }}
+          />
+        </div>
+        <CardTitle className="text-xl font-bold text-gray-800 mb-2">{item.name}</CardTitle>
+      </CardHeader>
+      <CardContent className="text-sm text-gray-600 space-y-1">
+        <p><span className="font-semibold">سعر الشراء:</span> {item.purchasePrice.toLocaleString()} د.ع</p>
+        <p><span className="font-semibold">بيع عميل:</span> {item.clientSalePrice.toLocaleString()} د.ع</p>
+        <p><span className="font-semibold">بيع زبون:</span> {item.customerSalePrice.toLocaleString()} د.ع</p>
+        {item.measurements && <p><span className="font-semibold">القياسات:</span> {item.measurements}</p>}
+        {item.notes && <p><span className="font-semibold">ملاحظات:</span> {item.notes}</p>}
+        <p className="text-xs text-gray-400 mt-2">أضيف في: {new Date(item.createdAt).toLocaleString('ar-EG')}</p>
+      </CardContent>
+      <CardFooter>
+        <Button onClick={() => onPurchase(item)} className="w-full mt-4 bg-green-600 hover:bg-green-700">
+          <PlusCircle className="ms-2 h-4 w-4" />
+          شراء (إضافة للمخزون)
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
