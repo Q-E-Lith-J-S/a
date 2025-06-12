@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -114,15 +115,19 @@ export default function MainDashboard() {
   }, [items]);
 
   const handleUpdateOrderStatus = useCallback((orderId: string, newStatus: OrderStatus) => {
+    let showRestockToast = false;
+    let originalOrderForToast: Order | undefined;
+
     setOrders(prevOrders => {
       const orderIndex = prevOrders.findIndex(o => o.id === orderId);
       if (orderIndex === -1) return prevOrders;
 
       const updatedOrders = [...prevOrders];
       const orderToUpdate = { ...updatedOrders[orderIndex] };
+      originalOrderForToast = orderToUpdate; // Capture for toast message later
       
-      // If status changed to 'returned' from something else, restock items
       if (newStatus === 'returned' && orderToUpdate.deliveryStatus !== 'returned') {
+        showRestockToast = true; // Mark that a toast should be shown
         setItems(prevItems => {
           const newItems = [...prevItems];
           orderToUpdate.items.forEach(orderItem => {
@@ -134,20 +139,20 @@ export default function MainDashboard() {
               };
             }
           });
-          toast({
-            title: "تم إرجاع المنتجات",
-            description: `تم إرجاع كميات منتجات الطلب #${orderId.substring(0,6)} إلى المخزون.`,
-          });
           return newItems;
         });
       }
       
-      // If status changed from 'returned' to something else, and items were restocked, re-deduct them (complex case, for now assume only one-way restocking)
-      // This logic can be expanded if bi-directional stock changes are needed for status toggling.
-      
       updatedOrders[orderIndex] = { ...orderToUpdate, deliveryStatus: newStatus };
       return updatedOrders;
     });
+
+    if (showRestockToast && originalOrderForToast) {
+      toast({
+        title: "تم إرجاع المنتجات",
+        description: `تم إرجاع كميات منتجات الطلب #${originalOrderForToast.id.substring(0,6)} إلى المخزون.`,
+      });
+    }
   }, [toast]);
 
 
