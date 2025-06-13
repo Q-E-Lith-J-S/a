@@ -15,19 +15,18 @@ interface SalesStats {
 
 interface SalesDashboardStatsProps {
   orders: Order[];
-  onStatCardClick: (filter: SalesFilterType) => void;
-  activeFilter: SalesFilterType;
+  onStatCardClick: (filter: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => void;
 }
 
-export default function SalesDashboardStats({ orders, onStatCardClick, activeFilter }: SalesDashboardStatsProps) {
+export default function SalesDashboardStats({ orders, onStatCardClick }: SalesDashboardStatsProps) {
   const calculateStats = (
-    filterStatus?: OrderStatus, 
+    filterDeliveryStatus?: OrderStatus, 
     filterDivisionStatus?: OrderDivisionStatus
   ): SalesStats => {
     let filteredOrders = orders;
 
-    if (filterStatus) {
-      filteredOrders = filteredOrders.filter(o => o.deliveryStatus === filterStatus);
+    if (filterDeliveryStatus) {
+      filteredOrders = filteredOrders.filter(o => o.deliveryStatus === filterDeliveryStatus);
     }
     if (filterDivisionStatus) {
       filteredOrders = filteredOrders.filter(o => (o.divisionStatus || 'not_divided') === filterDivisionStatus);
@@ -54,24 +53,17 @@ export default function SalesDashboardStats({ orders, onStatCardClick, activeFil
     stats: SalesStats;
     className?: string;
     icon?: React.ReactNode;
-    filterType: SalesFilterType;
-    isActive: boolean;
     onClick: () => void;
-  }> = ({title, stats, className, icon, filterType, isActive, onClick}) => (
+  }> = ({title, stats, className, icon, onClick}) => (
     <Button
         variant="ghost"
         onClick={onClick}
         className={cn(
-            "h-auto p-0 w-full text-right transform transition-transform hover:scale-[1.02]",
-            isActive && "scale-[1.02]"
+            "h-auto p-0 w-full text-right transform transition-transform hover:scale-[1.02]"
         )}
-        aria-pressed={isActive}
         aria-label={`عرض ${title}`}
     >
-        <Card className={cn(
-            `text-white shadow-lg w-full ${className}`,
-            isActive && 'border-2 border-white/90 shadow-xl'
-            )}>
+        <Card className={cn("text-white shadow-lg w-full", className)}>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-lg font-medium">{title}</CardTitle>
             {icon || <BarChart className="h-5 w-5 text-white/80" />}
@@ -95,54 +87,42 @@ export default function SalesDashboardStats({ orders, onStatCardClick, activeFil
         stats={allOrdersStats} 
         className="bg-gradient-to-br from-primary to-purple-700" 
         icon={<BarChart className="h-5 w-5 text-white/80" />} 
-        filterType="all"
-        isActive={activeFilter === 'all'}
-        onClick={() => onStatCardClick('all')}
+        onClick={() => onStatCardClick('all', 'all')}
       />
       <StatCard 
         title="قيد التوصيل" 
         stats={pendingStats} 
         className="bg-gradient-to-br from-yellow-400 to-yellow-600" 
         icon={<Truck className="h-5 w-5 text-white/80" />}
-        filterType="pending"
-        isActive={activeFilter === 'pending'}
-        onClick={() => onStatCardClick('pending')}
+        onClick={() => onStatCardClick('pending', 'deliveryStatus')}
       />
       <StatCard 
         title="واصل" 
         stats={deliveredStats} 
         className="bg-gradient-to-br from-green-500 to-green-700" 
         icon={<PackageCheck className="h-5 w-5 text-white/80" />}
-        filterType="delivered"
-        isActive={activeFilter === 'delivered'}
-        onClick={() => onStatCardClick('delivered')}
+        onClick={() => onStatCardClick('delivered', 'deliveryStatus')}
       />
       <StatCard 
         title="راجع" 
         stats={returnedStats} 
         className="bg-gradient-to-br from-red-500 to-red-700" 
         icon={<PackageX className="h-5 w-5 text-white/80" />}
-        filterType="returned"
-        isActive={activeFilter === 'returned'}
-        onClick={() => onStatCardClick('returned')}
+        onClick={() => onStatCardClick('returned', 'deliveryStatus')}
       />
       <StatCard 
         title="تم تقسيمها" 
         stats={dividedStats} 
         className="bg-gradient-to-br from-blue-500 to-blue-700" 
         icon={<Divide className="h-5 w-5 text-white/80" />}
-        filterType="divided"
-        isActive={activeFilter === 'divided'}
-        onClick={() => onStatCardClick('divided')}
+        onClick={() => onStatCardClick('divided', 'divisionStatus')}
       />
       <StatCard 
         title="لم يتم تقسيمها" 
         stats={notDividedStats} 
         className="bg-gradient-to-br from-slate-500 to-slate-700" 
         icon={<CircleSlash className="h-5 w-5 text-white/80" />}
-        filterType="not_divided"
-        isActive={activeFilter === 'not_divided'}
-        onClick={() => onStatCardClick('not_divided')}
+        onClick={() => onStatCardClick('not_divided', 'divisionStatus')}
       />
     </div>
   );

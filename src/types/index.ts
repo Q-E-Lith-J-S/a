@@ -23,7 +23,14 @@ export interface OrderItem {
 
 export type OrderStatus = 'pending' | 'delivered' | 'returned';
 export type OrderDivisionStatus = 'divided' | 'not_divided';
+
+// Used for individual filter selection, allowing "all"
+export type FilterableOrderStatus = OrderStatus | 'all';
+export type FilterableDivisionStatus = OrderDivisionStatus | 'all';
+
+// Represents the type of value coming from a stat card click
 export type SalesFilterType = OrderStatus | OrderDivisionStatus | 'all';
+
 
 export interface Order {
   id: string;
