@@ -47,8 +47,8 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
       notes: notes || undefined,
     });
     toast({
-      title: "تمت الإضافة",
-      description: `تم إضافة العنصر "${name}" بنجاح.`,
+      title: "نجاح إضافة العنصر", // Changed title
+      description: `تم تسجيل العنصر "${name}" في النظام بنجاح.`, // Changed description
     });
     // Reset form and close
     setName('');
