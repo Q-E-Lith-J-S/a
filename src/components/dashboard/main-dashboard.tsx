@@ -112,11 +112,27 @@ export default function MainDashboard() {
   const handleAddItem = useCallback(async (itemData: Omit<Item, 'id' | 'createdAt' | 'quantityInStock'>) => {
     console.log("handleAddItem called with data:", itemData);
     try {
-      const docRef = await addDoc(collection(db, 'items'), {
-        ...itemData,
+      // Construct the payload carefully to avoid undefined fields
+      const itemPayload: any = {
+        name: itemData.name,
+        purchasePrice: itemData.purchasePrice,
+        clientSalePrice: itemData.clientSalePrice,
+        customerSalePrice: itemData.customerSalePrice,
         quantityInStock: 0,
         createdAt: serverTimestamp(),
-      });
+      };
+
+      if (itemData.imageUrl) {
+        itemPayload.imageUrl = itemData.imageUrl;
+      }
+      if (itemData.measurements) {
+        itemPayload.measurements = itemData.measurements;
+      }
+      if (itemData.notes) {
+        itemPayload.notes = itemData.notes;
+      }
+
+      const docRef = await addDoc(collection(db, 'items'), itemPayload);
       console.log("Item added successfully to Firestore with ID: ", docRef.id);
       // Success toast is shown by AddItemModal after this promise resolves
     } catch (error) {
@@ -195,27 +211,38 @@ export default function MainDashboard() {
 
         const totalProfit = orderData.totalSalePrice - totalPurchaseCost;
         
-        // Recalculate totalSalePrice based on items and saleChannel if not overridden by manualTotalSalePrice (which is now totalSalePrice in orderData)
-        // This calculatedTotalSalePrice is more for record-keeping/verification if totalSalePrice was manually entered.
         const calculatedTotalSalePrice = orderData.items.reduce((sum, currentItem) => {
             const inventoryItem = inventoryItemsMap.get(currentItem.itemId);
-            if (!inventoryItem) return sum; // Should have been caught above
+            if (!inventoryItem) return sum; 
             const pricePerUnit = orderData.saleChannel === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
             return sum + (pricePerUnit * currentItem.quantity);
         },0);
 
 
         const newOrderDocRef = doc(collection(db, 'orders'));
-        batch.set(newOrderDocRef, {
-        ...orderData,
-        items: updatedOrderItems,
-        totalPurchaseCost,
-        totalProfit,
-        calculatedTotalSalePrice, // Store this for reference
-        discountAmount: orderData.discountAmount || 0,
-        divisionStatus: orderData.divisionStatus || 'not_divided',
-        createdAt: serverTimestamp(),
-        });
+        
+        const finalOrderDataForFirestore: any = {
+          customerName: orderData.customerName,
+          saleChannel: orderData.saleChannel,
+          items: updatedOrderItems,
+          totalSalePrice: orderData.totalSalePrice,
+          calculatedTotalSalePrice,
+          totalPurchaseCost,
+          totalProfit,
+          deliveryStatus: orderData.deliveryStatus,
+          divisionStatus: orderData.divisionStatus || 'not_divided',
+          discountAmount: orderData.discountAmount || 0,
+          createdAt: serverTimestamp(),
+        };
+
+        if (orderData.phoneNumber) {
+          finalOrderDataForFirestore.phoneNumber = orderData.phoneNumber;
+        }
+        if (orderData.notes) {
+          finalOrderDataForFirestore.notes = orderData.notes;
+        }
+
+        batch.set(newOrderDocRef, finalOrderDataForFirestore);
 
         updatedOrderItems.forEach(orderItem => {
         if (orderItem.itemId) {
@@ -400,3 +427,4 @@ export default function MainDashboard() {
     </div>
   );
 }
+
