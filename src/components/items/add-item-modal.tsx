@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -37,18 +38,28 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
       return;
     }
 
-    onAddItem({
+    const itemPayload: Omit<Item, 'id' | 'createdAt' | 'quantityInStock'> = {
       name,
       purchasePrice: parseFloat(purchasePrice),
       clientSalePrice: parseFloat(clientSalePrice),
       customerSalePrice: parseFloat(customerSalePrice),
-      imageUrl: imageUrl || undefined,
-      measurements: measurements || undefined,
-      notes: notes || undefined,
-    });
+    };
+
+    if (imageUrl) {
+      itemPayload.imageUrl = imageUrl;
+    }
+    if (measurements) {
+      itemPayload.measurements = measurements;
+    }
+    if (notes) {
+      itemPayload.notes = notes;
+    }
+
+    onAddItem(itemPayload);
+    
     toast({
-      title: "نجاح إضافة العنصر", // Changed title
-      description: `تم تسجيل العنصر "${name}" في النظام بنجاح.`, // Changed description
+      title: "نجاح إضافة العنصر",
+      description: `تم تسجيل العنصر "${name}" في النظام بنجاح.`,
     });
     // Reset form and close
     setName('');
