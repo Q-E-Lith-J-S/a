@@ -45,6 +45,7 @@ export default function MainDashboard() {
     const q = query(itemsCollectionRef, orderBy('createdAt', 'desc'));
 
     const unsubscribeItems = onSnapshot(q, (snapshot) => {
+      console.log("Firestore items snapshot received, processing...");
       const itemsData = snapshot.docs.map(docSnapshot => {
         const data = docSnapshot.data();
         return {
@@ -54,11 +55,12 @@ export default function MainDashboard() {
         } as Item;
       });
       setItems(itemsData);
+      console.log(`Items state updated with ${itemsData.length} items.`);
     }, (error) => {
       console.error("Error fetching items from Firestore: ", error);
       toast({
-        title: "خطأ في جلب العناصر",
-        description: `لم نتمكن من تحميل قائمة العناصر. الخطأ: ${error instanceof Error ? error.message : String(error)}.`,
+        title: "خطأ في جلب العناصر من قاعدة البيانات",
+        description: `فشل تحميل قائمة العناصر. خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.`,
         variant: "destructive",
       });
     });
@@ -75,6 +77,7 @@ export default function MainDashboard() {
     const q = query(ordersCollectionRef, orderBy('createdAt', 'desc'));
 
     const unsubscribeOrders = onSnapshot(q, (snapshot) => {
+      console.log("Firestore orders snapshot received, processing...");
       const ordersData = snapshot.docs.map(docSnapshot => {
         const data = docSnapshot.data();
         return {
@@ -85,11 +88,12 @@ export default function MainDashboard() {
         } as Order;
       });
       setOrders(ordersData);
+      console.log(`Orders state updated with ${ordersData.length} orders.`);
     }, (error) => {
       console.error("Error fetching orders from Firestore: ", error);
       toast({
-        title: "خطأ في جلب الطلبات",
-        description: `لم نتمكن من تحميل قائمة الطلبات. الخطأ: ${error instanceof Error ? error.message : String(error)}.`,
+        title: "خطأ في جلب الطلبات من قاعدة البيانات",
+        description: `فشل تحميل قائمة الطلبات. خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.`,
         variant: "destructive",
       });
     });
@@ -116,7 +120,7 @@ export default function MainDashboard() {
         purchasePrice: itemData.purchasePrice,
         clientSalePrice: itemData.clientSalePrice,
         customerSalePrice: itemData.customerSalePrice,
-        quantityInStock: 0,
+        quantityInStock: 0, // New items start with 0 in stock, purchased separately
         createdAt: serverTimestamp(),
       };
 
@@ -130,13 +134,15 @@ export default function MainDashboard() {
         itemPayload.notes = itemData.notes;
       }
       
-      await addDoc(collection(db, 'items'), itemPayload);
+      console.log("Attempting to add item to Firestore. Payload:", JSON.stringify(itemPayload, null, 2));
+      const docRef = await addDoc(collection(db, 'items'), itemPayload);
+      console.log("Item added successfully to Firestore. Document ID:", docRef.id);
       // Success toast is handled by AddItemModal
     } catch (error) {
       console.error("FATAL: Error adding item to Firestore. Details: ", error);
       toast({
         title: "خطأ فادح في إضافة العنصر",
-        description: `فشل حفظ العنصر. الخطأ: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في Firestore.`,
+        description: `خطأ من Firestore: ${error instanceof Error ? error.message : String(error)}. تحقق من التهيئة والقواعد.`,
         variant: "destructive",
       });
     }
@@ -150,15 +156,17 @@ export default function MainDashboard() {
     }
     const itemRef = doc(db, 'items', itemToPurchase.id);
     try {
+      console.log(`Attempting to purchase item (update stock). Item ID: ${itemToPurchase.id}, Quantity: ${quantity}`);
       await updateDoc(itemRef, {
         quantityInStock: increment(quantity)
       });
+      console.log("Item stock updated successfully in Firestore.");
       // Success toast is handled by PurchaseItemModal
     } catch (error) {
       console.error("FATAL: Error purchasing item (updating stock in Firestore). Details: ", error);
       toast({
         title: "خطأ فادح في شراء العنصر",
-        description: `فشل تحديث مخزون العنصر. الخطأ: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في Firestore.`,
+        description: `خطأ من Firestore: ${error instanceof Error ? error.message : String(error)}. تحقق من التهيئة والقواعد.`,
         variant: "destructive",
       });
     }
@@ -201,10 +209,10 @@ export default function MainDashboard() {
             purchasePriceAtSale: inventoryItem.purchasePrice,
           };
 
-          if (orderItem.imageUrl) { // Only add imageUrl if it exists
+          if (orderItem.imageUrl) {
             itemForFirestore.imageUrl = orderItem.imageUrl;
           }
-          return itemForFirestore as OrderItem; // Asserting type after conditional assignment
+          return itemForFirestore as OrderItem;
         });
 
         const totalProfit = orderData.totalSalePrice - totalPurchaseCost;
@@ -242,10 +250,12 @@ export default function MainDashboard() {
           totalProfit,
           deliveryStatus: orderData.deliveryStatus,
           divisionStatus: orderData.divisionStatus || 'not_divided',
-          discountAmount: orderData.discountAmount, 
           createdAt: serverTimestamp(),
         };
-
+        
+        if (orderData.discountAmount && orderData.discountAmount > 0) {
+            finalOrderDataForFirestore.discountAmount = orderData.discountAmount;
+        }
         if (orderData.phoneNumber) {
           finalOrderDataForFirestore.phoneNumber = orderData.phoneNumber;
         }
@@ -253,11 +263,13 @@ export default function MainDashboard() {
           finalOrderDataForFirestore.notes = orderData.notes;
         }
         
+        console.log("Attempting to add order to Firestore. Payload for new order:", JSON.stringify(finalOrderDataForFirestore, null, 2));
         batch.set(newOrderDocRef, finalOrderDataForFirestore);
 
         updatedOrderItems.forEach(orderItem => {
           if (orderItem.itemId) {
               const itemRef = doc(db, 'items', orderItem.itemId);
+              console.log(`Attempting to update stock for item ID: ${orderItem.itemId} by ${-orderItem.quantity}`);
               batch.update(itemRef, {
                 quantityInStock: increment(-orderItem.quantity)
               });
@@ -265,12 +277,13 @@ export default function MainDashboard() {
         });
 
         await batch.commit();
+        console.log("Order added and stock updated successfully in Firestore.");
         // Success toast is handled by AddOrderModal
     } catch (error) {
         console.error("FATAL: Error adding order to Firestore. Details: ", error);
         toast({
           title: "خطأ فادح في إضافة الطلب",
-          description: `فشل حفظ الطلب وتحديث المخزون. الخطأ: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في Firestore.`,
+          description: `خطأ من Firestore: ${error instanceof Error ? error.message : String(error)}. تحقق من التهيئة والقواعد.`,
           variant: "destructive",
         });
     }
@@ -280,6 +293,7 @@ export default function MainDashboard() {
   const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus) => {
     const lockKey = `status-${orderId}-${newStatus}`;
     if (orderUpdateLockRef.current.has(lockKey)) {
+      console.log(`Order status update for ${orderId} to ${newStatus} already in progress.`);
       return;
     }
     orderUpdateLockRef.current.add(lockKey);
@@ -303,7 +317,18 @@ export default function MainDashboard() {
         let canDeductAll = true;
         for (const orderItem of orderToUpdate.items) {
             const currentItem = items.find(i => i.id === orderItem.itemId);
-            if (currentItem && currentItem.quantityInStock < orderItem.quantity) {
+            if (!currentItem) { // Item might have been deleted from main items list
+                console.warn(`Item ${orderItem.itemName} (ID: ${orderItem.itemId}) not found in local items state. Cannot verify stock for status change.`);
+                // Decide if you want to proceed or block. For now, let's assume if item not found, it's problematic.
+                // toast({
+                //     title: "عنصر غير موجود",
+                //     description: `لم يتم العثور على المنتج ${orderItem.itemName} في قائمة العناصر الحالية. لا يمكن تعديل المخزون.`,
+                //     variant: "destructive",
+                // });
+                // canDeductAll = false;
+                // break;
+                // OR, assume we can proceed but log a warning
+            } else if (currentItem.quantityInStock < orderItem.quantity) {
                 canDeductAll = false;
                 toast({
                     title: "كمية غير كافية في المخزون",
@@ -330,6 +355,7 @@ export default function MainDashboard() {
       for (const orderItem of orderToUpdate.items) {
         if (orderItem.itemId) {
           const itemRef = doc(db, 'items', orderItem.itemId);
+          console.log(`Updating stock for item ${orderItem.itemId} by ${orderItem.quantity * stockAdjustmentFactor} due to order status change.`);
           batch.update(itemRef, {
             quantityInStock: increment(orderItem.quantity * stockAdjustmentFactor)
           });
@@ -338,7 +364,9 @@ export default function MainDashboard() {
     }
     
     try {
+      console.log(`Attempting to update order status for ${orderId} to ${newStatus} and adjust stock if needed.`);
       await batch.commit();
+      console.log(`Order status for ${orderId} successfully updated to ${newStatus}. Stock adjusted if necessary.`);
       const toastOrderShortId = orderId.substring(0, 6);
       if (stockAdjustmentFactor === 1) {
         toast({
@@ -361,13 +389,13 @@ export default function MainDashboard() {
       console.error(`FATAL: Error updating order status for ${orderId} in Firestore. Details: `, error);
       toast({
         title: "خطأ فادح في تحديث حالة الطلب",
-        description: `فشل تحديث حالة الطلب والمخزون. الخطأ: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في Firestore.`,
+        description: `خطأ من Firestore: ${error instanceof Error ? error.message : String(error)}. تحقق من التهيئة والقواعد.`,
         variant: "destructive",
       });
     } finally {
       setTimeout(() => { 
         orderUpdateLockRef.current.delete(lockKey);
-      }, 300);
+      }, 300); // Release lock after a short delay
     }
   }, [orders, items, toast]); 
   
@@ -375,7 +403,9 @@ export default function MainDashboard() {
   const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
     const orderRef = doc(db, 'orders', orderId);
     try {
+      console.log(`Attempting to update order division status for ${orderId} to ${newDivisionStatus}.`);
       await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
+      console.log(`Order division status for ${orderId} successfully updated to ${newDivisionStatus}.`);
       toast({
           title: "تم تحديث حالة التقسيم",
           description: `تم تحديث حالة تقسيم الطلب #${orderId.substring(0,6)} بنجاح.`
@@ -384,7 +414,7 @@ export default function MainDashboard() {
       console.error(`FATAL: Error updating order division status for ${orderId} in Firestore. Details: `, error);
       toast({
         title: "خطأ فادح في تحديث حالة التقسيم",
-        description: `فشل تحديث حالة تقسيم الطلب. الخطأ: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في Firestore.`,
+        description: `خطأ من Firestore: ${error instanceof Error ? error.message : String(error)}. تحقق من التهيئة والقواعد.`,
         variant: "destructive",
       });
     }
