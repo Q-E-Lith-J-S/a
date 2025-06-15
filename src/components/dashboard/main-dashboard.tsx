@@ -55,14 +55,21 @@ export default function MainDashboard() {
         } as Item;
       });
       setItems(itemsData);
-      console.log(`Items state updated with ${itemsData.length} items. First 2:`, JSON.stringify(itemsData.slice(0,2)));
+      console.log(`Items state updated with ${itemsData.length} items.`);
+      if (itemsData.length === 0 && isMounted) { // Check isMounted again to ensure this runs after initial setup
+        console.log("No items found in Firestore after initial load or update.");
+      }
     }, (error) => {
       console.error("FATAL: Error fetching items from Firestore in onSnapshot: ", error);
       toast({
-        title: "فشل تحميل العناصر من قاعدة البيانات",
-        description: `لم يتمكن التطبيق من تحميل العناصر. خطأ: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق فوراً من: 1) تهيئة Firebase في src/lib/firebase.ts. 2) قواعد أمان Firestore في مشروعك. 3) اتصال الإنترنت.`,
+        title: "فشل تحميل العناصر من Firestore!",
+        description: `خطأ: ${error instanceof Error ? error.message : String(error)}. 
+        🔴 تحقق فوراً من: 
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase -> Firestore Database -> Rules. هل تسمح بالقراءة؟
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة 100%؟
+        3) اتصال الإنترنت.`,
         variant: "destructive",
-        duration: 15000, // Increased duration
+        duration: 30000, 
       });
     });
 
@@ -90,14 +97,21 @@ export default function MainDashboard() {
         } as Order;
       });
       setOrders(ordersData);
-      console.log(`Orders state updated with ${ordersData.length} orders. First 2:`, JSON.stringify(ordersData.slice(0,2)));
+      console.log(`Orders state updated with ${ordersData.length} orders.`);
+       if (ordersData.length === 0 && isMounted) {
+        console.log("No orders found in Firestore after initial load or update.");
+      }
     }, (error) => {
       console.error("FATAL: Error fetching orders from Firestore in onSnapshot: ", error);
       toast({
-        title: "فشل تحميل الطلبات من قاعدة البيانات",
-        description: `لم يتمكن التطبيق من تحميل الطلبات. خطأ: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق فوراً من: 1) تهيئة Firebase في src/lib/firebase.ts. 2) قواعد أمان Firestore في مشروعك. 3) اتصال الإنترنت.`,
+        title: "فشل تحميل الطلبات من Firestore!",
+        description: `خطأ: ${error instanceof Error ? error.message : String(error)}. 
+        🔴 تحقق فوراً من: 
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase -> Firestore Database -> Rules. هل تسمح بالقراءة؟
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة 100%؟
+        3) اتصال الإنترنت.`,
         variant: "destructive",
-        duration: 15000, // Increased duration
+        duration: 30000,
       });
     });
     return () => {
@@ -123,7 +137,7 @@ export default function MainDashboard() {
       purchasePrice: itemData.purchasePrice,
       clientSalePrice: itemData.clientSalePrice,
       customerSalePrice: itemData.customerSalePrice,
-      quantityInStock: 0,
+      quantityInStock: 0, // Initial stock for a new item definition
       createdAt: serverTimestamp(),
     };
 
@@ -139,10 +153,14 @@ export default function MainDashboard() {
     } catch (error) {
       console.error("FATAL: Error adding item to Firestore. Details: ", error);
       toast({
-        title: "خطأ فادح في إضافة العنصر",
-        description: `فشل إضافة العنصر إلى قاعدة البيانات. خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في مشروعك.`,
+        title: "فشل إضافة العنصر إلى Firestore!",
+        description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
+        🔴 تحقق فوراً من:
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase -> Firestore Database -> Rules. هل تسمح بالكتابة؟ تأكد أنها صحيحة!
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة 100%؟
+        3) راجع كونسول المتصفح (F12) لمزيد من التفاصيل.`,
         variant: "destructive",
-        duration: 15000, // Increased duration
+        duration: 30000, 
       });
     }
   }, [toast]);
@@ -150,7 +168,7 @@ export default function MainDashboard() {
   const handlePurchaseItem = useCallback(async (itemToPurchase: Item, quantity: number) => {
     if (!itemToPurchase.id) {
       console.error("Item ID is undefined for purchase");
-      toast({ title: "خطأ", description: "معرف العنصر غير موجود.", variant: "destructive", duration: 10000 });
+      toast({ title: "خطأ في النظام", description: "معرف العنصر غير موجود لمحاولة الشراء.", variant: "destructive", duration: 10000 });
       return;
     }
     const itemRef = doc(db, 'items', itemToPurchase.id);
@@ -164,10 +182,13 @@ export default function MainDashboard() {
     } catch (error) {
       console.error("FATAL: Error purchasing item (updating stock in Firestore). Details: ", error);
       toast({
-        title: "خطأ فادح في شراء العنصر",
-        description: `فشل تحديث مخزون العنصر. خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في مشروعك.`,
+        title: "فشل شراء العنصر (تحديث المخزون)!",
+        description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
+        🔴 تحقق فوراً من:
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase. هل تسمح بالكتابة إلى هذا العنصر؟
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة؟`,
         variant: "destructive",
-        duration: 15000, // Increased duration
+        duration: 30000,
       });
     }
   }, [toast]);
@@ -176,7 +197,7 @@ export default function MainDashboard() {
     const batch = writeBatch(db);
     const itemIdsInOrder = orderData.items.map(oi => oi.itemId);
     if (itemIdsInOrder.length === 0) {
-        toast({ title: "خطأ", description: "لا يمكن إنشاء طلب بدون عناصر.", variant: "destructive", duration: 10000 });
+        toast({ title: "خطأ في الطلب", description: "لا يمكن إنشاء طلب بدون عناصر.", variant: "destructive", duration: 10000 });
         return;
     }
 
@@ -191,7 +212,9 @@ export default function MainDashboard() {
         console.log("Inventory items fetched for order:", inventoryItemsMap.size, "items found.");
 
         let totalPurchaseCost = 0;
-        const updatedOrderItems: OrderItem[] = orderData.items.map(orderItem => {
+        const updatedOrderItems: OrderItem[] = [];
+
+        for (const orderItem of orderData.items) {
           const inventoryItem = inventoryItemsMap.get(orderItem.itemId);
           if (!inventoryItem) {
               const errorMessage = `لم يتم العثور على المنتج ${orderItem.itemName} (ID: ${orderItem.itemId}) في المخزون لحساب التكلفة. قد يكون تم حذفه.`;
@@ -205,18 +228,18 @@ export default function MainDashboard() {
           }
           totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
           
-          const itemForFirestore: Omit<OrderItem, 'imageUrl'> & { imageUrl?: string } = {
+          const itemForFirestore: Partial<OrderItem> & { itemId: string; itemName: string; quantity: number; priceAtSale: number; purchasePriceAtSale: number; } = {
             itemId: orderItem.itemId,
             itemName: orderItem.itemName,
             quantity: orderItem.quantity,
             priceAtSale: orderItem.priceAtSale,
             purchasePriceAtSale: inventoryItem.purchasePrice,
           };
-          if (orderItem.imageUrl) { // Only include imageUrl if it exists
+          if (orderItem.imageUrl) { 
             itemForFirestore.imageUrl = orderItem.imageUrl;
           }
-          return itemForFirestore as OrderItem;
-        });
+          updatedOrderItems.push(itemForFirestore as OrderItem);
+        }
         console.log("Order items processed for Firestore. Total purchase cost calculated:", totalPurchaseCost);
 
         const totalProfit = orderData.totalSalePrice - totalPurchaseCost;
@@ -231,7 +254,7 @@ export default function MainDashboard() {
 
         const newOrderDocRef = doc(collection(db, 'orders'));
         
-        const finalOrderDataForFirestore: {
+        const finalOrderDataForFirestore: Partial<Order> & {
             customerName: string;
             saleChannel: 'client' | 'customer';
             items: OrderItem[];
@@ -242,13 +265,10 @@ export default function MainDashboard() {
             deliveryStatus: OrderStatus;
             divisionStatus: OrderDivisionStatus;
             createdAt: any;
-            discountAmount?: number;
-            phoneNumber?: string;
-            notes?: string;
         } = {
           customerName: orderData.customerName,
           saleChannel: orderData.saleChannel,
-          items: updatedOrderItems, // Use the processed items
+          items: updatedOrderItems, 
           totalSalePrice: orderData.totalSalePrice,
           calculatedTotalSalePrice,
           totalPurchaseCost,
@@ -263,7 +283,7 @@ export default function MainDashboard() {
         if (orderData.notes) finalOrderDataForFirestore.notes = orderData.notes;
         
         console.log("Attempting to add order to Firestore. Payload for new order:", JSON.stringify(finalOrderDataForFirestore, null, 2));
-        batch.set(newOrderDocRef, finalOrderDataForFirestore);
+        batch.set(newOrderDocRef, finalOrderDataForFirestore as Order); // Explicit cast might be needed if TS complains
 
         updatedOrderItems.forEach(orderItem => {
           if (orderItem.itemId) {
@@ -281,10 +301,14 @@ export default function MainDashboard() {
     } catch (error) {
         console.error("FATAL: Error adding order to Firestore. Details: ", error);
         toast({
-          title: "خطأ فادح في إضافة الطلب",
-          description: `فشل إضافة الطلب إلى قاعدة البيانات. خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في مشروعك.`,
+          title: "فشل إضافة الطلب إلى Firestore!",
+          description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
+          🔴 تحقق فوراً من:
+          1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase. هل تسمح بالكتابة؟
+          2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل هو صحيح؟
+          3) هل جميع بيانات الطلب صحيحة (لا توجد قيم 'undefined')؟`,
           variant: "destructive",
-          duration: 15000, // Increased duration
+          duration: 30000,
         });
     }
   }, [toast]);
@@ -301,7 +325,7 @@ export default function MainDashboard() {
     const orderToUpdate = orders.find(o => o.id === orderId);
     if (!orderToUpdate) {
       orderUpdateLockRef.current.delete(lockKey);
-      toast({ title: "خطأ", description: `لم يتم العثور على الطلب ${orderId}.`, variant: "destructive", duration: 10000 });
+      toast({ title: "خطأ في النظام", description: `لم يتم العثور على الطلب بالمعرف ${orderId} لتحديث حالته.`, variant: "destructive", duration: 10000 });
       return;
     }
   
@@ -383,10 +407,13 @@ export default function MainDashboard() {
     } catch (error) {
       console.error(`FATAL: Error updating order status for ${orderId} in Firestore. Details: `, error);
       toast({
-        title: "خطأ فادح في تحديث حالة الطلب",
-        description: `فشل تحديث حالة الطلب. خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في مشروعك.`,
+        title: "فشل تحديث حالة الطلب!",
+        description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
+        🔴 تحقق فوراً من:
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase.
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts').`,
         variant: "destructive",
-        duration: 15000, // Increased duration
+        duration: 30000,
       });
     } finally {
       setTimeout(() => { 
@@ -410,10 +437,13 @@ export default function MainDashboard() {
     } catch (error) {
       console.error(`FATAL: Error updating order division status for ${orderId} in Firestore. Details: `, error);
       toast({
-        title: "خطأ فادح في تحديث حالة التقسيم",
-        description: `فشل تحديث حالة التقسيم. خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. الرجاء التحقق من تهيئة Firebase وقواعد الأمان في مشروعك.`,
+        title: "فشل تحديث حالة التقسيم!",
+        description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
+        🔴 تحقق فوراً من:
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase.
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts').`,
         variant: "destructive",
-        duration: 15000, // Increased duration
+        duration: 30000, 
       });
     }
   }, [toast]);
@@ -429,7 +459,7 @@ export default function MainDashboard() {
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
             <p className="mt-4 text-xl font-semibold text-foreground">جاري تحميل لوحة التحكم والاتصال بقاعدة البيانات...</p>
-            <p className="text-sm text-muted-foreground">إذا استغرق الأمر وقتًا طويلاً، تحقق من إعدادات Firebase في الكود وقواعد الأمان في Firestore.</p>
+            <p className="text-sm text-muted-foreground">إذا استغرق الأمر وقتًا طويلاً، تأكد من صحة **تهيئة Firebase في ملف 'src/lib/firebase.ts'** و **قواعد الأمان في لوحة تحكم Firestore**. </p>
         </div>
       </div>
     );
@@ -459,4 +489,3 @@ export default function MainDashboard() {
   );
 }
     
-
