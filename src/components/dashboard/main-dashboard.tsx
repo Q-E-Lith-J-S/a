@@ -2,14 +2,14 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { Item, Order, OrderStatus, OrderDivisionStatus } from '@/types';
+import type { Item, Order, OrderStatus, OrderDivisionStatus, OrderItem } from '@/types';
 import DashboardHeader from './dashboard-header';
 import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
-import { db } from '@/lib/firebase'; // Ensure this path is correct
+import { db } from '@/lib/firebase';
 import {
   collection,
   addDoc,
@@ -36,10 +36,8 @@ export default function MainDashboard() {
 
   useEffect(() => {
     setIsMounted(true);
-    // No initial data loading from localStorage needed anymore
   }, []);
 
-  // Fetch Items from Firestore
   useEffect(() => {
     if (!isMounted) return;
     console.log("Setting up Firestore listener for items...");
@@ -54,7 +52,6 @@ export default function MainDashboard() {
           ...data,
           id: docSnapshot.id,
           createdAt: (data.createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
-          // quantityInStock should be part of data() from Firestore
         } as Item;
       });
       setItems(itemsData);
@@ -74,7 +71,6 @@ export default function MainDashboard() {
     }
   }, [isMounted, toast]);
 
-  // Fetch Orders from Firestore
   useEffect(() => {
     if (!isMounted) return;
     console.log("Setting up Firestore listener for orders...");
@@ -112,13 +108,12 @@ export default function MainDashboard() {
   const handleAddItem = useCallback(async (itemData: Omit<Item, 'id' | 'createdAt' | 'quantityInStock'>) => {
     console.log("handleAddItem called with data:", itemData);
     try {
-      // Construct the payload carefully to avoid undefined fields
       const itemPayload: any = {
         name: itemData.name,
         purchasePrice: itemData.purchasePrice,
         clientSalePrice: itemData.clientSalePrice,
         customerSalePrice: itemData.customerSalePrice,
-        quantityInStock: 0,
+        quantityInStock: 0, 
         createdAt: serverTimestamp(),
       };
 
@@ -134,7 +129,10 @@ export default function MainDashboard() {
 
       const docRef = await addDoc(collection(db, 'items'), itemPayload);
       console.log("Item added successfully to Firestore with ID: ", docRef.id);
-      // Success toast is shown by AddItemModal after this promise resolves
+      toast({
+        title: "نجاح إضافة العنصر",
+        description: `تم تسجيل العنصر "${itemData.name}" في النظام بنجاح.`,
+      });
     } catch (error) {
       console.error("Error adding item to Firestore: ", error);
       toast({
@@ -158,7 +156,6 @@ export default function MainDashboard() {
         quantityInStock: increment(quantity)
       });
       console.log(`Stock updated for item ID: ${itemToPurchase.id}`);
-      // setItems will update via onSnapshot
     } catch (error) {
       console.error("Error purchasing item (updating stock in Firestore): ", error);
       toast({
@@ -188,25 +185,32 @@ export default function MainDashboard() {
         });
 
         let totalPurchaseCost = 0;
-        const updatedOrderItems = orderData.items.map(orderItem => {
-        const inventoryItem = inventoryItemsMap.get(orderItem.itemId);
-        if (!inventoryItem) {
-            const errorMessage = `لم يتم العثور على المنتج ${orderItem.itemName} في المخزون لحساب التكلفة.`;
-            console.error(errorMessage);
-            toast({ title: "خطأ في بيانات المنتج", description: errorMessage, variant: "destructive" });
-            throw new Error(errorMessage);
-        }
-        if (inventoryItem.quantityInStock < orderItem.quantity) {
-            const errorMessage = `الكمية المطلوبة من ${orderItem.itemName} (${orderItem.quantity}) تتجاوز المتوفر في المخزون (${inventoryItem.quantityInStock}).`;
-            console.error(errorMessage);
-            toast({ title: "كمية غير كافية", description: errorMessage, variant: "destructive" });
-            throw new Error(errorMessage);
-        }
-        totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
-        return {
-            ...orderItem,
+        const updatedOrderItems: OrderItem[] = orderData.items.map(orderItem => {
+          const inventoryItem = inventoryItemsMap.get(orderItem.itemId);
+          if (!inventoryItem) {
+              const errorMessage = `لم يتم العثور على المنتج ${orderItem.itemName} في المخزون لحساب التكلفة.`;
+              console.error(errorMessage);
+              throw new Error(errorMessage);
+          }
+          if (inventoryItem.quantityInStock < orderItem.quantity) {
+              const errorMessage = `الكمية المطلوبة من ${orderItem.itemName} (${orderItem.quantity}) تتجاوز المتوفر في المخزون (${inventoryItem.quantityInStock}).`;
+              console.error(errorMessage);
+              throw new Error(errorMessage);
+          }
+          totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
+          
+          const itemForFirestore: Omit<OrderItem, 'imageUrl'> & { imageUrl?: string } = {
+            itemId: orderItem.itemId,
+            itemName: orderItem.itemName,
+            quantity: orderItem.quantity,
+            priceAtSale: orderItem.priceAtSale,
             purchasePriceAtSale: inventoryItem.purchasePrice,
-        };
+          };
+
+          if (orderItem.imageUrl) {
+            itemForFirestore.imageUrl = orderItem.imageUrl;
+          }
+          return itemForFirestore as OrderItem;
         });
 
         const totalProfit = orderData.totalSalePrice - totalPurchaseCost;
@@ -217,7 +221,6 @@ export default function MainDashboard() {
             const pricePerUnit = orderData.saleChannel === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
             return sum + (pricePerUnit * currentItem.quantity);
         },0);
-
 
         const newOrderDocRef = doc(collection(db, 'orders'));
         
@@ -231,7 +234,8 @@ export default function MainDashboard() {
           totalProfit,
           deliveryStatus: orderData.deliveryStatus,
           divisionStatus: orderData.divisionStatus || 'not_divided',
-          discountAmount: orderData.discountAmount || 0,
+          // discountAmount is guaranteed to be a number by AddOrderModal
+          discountAmount: orderData.discountAmount, 
           createdAt: serverTimestamp(),
         };
 
@@ -245,17 +249,16 @@ export default function MainDashboard() {
         batch.set(newOrderDocRef, finalOrderDataForFirestore);
 
         updatedOrderItems.forEach(orderItem => {
-        if (orderItem.itemId) {
-            const itemRef = doc(db, 'items', orderItem.itemId);
-            batch.update(itemRef, {
-            quantityInStock: increment(-orderItem.quantity)
-            });
-        }
+          if (orderItem.itemId) {
+              const itemRef = doc(db, 'items', orderItem.itemId);
+              batch.update(itemRef, {
+              quantityInStock: increment(-orderItem.quantity)
+              });
+          }
         });
 
         await batch.commit();
         console.log("Order added and stock updated successfully in Firestore.");
-        // setOrders and setItems will update via onSnapshot
     } catch (error) {
         console.error("Error adding order to Firestore: ", error);
         toast({
@@ -291,10 +294,9 @@ export default function MainDashboard() {
     if (originalStatus !== newStatus) {
       if (newStatus === 'returned' && originalStatus !== 'returned') {
         itemsNeedStockAdjustment = true;
-        stockAdjustmentFactor = 1; // Restock
+        stockAdjustmentFactor = 1; 
         console.log(`Order ${orderId}: Transitioning to 'returned'. Will restock items.`);
       } else if (newStatus !== 'returned' && originalStatus === 'returned') {
-        // Check if enough stock to deduct (important if item was sold out after being returned)
         let canDeductAll = true;
         for (const orderItem of orderToUpdate.items) {
             const currentItem = items.find(i => i.id === orderItem.itemId);
@@ -310,10 +312,10 @@ export default function MainDashboard() {
         }
         if (!canDeductAll) {
             orderUpdateLockRef.current.delete(lockKey);
-            return; // Do not proceed with status change or stock adjustment
+            return; 
         }
         itemsNeedStockAdjustment = true;
-        stockAdjustmentFactor = -1; // Deduct stock
+        stockAdjustmentFactor = -1; 
         console.log(`Order ${orderId}: Transitioning from 'returned'. Will deduct items from stock.`);
       }
     } else {
@@ -341,7 +343,6 @@ export default function MainDashboard() {
       await batch.commit();
       console.log(`Order ${orderId} status updated to ${newStatus} and stock adjusted (if needed) in Firestore.`);
       const toastOrderShortId = orderId.substring(0, 6);
-      // Toasts for stock changes are now more contextual based on logs above
       if (stockAdjustmentFactor === 1) {
         toast({
           title: "تم إرجاع المنتجات للمخزون",
@@ -353,7 +354,6 @@ export default function MainDashboard() {
           description: `تم خصم كميات منتجات الطلب #${toastOrderShortId} من المخزون مجددًا.`,
         });
       }
-      // setOrders and setItems will update via onSnapshot
     } catch (error) {
       console.error(`Error updating order status for ${orderId} in Firestore: `, error);
       toast({
@@ -362,11 +362,11 @@ export default function MainDashboard() {
         variant: "destructive",
       });
     } finally {
-      setTimeout(() => { // Add a slight delay before removing lock to prevent race conditions on rapid clicks
+      setTimeout(() => { 
         orderUpdateLockRef.current.delete(lockKey);
       }, 300);
     }
-  }, [orders, items, toast]); // Added items to dependency array
+  }, [orders, items, toast]); 
   
 
   const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
@@ -375,7 +375,6 @@ export default function MainDashboard() {
     try {
       await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
       console.log(`Order ${orderId} division status updated to ${newDivisionStatus} in Firestore.`);
-      // setOrders will update via onSnapshot
     } catch (error) {
       console.error(`Error updating order division status for ${orderId} in Firestore: `, error);
       toast({
@@ -386,7 +385,6 @@ export default function MainDashboard() {
     }
   }, [toast]);
 
-  // This derived state is fine, it uses the `items` state which is updated by onSnapshot
   const inventoryItems = items.filter(item => item.quantityInStock > 0);
 
   if (!isMounted) {
