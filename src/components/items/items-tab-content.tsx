@@ -1,11 +1,14 @@
+
 'use client';
 
 import type React from 'react';
 import { useState } from 'react';
-import type { Item } from '@/types';
+import type { Item, ItemPatchData } from '@/types';
 import ItemCard from './item-card';
 import AddItemModal from './add-item-modal';
 import PurchaseItemModal from './purchase-item-modal';
+import EditItemModal from './edit-item-modal';
+import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import { Button } from '@/components/ui/button';
 import { Plus, PackageOpen } from 'lucide-react';
 
@@ -13,16 +16,41 @@ interface ItemsTabContentProps {
   items: Item[];
   onAddItem: (itemData: Omit<Item, 'id' | 'createdAt' | 'quantityInStock'>) => void;
   onPurchaseItem: (item: Item, quantity: number) => void;
+  onEditItem: (itemId: string, itemData: ItemPatchData) => void;
+  onDeleteItem: (itemId: string) => void;
 }
 
-export default function ItemsTabContent({ items, onAddItem, onPurchaseItem }: ItemsTabContentProps) {
+export default function ItemsTabContent({ items, onAddItem, onPurchaseItem, onEditItem, onDeleteItem }: ItemsTabContentProps) {
   const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
   const [selectedItemForPurchase, setSelectedItemForPurchase] = useState<Item | null>(null);
+  
+  const [isEditItemModalOpen, setIsEditItemModalOpen] = useState(false);
+  const [selectedItemForEdit, setSelectedItemForEdit] = useState<Item | null>(null);
+
+  const [isConfirmDeleteDialogOpen, setIsConfirmDeleteDialogOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<Item | null>(null);
+
 
   const handleOpenPurchaseModal = (item: Item) => {
     setSelectedItemForPurchase(item);
     setIsPurchaseModalOpen(true);
+  };
+
+  const handleOpenEditModal = (item: Item) => {
+    setSelectedItemForEdit(item);
+    setIsEditItemModalOpen(true);
+  };
+
+  const handleOpenDeleteDialog = (item: Item) => {
+    setItemToDelete(item);
+    setIsConfirmDeleteDialogOpen(true);
+  };
+
+  const confirmDeleteItem = () => {
+    if (itemToDelete) {
+      onDeleteItem(itemToDelete.id);
+    }
   };
 
   return (
@@ -38,7 +66,13 @@ export default function ItemsTabContent({ items, onAddItem, onPurchaseItem }: It
       {items.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {items.map((item) => (
-            <ItemCard key={item.id} item={item} onPurchase={handleOpenPurchaseModal} />
+            <ItemCard 
+              key={item.id} 
+              item={item} 
+              onPurchase={handleOpenPurchaseModal}
+              onEdit={handleOpenEditModal}
+              onDelete={handleOpenDeleteDialog}
+            />
           ))}
         </div>
       ) : (
@@ -59,6 +93,19 @@ export default function ItemsTabContent({ items, onAddItem, onPurchaseItem }: It
         isOpen={isPurchaseModalOpen}
         onClose={() => setIsPurchaseModalOpen(false)}
         onConfirmPurchase={onPurchaseItem}
+      />
+      <EditItemModal
+        isOpen={isEditItemModalOpen}
+        onClose={() => setIsEditItemModalOpen(false)}
+        itemToEdit={selectedItemForEdit}
+        onEditItem={onEditItem}
+      />
+      <ConfirmDeleteDialog
+        isOpen={isConfirmDeleteDialogOpen}
+        onClose={() => setIsConfirmDeleteDialogOpen(false)}
+        onConfirm={confirmDeleteItem}
+        title={`حذف العنصر: ${itemToDelete?.name || ''}`}
+        description="هل أنت متأكد أنك تريد حذف هذا العنصر؟ لا يمكن التراجع عن هذا الإجراء."
       />
     </div>
   );

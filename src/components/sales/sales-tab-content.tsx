@@ -6,17 +6,20 @@ import { useState, useMemo } from 'react';
 import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
+import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, FilterX, Filter as FilterIcon } from 'lucide-react';
+import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, FilterX, Filter as FilterIcon, Trash2, Pencil } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 
 interface SalesTabContentProps {
   orders: Order[];
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
   onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
+  onDeleteOrder: (orderId: string) => void;
+  // onEditOrder: (order: Order) => void; // For future edit functionality
 }
 
 const statusTextMap: Record<OrderStatus, string> = {
@@ -43,15 +46,35 @@ const filterableDivisionStatusTextMap: Record<FilterableDivisionStatus, string> 
   not_divided: 'لم يتم التقسيم',
 };
 
-export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateOrderDivisionStatus }: SalesTabContentProps) {
+export default function SalesTabContent({ 
+  orders, 
+  onUpdateOrderStatus, 
+  onUpdateOrderDivisionStatus,
+  onDeleteOrder,
+  // onEditOrder 
+}: SalesTabContentProps) {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
   const [deliveryFilter, setDeliveryFilter] = useState<FilterableOrderStatus>('all');
   const [divisionFilter, setDivisionFilter] = useState<FilterableDivisionStatus>('all');
 
+  const [isConfirmDeleteOrderDialogOpen, setIsConfirmDeleteOrderDialogOpen] = useState(false);
+  const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+
   const handleOpenDetailsModal = (order: Order) => {
     setSelectedOrderForDetails(order);
     setIsDetailsModalOpen(true);
+  };
+
+  const handleOpenDeleteOrderDialog = (order: Order) => {
+    setOrderToDelete(order);
+    setIsConfirmDeleteOrderDialogOpen(true);
+  };
+
+  const confirmDeleteOrder = () => {
+    if (orderToDelete) {
+      onDeleteOrder(orderToDelete.id);
+    }
   };
 
   const handleStatCardClick = (filterValue: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => {
@@ -177,7 +200,7 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateO
                 <TableHead>تاريخ الطلب</TableHead>
                 <TableHead>حالة التوصيل</TableHead>
                 <TableHead>حالة التقسيم</TableHead>
-                <TableHead className="text-center">تفاصيل</TableHead>
+                <TableHead className="text-center">إجراءات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -230,8 +253,14 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateO
                     </Select>
                   </TableCell>
                   <TableCell className="text-center">
-                    <Button variant="ghost" size="icon" onClick={() => handleOpenDetailsModal(order)}>
+                    <Button variant="ghost" size="icon" onClick={() => handleOpenDetailsModal(order)} title="عرض التفاصيل">
                       <Info className="h-5 w-5 text-primary" />
+                    </Button>
+                    {/* <Button variant="ghost" size="icon" onClick={() => onEditOrder(order)} title="تعديل الطلب" className="mr-1">
+                      <Pencil className="h-5 w-5 text-blue-600" />
+                    </Button> */}
+                    <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteOrderDialog(order)} title="حذف الطلب">
+                      <Trash2 className="h-5 w-5 text-destructive" />
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -255,6 +284,13 @@ export default function SalesTabContent({ orders, onUpdateOrderStatus, onUpdateO
         order={selectedOrderForDetails}
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}
+      />
+      <ConfirmDeleteDialog
+        isOpen={isConfirmDeleteOrderDialogOpen}
+        onClose={() => setIsConfirmDeleteOrderDialogOpen(false)}
+        onConfirm={confirmDeleteOrder}
+        title={`حذف الطلب: #${orderToDelete?.id.substring(0, 6) || ''}`}
+        description="هل أنت متأكد أنك تريد حذف هذا الطلب؟ إذا كان الطلب قيد التوصيل أو تم توصيله، سيتم إرجاع كميات المنتجات إلى المخزون. لا يمكن التراجع عن هذا الإجراء."
       />
     </div>
   );

@@ -1,20 +1,48 @@
+
 'use client';
 
 import type React from 'react';
 import { useState } from 'react';
-import type { Item, Order } from '@/types';
+import type { Item, Order, ItemPatchData } from '@/types';
 import InventoryItemCard from './inventory-item-card';
 import AddOrderModal from './add-order-modal';
+import EditItemModal from '../items/edit-item-modal'; // Re-use EditItemModal
+import ConfirmDeleteDialog from '../shared/confirm-delete-dialog'; // Re-use ConfirmDeleteDialog
 import { Button } from '@/components/ui/button';
 import { PlusCircle, Warehouse } from 'lucide-react';
 
 interface InventoryTabContentProps {
   inventoryItems: Item[]; // These are items with quantityInStock > 0
   onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalSalePrice'>) => void;
+  onEditItemMaster: (itemId: string, itemData: ItemPatchData) => void; // To edit the master item
+  onDeleteItemMaster: (itemId: string) => void; // To delete the master item
 }
 
-export default function InventoryTabContent({ inventoryItems, onAddOrder }: InventoryTabContentProps) {
+export default function InventoryTabContent({ inventoryItems, onAddOrder, onEditItemMaster, onDeleteItemMaster }: InventoryTabContentProps) {
   const [isAddOrderModalOpen, setIsAddOrderModalOpen] = useState(false);
+
+  const [isEditItemModalOpen, setIsEditItemModalOpen] = useState(false);
+  const [selectedItemForEdit, setSelectedItemForEdit] = useState<Item | null>(null);
+
+  const [isConfirmDeleteDialogOpen, setIsConfirmDeleteDialogOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<Item | null>(null);
+
+  const handleOpenEditModal = (item: Item) => {
+    setSelectedItemForEdit(item);
+    setIsEditItemModalOpen(true);
+  };
+
+  const handleOpenDeleteDialog = (item: Item) => {
+    setItemToDelete(item);
+    setIsConfirmDeleteDialogOpen(true);
+  };
+
+  const confirmDeleteItem = () => {
+    if (itemToDelete) {
+      onDeleteItemMaster(itemToDelete.id);
+    }
+  };
+
 
   return (
     <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
@@ -33,7 +61,12 @@ export default function InventoryTabContent({ inventoryItems, onAddOrder }: Inve
       {inventoryItems.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {inventoryItems.map((item) => (
-            <InventoryItemCard key={item.id} item={item} />
+            <InventoryItemCard 
+              key={item.id} 
+              item={item}
+              onEditItem={handleOpenEditModal}
+              onDeleteItem={handleOpenDeleteDialog}
+            />
           ))}
         </div>
       ) : (
@@ -49,6 +82,19 @@ export default function InventoryTabContent({ inventoryItems, onAddOrder }: Inve
         onClose={() => setIsAddOrderModalOpen(false)}
         inventoryItems={inventoryItems}
         onAddOrder={onAddOrder}
+      />
+      <EditItemModal
+        isOpen={isEditItemModalOpen}
+        onClose={() => setIsEditItemModalOpen(false)}
+        itemToEdit={selectedItemForEdit}
+        onEditItem={onEditItemMaster} // Pass the master item edit handler
+      />
+      <ConfirmDeleteDialog
+        isOpen={isConfirmDeleteDialogOpen}
+        onClose={() => setIsConfirmDeleteDialogOpen(false)}
+        onConfirm={confirmDeleteItem}
+        title={`حذف العنصر من المخزون والنظام: ${itemToDelete?.name || ''}`}
+        description="هل أنت متأكد أنك تريد حذف هذا العنصر؟ سيتم حذفه من قائمة العناصر الرئيسية والمخزون. لا يمكن التراجع عن هذا الإجراء."
       />
     </div>
   );

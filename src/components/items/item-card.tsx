@@ -1,15 +1,18 @@
+
 import type { Item } from '@/types';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { PlusCircle } from 'lucide-react';
+import { PlusCircle, Pencil, Trash2 } from 'lucide-react';
 
 interface ItemCardProps {
   item: Item;
   onPurchase: (item: Item) => void;
+  onEdit: (item: Item) => void;
+  onDelete: (item: Item) => void;
 }
 
-export default function ItemCard({ item, onPurchase }: ItemCardProps) {
+export default function ItemCard({ item, onPurchase, onEdit, onDelete }: ItemCardProps) {
   return (
     <Card className="flex flex-col justify-between shadow-lg hover:shadow-xl transition-shadow duration-300">
       <CardHeader>
@@ -36,11 +39,19 @@ export default function ItemCard({ item, onPurchase }: ItemCardProps) {
         {item.notes && <p><span className="font-semibold">ملاحظات:</span> {item.notes}</p>}
         <p className="text-xs text-gray-400 mt-2">أضيف في: {new Date(item.createdAt).toLocaleString('ar-EG')}</p>
       </CardContent>
-      <CardFooter>
-        <Button onClick={() => onPurchase(item)} className="w-full mt-4 bg-green-600 hover:bg-green-700">
+      <CardFooter className="flex-col space-y-2">
+        <Button onClick={() => onPurchase(item)} className="w-full bg-green-600 hover:bg-green-700">
           <PlusCircle className="ms-2 h-4 w-4" />
           شراء (إضافة للمخزون)
         </Button>
+        <div className="flex w-full space-x-2 rtl:space-x-reverse">
+            <Button onClick={() => onEdit(item)} variant="outline" className="flex-1">
+                <Pencil className="ms-1 h-4 w-4" /> تعديل
+            </Button>
+            <Button onClick={() => onDelete(item)} variant="destructive" className="flex-1">
+                <Trash2 className="ms-1 h-4 w-4" /> حذف
+            </Button>
+        </div>
       </CardFooter>
     </Card>
   );

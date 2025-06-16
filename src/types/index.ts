@@ -15,6 +15,12 @@ export interface Item {
   quantityInStock: number;
 }
 
+// Used for AddItemModal and EditItemModal (without id, createdAt, quantityInStock)
+export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'quantityInStock'>;
+// Used for EditItemModal (with all optional fields for partial updates)
+export type ItemPatchData = Partial<ItemFormData>;
+
+
 export interface OrderItem {
   itemId: string; // Firestore document ID of the item
   itemName: string;
@@ -48,3 +54,4 @@ export interface Order {
   items: OrderItem[];
   createdAt: string; // ISO date string (converted from Firestore Timestamp on read)
 }
+
