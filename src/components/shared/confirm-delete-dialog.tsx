@@ -20,6 +20,7 @@ interface ConfirmDeleteDialogProps {
   onConfirm: () => void;
   title: string;
   description: string;
+  confirmButtonText?: string; // Optional custom text for confirm button
 }
 
 export default function ConfirmDeleteDialog({
@@ -28,6 +29,7 @@ export default function ConfirmDeleteDialog({
   onConfirm,
   title,
   description,
+  confirmButtonText = "حذف" // Default to "حذف"
 }: ConfirmDeleteDialogProps) {
   return (
     <AlertDialog open={isOpen} onOpenChange={onClose} dir="rtl">
@@ -45,7 +47,7 @@ export default function ConfirmDeleteDialog({
             }}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            حذف
+            {confirmButtonText}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -43,7 +43,7 @@ export interface Order {
   customerName: string;
   saleChannel: 'client' | 'customer';
   totalSalePrice: number;
-  calculatedTotalSalePrice: number;
+  calculatedTotalSalePrice: number; // Subtotal before overall discount
   discountAmount?: number;
   totalPurchaseCost: number;
   totalProfit: number;
@@ -55,3 +55,11 @@ export interface Order {
   createdAt: string; // ISO date string (converted from Firestore Timestamp on read)
 }
 
+export type OrderPatchData = {
+  customerName?: string;
+  phoneNumber?: string;
+  notes?: string;
+  discountAmount?: number;
+  // deliveryStatus is handled separately by its own select
+  // saleChannel is not editable for now to simplify logic
+};

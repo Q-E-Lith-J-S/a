@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { Item, Order, OrderStatus, OrderDivisionStatus, OrderItem, ItemFormData, ItemPatchData } from '@/types';
+import type { Item, Order, OrderStatus, OrderDivisionStatus, OrderItem, ItemFormData, ItemPatchData, OrderPatchData } from '@/types';
 import DashboardHeader from './dashboard-header';
 import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
@@ -68,10 +68,9 @@ export default function MainDashboard() {
         description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. 
         ‼️ هذا يعني أن التطبيق لا يمكنه قراءة البيانات. تحقق فوراً من:
         1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase -> Firestore Database -> Rules. هل تسمح بالقراءة (read) لمجموعة 'items'؟
-        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم (apiKey, projectId, إلخ) صحيحة 100% وتطابق مشروعك؟
-        3) هل قمت بإنشاء قاعدة بيانات Firestore في مشروع Firebase هذا؟
-        4) هل سجلت تطبيق ويب في مشروع Firebase هذا وحصلت على قيم التهيئة الصحيحة؟
-        5) اتصال الإنترنت.`,
+        2) **ملف تهيئة Firebase** (ملف 'src/lib/firebase.ts'). هل القيم (apiKey, projectId, إلخ) صحيحة 100% وتطابق مشروعك؟ تأكد من أنك قمت بتسجيل تطبيق ويب في مشروع Firebase هذا وحصلت على قيم التهيئة الصحيحة.
+        3) هل قمت بإنشاء قاعدة بيانات Firestore في مشروع Firebase هذا؟ (تحقق من Firebase Console -> Firestore Database)
+        4) اتصال الإنترنت.`,
         variant: "destructive",
         duration: 60000, 
       });
@@ -112,10 +111,9 @@ export default function MainDashboard() {
         description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. 
         ‼️ هذا يعني أن التطبيق لا يمكنه قراءة البيانات. تحقق فوراً من:
         1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase -> Firestore Database -> Rules. هل تسمح بالقراءة (read) لمجموعة 'orders'؟
-        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم (apiKey, projectId, إلخ) صحيحة 100% وتطابق مشروعك؟
-        3) هل قمت بإنشاء قاعدة بيانات Firestore في مشروع Firebase هذا؟
-        4) هل سجلت تطبيق ويب في مشروع Firebase هذا وحصلت على قيم التهيئة الصحيحة؟
-        5) اتصال الإنترنت.`,
+        2) **ملف تهيئة Firebase** (ملف 'src/lib/firebase.ts'). هل القيم (apiKey, projectId, إلخ) صحيحة 100% وتطابق مشروعك؟ تأكد من أنك قمت بتسجيل تطبيق ويب في مشروع Firebase هذا وحصلت على قيم التهيئة الصحيحة.
+        3) هل قمت بإنشاء قاعدة بيانات Firestore في مشروع Firebase هذا؟ (تحقق من Firebase Console -> Firestore Database)
+        4) اتصال الإنترنت.`,
         variant: "destructive",
         duration: 60000,
       });
@@ -155,6 +153,7 @@ export default function MainDashboard() {
     try {
       const docRef = await addDoc(collection(db, 'items'), itemPayload);
       console.log("Item added successfully to Firestore. Document ID:", docRef.id);
+      // Toast is shown by AddItemModal
     } catch (error) {
       console.error("FATAL: Error adding item to Firestore. Details: ", error);
       toast({
@@ -162,9 +161,9 @@ export default function MainDashboard() {
         description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
         ‼️ هذا يعني أن التطبيق لا يمكنه كتابة البيانات. تحقق فوراً من:
         1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase (Firestore -> Rules). هل تسمح بالكتابة (write/create) لمجموعة 'items'؟
-        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم (apiKey, projectId, إلخ) صحيحة 100% وتطابق مشروعك؟
+        2) **ملف تهيئة Firebase** (ملف 'src/lib/firebase.ts'). هل القيم (apiKey, projectId, إلخ) صحيحة 100% وتطابق مشروعك؟ وهل قمت بتسجيل تطبيق ويب؟
         3) هل قمت بإنشاء قاعدة بيانات Firestore في مشروع Firebase هذا؟
-        4) هل سجلت تطبيق ويب في مشروع Firebase هذا وحصلت على قيم التهيئة الصحيحة؟`,
+        4) اتصال الإنترنت.`,
         variant: "destructive",
         duration: 60000, 
       });
@@ -182,6 +181,7 @@ export default function MainDashboard() {
     try {
         await updateDoc(itemRef, itemData);
         console.log("Item edited successfully in Firestore. Item ID:", itemId);
+        // Toast is shown by EditItemModal
     } catch (error) {
         console.error(`FATAL: Error editing item ${itemId} in Firestore. Details: `, error);
         toast({
@@ -202,6 +202,30 @@ export default function MainDashboard() {
     }
     const itemRef = doc(db, 'items', itemId);
     console.log(`Attempting to delete item from Firestore. Item ID: ${itemId}`);
+
+    // Check if item is in any orders
+    const ordersQuery = query(collection(db, 'orders'), where('items', 'array-contains-any', [{itemId: itemId}])); // This is a simplified query, might need more robust check if items is complex
+    // A more accurate query would be to iterate through orders or use a specific field if available
+    // For now, we'll proceed with delete and let user know.
+    // A better check:
+    let itemInOrder = false;
+    for (const order of orders) {
+        if (order.items.some(oi => oi.itemId === itemId)) {
+            itemInOrder = true;
+            break;
+        }
+    }
+
+    if (itemInOrder) {
+        toast({
+            title: "لا يمكن حذف العنصر",
+            description: "هذا العنصر مستخدم في طلب واحد على الأقل. لا يمكن حذفه حاليًا.",
+            variant: "destructive",
+            duration: 10000,
+        });
+        return;
+    }
+
     try {
         await deleteDoc(itemRef);
         console.log("Item deleted successfully from Firestore. Item ID:", itemId);
@@ -219,7 +243,7 @@ export default function MainDashboard() {
             duration: 60000,
         });
     }
-  }, [toast]);
+  }, [toast, orders]);
 
 
   const handlePurchaseItem = useCallback(async (itemToPurchase: Item, quantity: number) => {
@@ -235,6 +259,7 @@ export default function MainDashboard() {
         quantityInStock: increment(quantity)
       });
       console.log("Item stock updated successfully in Firestore.");
+      // Toast is shown by PurchaseItemModal
     } catch (error) {
       console.error("FATAL: Error purchasing item (updating stock in Firestore). Details: ", error);
       toast({
@@ -246,6 +271,58 @@ export default function MainDashboard() {
       });
     }
   }, [toast]);
+  
+  const handleAdjustItemStock = useCallback(async (itemId: string, newQuantity: number) => {
+    if (!itemId) {
+      toast({ title: "خطأ في النظام", description: "معرف العنصر مفقود لمحاولة تعديل الكمية.", variant: "destructive" });
+      return;
+    }
+    if (isNaN(newQuantity) || newQuantity < 0) {
+      toast({ title: "خطأ في الإدخال", description: "الكمية يجب أن تكون رقمًا موجبًا أو صفر.", variant: "destructive" });
+      return;
+    }
+    const itemRef = doc(db, 'items', itemId);
+    console.log(`Attempting to adjust stock for item ${itemId} to ${newQuantity}.`);
+    try {
+      await updateDoc(itemRef, { quantityInStock: newQuantity });
+      toast({
+        title: "تم تعديل الكمية",
+        description: `تم تعديل كمية المنتج في المخزون بنجاح.`,
+      });
+    } catch (error) {
+      console.error(`FATAL: Error adjusting stock for item ${itemId}. Details: `, error);
+      toast({
+        title: "🔴 فشل تعديل كمية المخزون!",
+        description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. تحقق من قواعد الأمان وملف التهيئة.`,
+        variant: "destructive",
+        duration: 60000,
+      });
+    }
+  }, [toast]);
+
+  const handleSetItemStockToZero = useCallback(async (itemId: string) => {
+    if (!itemId) {
+      toast({ title: "خطأ في النظام", description: "معرف العنصر مفقود لمحاولة تصفير الكمية.", variant: "destructive" });
+      return;
+    }
+    const itemRef = doc(db, 'items', itemId);
+    try {
+      await updateDoc(itemRef, { quantityInStock: 0 });
+      toast({
+        title: "تم إزالة المنتج من المخزون",
+        description: "تم تعيين كمية المنتج إلى صفر. لم يعد يظهر في قائمة المخزون.",
+      });
+    } catch (error) {
+      console.error(`FATAL: Error setting stock to zero for item ${itemId}. Details: `, error);
+      toast({
+        title: "🔴 فشل تصفير كمية المخزون!",
+        description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. تحقق من قواعد الأمان وملف التهيئة.`,
+        variant: "destructive",
+        duration: 60000,
+      });
+    }
+  }, [toast]);
+
 
   const handleAddOrder = useCallback(async (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalSalePrice'>) => {
     const batch = writeBatch(db);
@@ -286,8 +363,8 @@ export default function MainDashboard() {
             itemId: orderItem.itemId,
             itemName: orderItem.itemName,
             quantity: orderItem.quantity,
-            priceAtSale: orderItem.priceAtSale, // This should be the actual price used for the sale
-            purchasePriceAtSale: inventoryItem.purchasePrice, // Store purchase price at time of sale
+            priceAtSale: orderItem.priceAtSale, 
+            purchasePriceAtSale: inventoryItem.purchasePrice,
           };
           if (orderItem.imageUrl) { 
             itemForFirestore.imageUrl = orderItem.imageUrl;
@@ -296,11 +373,19 @@ export default function MainDashboard() {
         }
         console.log("Order items processed for Firestore. Total purchase cost calculated:", totalPurchaseCost);
 
-        const totalProfit = orderData.totalSalePrice - totalPurchaseCost;
+        // Subtotal of items based on their sale price (client or customer) before overall discount
+        const calculatedTotalSalePrice = updatedOrderItems.reduce((sum, currentItem) => {
+            const inventoryItem = inventoryItemsMap.get(currentItem.itemId);
+            if (!inventoryItem) return sum; // Should not happen if previous checks passed
+            // Use priceAtSale from orderItem as it reflects the price for that specific channel at time of selection
+            return sum + (currentItem.priceAtSale * currentItem.quantity);
+        },0);
         
-        // Use the totalSalePrice passed from the modal directly, as it might include manual adjustments or discounts
-        const calculatedTotalSalePrice = orderData.totalSalePrice; 
-        console.log("Using provided total sale price:", calculatedTotalSalePrice, "Total profit:", totalProfit);
+        // Final totalSalePrice is the one from orderData, which might include manual override or is calculatedSubtotal - discount
+        const finalTotalSalePrice = orderData.totalSalePrice;
+        const totalProfit = finalTotalSalePrice - totalPurchaseCost;
+        
+        console.log("Calculated subtotal:", calculatedTotalSalePrice, "Final total sale price:", finalTotalSalePrice, "Total profit:", totalProfit);
 
         const newOrderDocRef = doc(collection(db, 'orders'));
         
@@ -308,8 +393,8 @@ export default function MainDashboard() {
             customerName: string;
             saleChannel: 'client' | 'customer';
             items: OrderItem[];
-            totalSalePrice: number;
-            calculatedTotalSalePrice: number; 
+            totalSalePrice: number; // This is the final, potentially discounted price
+            calculatedTotalSalePrice: number; // This is the sum of items at their sale prices (pre-discount)
             totalPurchaseCost: number;
             totalProfit: number;
             deliveryStatus: OrderStatus;
@@ -319,13 +404,8 @@ export default function MainDashboard() {
           customerName: orderData.customerName,
           saleChannel: orderData.saleChannel,
           items: updatedOrderItems, 
-          totalSalePrice: orderData.totalSalePrice, // Final price after any manual override / discount
-          calculatedTotalSalePrice: orderData.items.reduce((sum, currentItem) => { // Original subtotal before overall discount
-            const inventoryItem = inventoryItemsMap.get(currentItem.itemId);
-            if (!inventoryItem) return sum; 
-            const pricePerUnit = orderData.saleChannel === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
-            return sum + (pricePerUnit * currentItem.quantity);
-          },0),
+          totalSalePrice: finalTotalSalePrice,
+          calculatedTotalSalePrice: calculatedTotalSalePrice,
           totalPurchaseCost,
           totalProfit,
           deliveryStatus: orderData.deliveryStatus,
@@ -352,6 +432,7 @@ export default function MainDashboard() {
 
         await batch.commit();
         console.log("Order added and stock updated successfully in Firestore. Order ID:", newOrderDocRef.id);
+        // Toast is shown by AddOrderModal
     } catch (error) {
         console.error("FATAL: Error adding order to Firestore. Details: ", error);
         toast({
@@ -362,7 +443,7 @@ export default function MainDashboard() {
           duration: 60000,
         });
     }
-  }, [toast, items]);
+  }, [toast]);
 
 
   const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus) => {
@@ -390,34 +471,37 @@ export default function MainDashboard() {
         stockAdjustmentFactor = 1; 
       } else if (newStatus !== 'returned' && originalStatus === 'returned') {
         let canDeductAll = true;
-        const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', orderToUpdate.items.map(oi => oi.itemId)));
-        const itemSnapshots = await getDocs(itemsQuery);
-        const inventoryItemsMap = new Map<string, Item>();
-        itemSnapshots.forEach(docSnap => {
-          inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item);
-        });
+        const itemIdsInOrder = orderToUpdate.items.map(oi => oi.itemId);
+        if (itemIdsInOrder.length > 0) {
+            const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', itemIdsInOrder));
+            const itemSnapshots = await getDocs(itemsQuery);
+            const inventoryItemsMap = new Map<string, Item>();
+            itemSnapshots.forEach(docSnap => {
+              inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item);
+            });
 
-        for (const orderItem of orderToUpdate.items) {
-            const currentItem = inventoryItemsMap.get(orderItem.itemId);
-            if (!currentItem) { 
-                console.warn(`Item ${orderItem.itemName} (ID: ${orderItem.itemId}) not found in Firestore. Cannot verify stock for status change from 'returned'.`);
-                 toast({
-                    title: "تحذير: لم يتم العثور على المنتج",
-                    description: `لم يتم العثور على المنتج ${orderItem.itemName} (ID: ${orderItem.itemId}) في قاعدة البيانات. لا يمكن التحقق من المخزون لهذا المنتج.`,
-                    variant: "destructive",
-                    duration: 10000,
-                });
-                canDeductAll = false; // Or handle as needed - maybe allow if item is gone?
-                break;
-            } else if (currentItem.quantityInStock < orderItem.quantity) {
-                canDeductAll = false;
-                toast({
-                    title: "كمية غير كافية في المخزون",
-                    description: `لا يمكن تغيير حالة الطلب ${orderId.substring(0,6)} من 'راجع' لأن مخزون المنتج ${orderItem.itemName} (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`,
-                    variant: "destructive",
-                    duration: 10000,
-                });
-                break;
+            for (const orderItem of orderToUpdate.items) {
+                const currentItem = inventoryItemsMap.get(orderItem.itemId);
+                if (!currentItem) { 
+                    console.warn(`Item ${orderItem.itemName} (ID: ${orderItem.itemId}) not found in Firestore. Cannot verify stock for status change from 'returned'.`);
+                    toast({
+                        title: "تحذير: لم يتم العثور على المنتج",
+                        description: `لم يتم العثور على المنتج ${orderItem.itemName} (ID: ${orderItem.itemId}) في قاعدة البيانات. لا يمكن التحقق من المخزون لهذا المنتج.`,
+                        variant: "destructive",
+                        duration: 10000,
+                    });
+                    canDeductAll = false; 
+                    break;
+                } else if (currentItem.quantityInStock < orderItem.quantity) {
+                    canDeductAll = false;
+                    toast({
+                        title: "كمية غير كافية في المخزون",
+                        description: `لا يمكن تغيير حالة الطلب ${orderId.substring(0,6)} من 'راجع' لأن مخزون المنتج ${orderItem.itemName} (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`,
+                        variant: "destructive",
+                        duration: 10000,
+                    });
+                    break;
+                }
             }
         }
         if (!canDeductAll) {
@@ -486,6 +570,55 @@ export default function MainDashboard() {
     }
   }, [orders, toast]); 
   
+  const handleEditOrder = useCallback(async (orderId: string, orderPatch: OrderPatchData) => {
+    if (!orderId) {
+      toast({ title: "خطأ في النظام", description: "معرف الطلب مفقود لمحاولة التعديل.", variant: "destructive" });
+      return;
+    }
+
+    const orderRef = doc(db, 'orders', orderId);
+    
+    try {
+      const orderSnapshot = await getDoc(orderRef);
+      if (!orderSnapshot.exists()) {
+        toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" });
+        return;
+      }
+      const currentOrderData = orderSnapshot.data() as Order;
+      
+      const updatePayload: Partial<Order> = { ...orderPatch };
+
+      if (orderPatch.discountAmount !== undefined && orderPatch.discountAmount !== currentOrderData.discountAmount) {
+        const newDiscount = orderPatch.discountAmount >= 0 ? orderPatch.discountAmount : 0;
+        updatePayload.totalSalePrice = currentOrderData.calculatedTotalSalePrice - newDiscount;
+        updatePayload.totalProfit = updatePayload.totalSalePrice - currentOrderData.totalPurchaseCost;
+        updatePayload.discountAmount = newDiscount; // Ensure discountAmount is also updated
+      }
+      
+      if (Object.keys(updatePayload).length === 0) {
+        toast({ title: "لا تغييرات", description: "لم يتم إجراء أي تغييرات على تفاصيل الطلب." });
+        return;
+      }
+      
+      console.log(`Attempting to edit order in Firestore. Order ID: ${orderId}, Data:`, JSON.stringify(updatePayload, null, 2));
+      await updateDoc(orderRef, updatePayload);
+      toast({
+        title: "تم تعديل الطلب",
+        description: `تم تعديل تفاصيل الطلب #${orderId.substring(0,6)} بنجاح.`,
+      });
+
+    } catch (error) {
+      console.error(`FATAL: Error editing order ${orderId} in Firestore. Details: `, error);
+      toast({
+        title: "🔴 فشل فادح في تعديل الطلب!",
+        description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}. 
+        ‼️ تحقق من: 1) قواعد الأمان (هل تسمح بـ update؟). 2) ملف تهيئة Firebase. 3) اتصالك بالإنترنت.`,
+        variant: "destructive",
+        duration: 60000,
+      });
+    }
+  }, [toast]);
+
 
   const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
     const orderRef = doc(db, 'orders', orderId);
@@ -570,7 +703,11 @@ export default function MainDashboard() {
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
             <p className="mt-4 text-xl font-semibold text-foreground">جاري تحميل لوحة التحكم والاتصال بقاعدة البيانات...</p>
-            <p className="text-sm text-muted-foreground">إذا استغرق الأمر وقتًا طويلاً، تأكد من صحة **تهيئة Firebase في ملف 'src/lib/firebase.ts'** (خاصة apiKey, projectId) و **قواعد الأمان في لوحة تحكم Firestore** (هل تسمح بالقراءة؟). وأيضًا، تأكد أنك قمت بإنشاء قاعدة بيانات Firestore في مشروعك على Firebase وسجلت تطبيق ويب فيه.</p>
+            <p className="text-sm text-muted-foreground">
+                إذا استغرق الأمر وقتًا طويلاً، تأكد من صحة **تهيئة Firebase في ملف 'src/lib/firebase.ts'** 
+                (خاصة apiKey, projectId) ومن **قواعد الأمان في لوحة تحكم Firebase Firestore** (هل تسمح بالقراءة والكتابة؟).
+                وأيضًا، تأكد أنك قمت **بإنشاء قاعدة بيانات Firestore** في مشروعك على Firebase وسجلت تطبيق ويب فيه بشكل صحيح.
+            </p>
         </div>
       </div>
     );
@@ -594,8 +731,8 @@ export default function MainDashboard() {
             <InventoryTabContent 
               inventoryItems={inventoryItems} 
               onAddOrder={handleAddOrder}
-              onEditItemMaster={handleEditItem} // Pass master item edit handler
-              onDeleteItemMaster={handleDeleteItem} // Pass master item delete handler
+              onAdjustStock={handleAdjustItemStock}
+              onSetStockToZero={handleSetItemStockToZero}
             />
           </TabsContent>
           <TabsContent value="sales">
@@ -604,6 +741,7 @@ export default function MainDashboard() {
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onUpdateOrderDivisionStatus={handleUpdateOrderDivisionStatus}
               onDeleteOrder={handleDeleteOrder}
+              onEditOrder={handleEditOrder}
             />
           </TabsContent>
         </Tabs>

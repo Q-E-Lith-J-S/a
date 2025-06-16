@@ -3,9 +3,10 @@
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus } from '@/types';
+import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, OrderPatchData } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
+import EditOrderModal from './edit-order-modal'; // New Modal
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -19,7 +20,7 @@ interface SalesTabContentProps {
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
   onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
   onDeleteOrder: (orderId: string) => void;
-  // onEditOrder: (order: Order) => void; // For future edit functionality
+  onEditOrder: (orderId: string, orderPatch: OrderPatchData) => void; 
 }
 
 const statusTextMap: Record<OrderStatus, string> = {
@@ -51,10 +52,12 @@ export default function SalesTabContent({
   onUpdateOrderStatus, 
   onUpdateOrderDivisionStatus,
   onDeleteOrder,
-  // onEditOrder 
+  onEditOrder 
 }: SalesTabContentProps) {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
+  const [isEditOrderModalOpen, setIsEditOrderModalOpen] = useState(false);
+  const [selectedOrderForEdit, setSelectedOrderForEdit] = useState<Order | null>(null);
   const [deliveryFilter, setDeliveryFilter] = useState<FilterableOrderStatus>('all');
   const [divisionFilter, setDivisionFilter] = useState<FilterableDivisionStatus>('all');
 
@@ -64,6 +67,11 @@ export default function SalesTabContent({
   const handleOpenDetailsModal = (order: Order) => {
     setSelectedOrderForDetails(order);
     setIsDetailsModalOpen(true);
+  };
+
+  const handleOpenEditModal = (order: Order) => {
+    setSelectedOrderForEdit(order);
+    setIsEditOrderModalOpen(true);
   };
 
   const handleOpenDeleteOrderDialog = (order: Order) => {
@@ -252,13 +260,13 @@ export default function SalesTabContent({
                         </SelectContent>
                     </Select>
                   </TableCell>
-                  <TableCell className="text-center">
+                  <TableCell className="text-center whitespace-nowrap">
                     <Button variant="ghost" size="icon" onClick={() => handleOpenDetailsModal(order)} title="عرض التفاصيل">
                       <Info className="h-5 w-5 text-primary" />
                     </Button>
-                    {/* <Button variant="ghost" size="icon" onClick={() => onEditOrder(order)} title="تعديل الطلب" className="mr-1">
+                    <Button variant="ghost" size="icon" onClick={() => handleOpenEditModal(order)} title="تعديل الطلب" className="mr-1">
                       <Pencil className="h-5 w-5 text-blue-600" />
-                    </Button> */}
+                    </Button>
                     <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteOrderDialog(order)} title="حذف الطلب">
                       <Trash2 className="h-5 w-5 text-destructive" />
                     </Button>
@@ -285,12 +293,19 @@ export default function SalesTabContent({
         isOpen={isDetailsModalOpen}
         onClose={() => setIsDetailsModalOpen(false)}
       />
+      <EditOrderModal
+        order={selectedOrderForEdit}
+        isOpen={isEditOrderModalOpen}
+        onClose={() => setIsEditOrderModalOpen(false)}
+        onEditOrder={onEditOrder}
+      />
       <ConfirmDeleteDialog
         isOpen={isConfirmDeleteOrderDialogOpen}
         onClose={() => setIsConfirmDeleteOrderDialogOpen(false)}
         onConfirm={confirmDeleteOrder}
         title={`حذف الطلب: #${orderToDelete?.id.substring(0, 6) || ''}`}
         description="هل أنت متأكد أنك تريد حذف هذا الطلب؟ إذا كان الطلب قيد التوصيل أو تم توصيله، سيتم إرجاع كميات المنتجات إلى المخزون. لا يمكن التراجع عن هذا الإجراء."
+        confirmButtonText="نعم، قم بالحذف"
       />
     </div>
   );
