@@ -3,10 +3,10 @@
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, OrderPatchData } from '@/types';
+import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, Item, OrderEditFormData } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
-import EditOrderModal from './edit-order-modal'; // New Modal
+import EditOrderModal from './edit-order-modal'; 
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -17,10 +17,11 @@ import { Label } from '@/components/ui/label';
 
 interface SalesTabContentProps {
   orders: Order[];
+  inventoryItems: Item[]; // For EditOrderModal
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
   onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
   onDeleteOrder: (orderId: string) => void;
-  onEditOrder: (orderId: string, orderPatch: OrderPatchData) => void; 
+  onEditOrder: (orderId: string, formData: OrderEditFormData) => void; 
 }
 
 const statusTextMap: Record<OrderStatus, string> = {
@@ -49,6 +50,7 @@ const filterableDivisionStatusTextMap: Record<FilterableDivisionStatus, string> 
 
 export default function SalesTabContent({ 
   orders, 
+  inventoryItems,
   onUpdateOrderStatus, 
   onUpdateOrderDivisionStatus,
   onDeleteOrder,
@@ -298,6 +300,7 @@ export default function SalesTabContent({
         isOpen={isEditOrderModalOpen}
         onClose={() => setIsEditOrderModalOpen(false)}
         onEditOrder={onEditOrder}
+        inventoryItems={inventoryItems}
       />
       <ConfirmDeleteDialog
         isOpen={isConfirmDeleteOrderDialogOpen}
@@ -310,3 +313,4 @@ export default function SalesTabContent({
     </div>
   );
 }
+

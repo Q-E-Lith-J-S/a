@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { Item, ItemFormData, ItemPatchData } from '@/types';
+import type { Item, ItemPatchData } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 
 interface EditItemModalProps {
@@ -24,6 +24,7 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
   const [purchasePrice, setPurchasePrice] = useState('');
   const [clientSalePrice, setClientSalePrice] = useState('');
   const [customerSalePrice, setCustomerSalePrice] = useState('');
+  const [quantityInStock, setQuantityInStock] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [measurements, setMeasurements] = useState('');
   const [notes, setNotes] = useState('');
@@ -34,15 +35,16 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
       setPurchasePrice(itemToEdit.purchasePrice.toString());
       setClientSalePrice(itemToEdit.clientSalePrice.toString());
       setCustomerSalePrice(itemToEdit.customerSalePrice.toString());
+      setQuantityInStock(itemToEdit.quantityInStock.toString());
       setImageUrl(itemToEdit.imageUrl || '');
       setMeasurements(itemToEdit.measurements || '');
       setNotes(itemToEdit.notes || '');
     } else if (!isOpen) {
-      // Reset form when closed if not already reset by successful submit
       setName('');
       setPurchasePrice('');
       setClientSalePrice('');
       setCustomerSalePrice('');
+      setQuantityInStock('');
       setImageUrl('');
       setMeasurements('');
       setNotes('');
@@ -53,21 +55,33 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
     e.preventDefault();
     if (!itemToEdit) return;
 
-    if (!name || !purchasePrice || !clientSalePrice || !customerSalePrice) {
+    if (!name || !purchasePrice || !clientSalePrice || !customerSalePrice || !quantityInStock) {
       toast({
         title: "خطأ في الإدخال",
-        description: "الرجاء ملء جميع الحقول الإلزامية (الاسم والأسعار).",
+        description: "الرجاء ملء جميع الحقول الإلزامية (الاسم، الأسعار، والكمية).",
         variant: "destructive",
       });
       return;
     }
+    
+    const numQuantityInStock = parseInt(quantityInStock);
+    if (isNaN(numQuantityInStock) || numQuantityInStock < 0) {
+        toast({
+            title: "خطأ في الإدخال",
+            description: "كمية المخزون يجب أن تكون رقمًا موجبًا أو صفر.",
+            variant: "destructive",
+        });
+        return;
+    }
+
 
     const updatedItemData: ItemPatchData = {};
     if (name !== itemToEdit.name) updatedItemData.name = name;
     if (parseFloat(purchasePrice) !== itemToEdit.purchasePrice) updatedItemData.purchasePrice = parseFloat(purchasePrice);
     if (parseFloat(clientSalePrice) !== itemToEdit.clientSalePrice) updatedItemData.clientSalePrice = parseFloat(clientSalePrice);
     if (parseFloat(customerSalePrice) !== itemToEdit.customerSalePrice) updatedItemData.customerSalePrice = parseFloat(customerSalePrice);
-    if (imageUrl !== (itemToEdit.imageUrl || '')) updatedItemData.imageUrl = imageUrl || undefined; // Send undefined if empty to clear
+    if (numQuantityInStock !== itemToEdit.quantityInStock) updatedItemData.quantityInStock = numQuantityInStock;
+    if (imageUrl !== (itemToEdit.imageUrl || '')) updatedItemData.imageUrl = imageUrl || undefined;
     if (measurements !== (itemToEdit.measurements || '')) updatedItemData.measurements = measurements || undefined;
     if (notes !== (itemToEdit.notes || '')) updatedItemData.notes = notes || undefined;
     
@@ -86,7 +100,7 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
       title: "نجاح تعديل العنصر",
       description: `تم تعديل تفاصيل العنصر "${name}" بنجاح.`,
     });
-    onClose(); // Form is reset by useEffect when isOpen becomes false
+    onClose();
   };
 
   return (
@@ -113,6 +127,10 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
               <Label htmlFor="edit-customerSalePrice" className="text-right">سعر بيع الزبون <span className="text-red-500">*</span></Label>
               <Input id="edit-customerSalePrice" type="number" value={customerSalePrice} onChange={(e) => setCustomerSalePrice(e.target.value)} required />
             </div>
+             <div>
+              <Label htmlFor="edit-quantityInStock" className="text-right">الكمية في المخزون <span className="text-red-500">*</span></Label>
+              <Input id="edit-quantityInStock" type="number" value={quantityInStock} onChange={(e) => setQuantityInStock(e.target.value)} required min="0"/>
+            </div>
           </div>
           <div>
             <Label htmlFor="edit-imageUrl" className="text-right">رابط الصورة</Label>
@@ -137,3 +155,4 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
     </Dialog>
   );
 }
+

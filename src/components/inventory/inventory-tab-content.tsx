@@ -3,10 +3,10 @@
 
 import type React from 'react';
 import { useState } from 'react';
-import type { Item, Order } from '@/types';
+import type { Item, Order, ItemPatchData } from '@/types';
 import InventoryItemCard from './inventory-item-card';
 import AddOrderModal from './add-order-modal';
-import AdjustStockModal from './adjust-stock-modal'; // New modal
+import EditItemModal from '../items/edit-item-modal'; // Changed from AdjustStockModal
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, Warehouse } from 'lucide-react';
@@ -14,25 +14,25 @@ import { PlusCircle, Warehouse } from 'lucide-react';
 interface InventoryTabContentProps {
   inventoryItems: Item[];
   onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalSalePrice'>) => void;
-  onAdjustStock: (itemId: string, newQuantity: number) => void; // For adjusting stock
-  onSetStockToZero: (itemId: string) => void; // For setting stock to zero (remove from inventory)
+  onEditItem: (itemId: string, itemData: ItemPatchData) => void; // For full item editing
+  onSetStockToZero: (itemId: string) => void; 
 }
 
 export default function InventoryTabContent({ 
   inventoryItems, 
   onAddOrder, 
-  onAdjustStock,
+  onEditItem, // Changed from onAdjustStock
   onSetStockToZero 
 }: InventoryTabContentProps) {
   const [isAddOrderModalOpen, setIsAddOrderModalOpen] = useState(false);
-  const [isAdjustStockModalOpen, setIsAdjustStockModalOpen] = useState(false);
-  const [selectedItemForStockAdjust, setSelectedItemForStockAdjust] = useState<Item | null>(null);
+  const [isEditItemModalOpen, setIsEditItemModalOpen] = useState(false); // Changed
+  const [selectedItemForEdit, setSelectedItemForEdit] = useState<Item | null>(null); // Changed
   const [isConfirmRemoveInventoryDialogOpen, setIsConfirmRemoveInventoryDialogOpen] = useState(false);
   const [itemToRemoveFromInventory, setItemToRemoveFromInventory] = useState<Item | null>(null);
 
-  const handleOpenAdjustStockModal = (item: Item) => {
-    setSelectedItemForStockAdjust(item);
-    setIsAdjustStockModalOpen(true);
+  const handleOpenEditItemModal = (item: Item) => { // Changed
+    setSelectedItemForEdit(item); // Changed
+    setIsEditItemModalOpen(true); // Changed
   };
 
   const handleOpenRemoveInventoryDialog = (item: Item) => {
@@ -66,7 +66,7 @@ export default function InventoryTabContent({
             <InventoryItemCard 
               key={item.id} 
               item={item}
-              onAdjustQuantity={handleOpenAdjustStockModal}
+              onEditItemDetails={handleOpenEditItemModal} // Changed
               onRemoveFromInventory={handleOpenRemoveInventoryDialog}
             />
           ))}
@@ -85,11 +85,11 @@ export default function InventoryTabContent({
         inventoryItems={inventoryItems}
         onAddOrder={onAddOrder}
       />
-      <AdjustStockModal
-        item={selectedItemForStockAdjust}
-        isOpen={isAdjustStockModalOpen}
-        onClose={() => setIsAdjustStockModalOpen(false)}
-        onConfirmAdjust={onAdjustStock}
+      <EditItemModal // Changed from AdjustStockModal
+        itemToEdit={selectedItemForEdit} // Changed
+        isOpen={isEditItemModalOpen} // Changed
+        onClose={() => setIsEditItemModalOpen(false)} // Changed
+        onEditItem={onEditItem} // Changed (pass the main handler)
       />
       <ConfirmDeleteDialog
         isOpen={isConfirmRemoveInventoryDialogOpen}
@@ -102,3 +102,4 @@ export default function InventoryTabContent({
     </div>
   );
 }
+
