@@ -56,7 +56,7 @@ export default function MainDashboard() {
       });
       setItems(itemsData);
       console.log(`Items state updated with ${itemsData.length} items.`);
-      if (itemsData.length === 0 && isMounted) { // Check isMounted again to ensure this runs after initial setup
+      if (itemsData.length === 0 && isMounted) { 
         console.log("No items found in Firestore after initial load or update.");
       }
     }, (error) => {
@@ -137,7 +137,7 @@ export default function MainDashboard() {
       purchasePrice: itemData.purchasePrice,
       clientSalePrice: itemData.clientSalePrice,
       customerSalePrice: itemData.customerSalePrice,
-      quantityInStock: 0, // Initial stock for a new item definition
+      quantityInStock: 0, 
       createdAt: serverTimestamp(),
     };
 
@@ -155,10 +155,9 @@ export default function MainDashboard() {
       toast({
         title: "فشل إضافة العنصر إلى Firestore!",
         description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
-        🔴 تحقق فوراً من:
-        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase -> Firestore Database -> Rules. هل تسمح بالكتابة؟ تأكد أنها صحيحة!
-        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة 100%؟
-        3) راجع كونسول المتصفح (F12) لمزيد من التفاصيل.`,
+        🔴 هام جداً: تحقق من:
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase (Firestore -> Rules). هل تسمح بالكتابة (write)؟
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم (apiKey, projectId, إلخ) صحيحة وتطابق مشروعك 100%؟`,
         variant: "destructive",
         duration: 30000, 
       });
@@ -184,8 +183,8 @@ export default function MainDashboard() {
       toast({
         title: "فشل شراء العنصر (تحديث المخزون)!",
         description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
-        🔴 تحقق فوراً من:
-        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase. هل تسمح بالكتابة إلى هذا العنصر؟
+        🔴 هام جداً: تحقق من:
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase. هل تسمح بالكتابة (update) لهذا العنصر؟
         2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة؟`,
         variant: "destructive",
         duration: 30000,
@@ -283,7 +282,7 @@ export default function MainDashboard() {
         if (orderData.notes) finalOrderDataForFirestore.notes = orderData.notes;
         
         console.log("Attempting to add order to Firestore. Payload for new order:", JSON.stringify(finalOrderDataForFirestore, null, 2));
-        batch.set(newOrderDocRef, finalOrderDataForFirestore as Order); // Explicit cast might be needed if TS complains
+        batch.set(newOrderDocRef, finalOrderDataForFirestore as Order); 
 
         updatedOrderItems.forEach(orderItem => {
           if (orderItem.itemId) {
@@ -303,10 +302,9 @@ export default function MainDashboard() {
         toast({
           title: "فشل إضافة الطلب إلى Firestore!",
           description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
-          🔴 تحقق فوراً من:
-          1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase. هل تسمح بالكتابة؟
-          2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل هو صحيح؟
-          3) هل جميع بيانات الطلب صحيحة (لا توجد قيم 'undefined')؟`,
+          🔴 هام جداً: تحقق من:
+          1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase. هل تسمح بالكتابة (set, update)؟
+          2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة 100%؟`,
           variant: "destructive",
           duration: 30000,
         });
@@ -409,9 +407,9 @@ export default function MainDashboard() {
       toast({
         title: "فشل تحديث حالة الطلب!",
         description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
-        🔴 تحقق فوراً من:
-        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase.
-        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts').`,
+        🔴 هام جداً: تحقق من:
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase. هل تسمح بالتعديل (update)؟
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة؟`,
         variant: "destructive",
         duration: 30000,
       });
@@ -439,9 +437,9 @@ export default function MainDashboard() {
       toast({
         title: "فشل تحديث حالة التقسيم!",
         description: `خطأ Firestore: ${error instanceof Error ? error.message : String(error)}.
-        🔴 تحقق فوراً من:
-        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase.
-        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts').`,
+        🔴 هام جداً: تحقق من:
+        1) **قواعد الأمان (Security Rules)** في لوحة تحكم Firebase. هل تسمح بالتعديل (update)؟
+        2) **ملف تهيئة Firebase** ('src/lib/firebase.ts'). هل القيم صحيحة؟`,
         variant: "destructive",
         duration: 30000, 
       });
