@@ -10,14 +10,16 @@ import EditOrderModal from './edit-order-modal';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, FilterX, Filter as FilterIcon, Trash2, Pencil } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Trash2, Pencil, Filter } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 
 interface SalesTabContentProps {
   orders: Order[];
-  inventoryItems: Item[]; // For EditOrderModal
+  inventoryItems: Item[]; 
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
   onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
   onDeleteOrder: (orderId: string) => void;
@@ -60,8 +62,14 @@ export default function SalesTabContent({
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
   const [isEditOrderModalOpen, setIsEditOrderModalOpen] = useState(false);
   const [selectedOrderForEdit, setSelectedOrderForEdit] = useState<Order | null>(null);
+  
+  // Filter states
+  const [customerNameSearch, setCustomerNameSearch] = useState('');
+  const [phoneNumberSearch, setPhoneNumberSearch] = useState('');
+  const [orderIdSearch, setOrderIdSearch] = useState('');
   const [deliveryFilter, setDeliveryFilter] = useState<FilterableOrderStatus>('all');
   const [divisionFilter, setDivisionFilter] = useState<FilterableDivisionStatus>('all');
+  const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
 
   const [isConfirmDeleteOrderDialogOpen, setIsConfirmDeleteOrderDialogOpen] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
@@ -86,27 +94,57 @@ export default function SalesTabContent({
       onDeleteOrder(orderToDelete.id);
     }
   };
-
+  
+  // This function is for SalesDashboardStats cards to quickly apply a primary filter
   const handleStatCardClick = (filterValue: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => {
+    clearAllFilters(false); // Clear other filters but keep popover potentially open if user wants to refine
     if (category === 'deliveryStatus') {
       setDeliveryFilter(filterValue as FilterableOrderStatus);
-      setDivisionFilter('all');
     } else if (category === 'divisionStatus') {
       setDivisionFilter(filterValue as FilterableDivisionStatus);
-      setDeliveryFilter('all');
-    } else { // 'all' category
-      setDeliveryFilter('all');
-      setDivisionFilter('all');
+    }
+    // If 'all' is clicked, clearAllFilters already handled it.
+  };
+
+  const clearAllFilters = (closePopover = true) => {
+    setCustomerNameSearch('');
+    setPhoneNumberSearch('');
+    setOrderIdSearch('');
+    setDeliveryFilter('all');
+    setDivisionFilter('all');
+    if (closePopover) {
+      setIsFilterPopoverOpen(false);
     }
   };
   
+  const activeFilterCount = [
+    customerNameSearch,
+    phoneNumberSearch,
+    orderIdSearch,
+    deliveryFilter !== 'all' ? deliveryFilter : '',
+    divisionFilter !== 'all' ? divisionFilter : '',
+  ].filter(Boolean).length;
+
+  const getActiveFilterDisplayNames = () => {
+    const names = [];
+    if (customerNameSearch) names.push(`اسم العميل: ${customerNameSearch}`);
+    if (phoneNumberSearch) names.push(`رقم الهاتف: ${phoneNumberSearch}`);
+    if (orderIdSearch) names.push(`معرف الطلب: ${orderIdSearch}`);
+    if (deliveryFilter !== 'all') names.push(`التوصيل: ${filterableStatusTextMap[deliveryFilter]}`);
+    if (divisionFilter !== 'all') names.push(`التقسيم: ${filterableDivisionStatusTextMap[divisionFilter]}`);
+    return names.join('، ');
+  };
+
   const displayedOrders = useMemo(() => {
     return orders.filter(order => {
+      const customerMatch = customerNameSearch ? order.customerName.toLowerCase().includes(customerNameSearch.toLowerCase()) : true;
+      const phoneMatch = phoneNumberSearch ? (order.phoneNumber || '').includes(phoneNumberSearch) : true;
+      const orderIdMatch = orderIdSearch ? order.id.toLowerCase().includes(orderIdSearch.toLowerCase()) : true;
       const deliveryMatch = deliveryFilter === 'all' || order.deliveryStatus === deliveryFilter;
       const divisionMatch = divisionFilter === 'all' || (order.divisionStatus || 'not_divided') === divisionFilter;
-      return deliveryMatch && divisionMatch;
+      return customerMatch && phoneMatch && orderIdMatch && deliveryMatch && divisionMatch;
     });
-  }, [orders, deliveryFilter, divisionFilter]);
+  }, [orders, customerNameSearch, phoneNumberSearch, orderIdSearch, deliveryFilter, divisionFilter]);
 
   const getStatusColor = (status: OrderStatus) => {
     switch (status) {
@@ -125,73 +163,86 @@ export default function SalesTabContent({
     }
   };
 
-  const activeFiltersCount = (deliveryFilter !== 'all' ? 1 : 0) + (divisionFilter !== 'all' ? 1 : 0);
-
-  const getActiveFilterDisplayNames = () => {
-    const names = [];
-    if (deliveryFilter !== 'all') {
-      names.push(`التوصيل: ${filterableStatusTextMap[deliveryFilter]}`);
-    }
-    if (divisionFilter !== 'all') {
-      names.push(`التقسيم: ${filterableDivisionStatusTextMap[divisionFilter]}`);
-    }
-    return names.join('، ');
-  };
-
   return (
     <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
-      <h2 className="text-3xl font-bold text-card-foreground mb-6 border-b pb-4 font-headline">المبيعات والإحصائيات</h2>
+      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
+        <h2 className="text-3xl font-bold text-card-foreground font-headline">المبيعات والإحصائيات</h2>
+        <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className="mt-4 sm:mt-0">
+                <Search className="ms-2 h-4 w-4" />
+                بحث وفلترة الطلبات {activeFilterCount > 0 && `(${activeFilterCount})`}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-96" align="end">
+              <div className="grid gap-4">
+                <div className="space-y-2">
+                  <h4 className="font-medium leading-none">بحث وفلترة الطلبات</h4>
+                  <p className="text-sm text-muted-foreground">
+                    استخدم الحقول أدناه لتضييق نطاق البحث.
+                  </p>
+                </div>
+                <div className="grid gap-3">
+                  <div>
+                    <Label htmlFor="customerNameSearch">اسم العميل</Label>
+                    <Input id="customerNameSearch" value={customerNameSearch} onChange={(e) => setCustomerNameSearch(e.target.value)} placeholder="ابحث باسم العميل..." />
+                  </div>
+                  <div>
+                    <Label htmlFor="phoneNumberSearch">رقم الهاتف</Label>
+                    <Input id="phoneNumberSearch" type="tel" value={phoneNumberSearch} onChange={(e) => setPhoneNumberSearch(e.target.value)} placeholder="ابحث برقم الهاتف..." />
+                  </div>
+                  <div>
+                    <Label htmlFor="orderIdSearch">معرف الطلب</Label>
+                    <Input id="orderIdSearch" value={orderIdSearch} onChange={(e) => setOrderIdSearch(e.target.value)} placeholder="ابحث بجزء من المعرف..." />
+                  </div>
+                  <div>
+                    <Label htmlFor="deliveryFilterSelectPop">حالة التوصيل</Label>
+                    <Select dir="rtl" value={deliveryFilter} onValueChange={(value: FilterableOrderStatus) => setDeliveryFilter(value)}>
+                        <SelectTrigger id="deliveryFilterSelectPop">
+                            <SelectValue placeholder="اختر حالة التوصيل" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{filterableStatusTextMap.all}</SelectItem>
+                            <SelectItem value="pending">{filterableStatusTextMap.pending}</SelectItem>
+                            <SelectItem value="delivered">{filterableStatusTextMap.delivered}</SelectItem>
+                            <SelectItem value="returned">{filterableStatusTextMap.returned}</SelectItem>
+                        </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="divisionFilterSelectPop">حالة التقسيم</Label>
+                    <Select dir="rtl" value={divisionFilter} onValueChange={(value: FilterableDivisionStatus) => setDivisionFilter(value)}>
+                        <SelectTrigger id="divisionFilterSelectPop">
+                            <SelectValue placeholder="اختر حالة التقسيم" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{filterableDivisionStatusTextMap.all}</SelectItem>
+                            <SelectItem value="divided">{filterableDivisionStatusTextMap.divided}</SelectItem>
+                            <SelectItem value="not_divided">{filterableDivisionStatusTextMap.not_divided}</SelectItem>
+                        </SelectContent>
+                    </Select>
+                  </div>
+                  <Button onClick={() => clearAllFilters(true)} variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700">
+                    <XCircle className="ms-2 h-4 w-4" />
+                    مسح كل الفلاتر
+                  </Button>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+      </div>
       
       <SalesDashboardStats 
         orders={orders} 
         onStatCardClick={handleStatCardClick}
       />
 
-      <div className="mb-6 mt-8 p-4 border rounded-lg bg-muted/30">
-        <div className="flex flex-col sm:flex-row gap-4 items-end">
-            <div className="flex-1">
-                <Label htmlFor="deliveryFilterSelect">فلترة حسب حالة التوصيل</Label>
-                <Select dir="rtl" value={deliveryFilter} onValueChange={(value: FilterableOrderStatus) => setDeliveryFilter(value)}>
-                    <SelectTrigger id="deliveryFilterSelect">
-                        <SelectValue placeholder="اختر حالة التوصيل" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">{filterableStatusTextMap.all}</SelectItem>
-                        <SelectItem value="pending">{filterableStatusTextMap.pending}</SelectItem>
-                        <SelectItem value="delivered">{filterableStatusTextMap.delivered}</SelectItem>
-                        <SelectItem value="returned">{filterableStatusTextMap.returned}</SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
-            <div className="flex-1">
-                <Label htmlFor="divisionFilterSelect">فلترة حسب حالة التقسيم</Label>
-                <Select dir="rtl" value={divisionFilter} onValueChange={(value: FilterableDivisionStatus) => setDivisionFilter(value)}>
-                    <SelectTrigger id="divisionFilterSelect">
-                        <SelectValue placeholder="اختر حالة التقسيم" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">{filterableDivisionStatusTextMap.all}</SelectItem>
-                        <SelectItem value="divided">{filterableDivisionStatusTextMap.divided}</SelectItem>
-                        <SelectItem value="not_divided">{filterableDivisionStatusTextMap.not_divided}</SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
-            {activeFiltersCount > 0 && (
-                <Button variant="outline" onClick={() => { setDeliveryFilter('all'); setDivisionFilter('all'); }} className="shrink-0">
-                    <FilterX className="ms-2 h-4 w-4" />
-                    إلغاء كل الفلاتر
-                </Button>
-            )}
-        </div>
-      </div>
-
-
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-4">
+      <div className="flex flex-col sm:flex-row justify-between items-center my-6">
         <h3 className="text-2xl font-bold text-card-foreground font-headline flex items-center">
-          <FilterIcon className="ms-2 h-5 w-5 text-primary"/>
+          <Filter className="ms-2 h-5 w-5 text-primary"/>
           قائمة الطلبات 
-          {activeFiltersCount > 0 && (
-            <Badge variant="secondary" className="mr-2 align-middle">
+          {activeFilterCount > 0 && (
+            <Badge variant="secondary" className="mr-2 align-middle text-xs px-2 py-0.5">
               {getActiveFilterDisplayNames()} ({displayedOrders.length})
             </Badge>
           )}
@@ -282,10 +333,11 @@ export default function SalesTabContent({
         <div className="col-span-full text-center py-12 text-muted-foreground">
           <FileSpreadsheet className="mx-auto h-16 w-16 mb-4" />
           <p className="text-xl">
-            {activeFiltersCount === 0 ? 'لا توجد طلبات بعد.' : `لا توجد طلبات تطابق الفلاتر المطبقة "${getActiveFilterDisplayNames()}".`}
+            {orders.length === 0 ? 'لا توجد طلبات بعد.' : `لا توجد طلبات تطابق الفلاتر المطبقة.`}
           </p>
+          {orders.length > 0 && activeFilterCount > 0 && <p className="text-sm">الفلاتر النشطة: {getActiveFilterDisplayNames()}</p>}
           <p>
-            {activeFiltersCount === 0 ? 'قم بإنشاء طلبات جديدة من تبويب "المخزون" لعرضها هنا.' : 'جرّب تغيير الفلاتر أو إضافة طلبات جديدة.'}
+            {orders.length === 0 ? 'قم بإنشاء طلبات جديدة من تبويب "المخزون" لعرضها هنا.' : 'جرّب تغيير الفلاتر أو إضافة طلبات جديدة.'}
           </p>
         </div>
       )}
@@ -313,4 +365,3 @@ export default function SalesTabContent({
     </div>
   );
 }
-
