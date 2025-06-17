@@ -12,20 +12,44 @@ interface ItemCardProps {
   onDelete: (item: Item) => void;
 }
 
+// Helper function to get a safe image URL
+const getSafeImageUrl = (url: string | undefined | null, placeholder: string): string => {
+  if (!url || typeof url !== 'string' || url.trim() === "") {
+    return placeholder;
+  }
+  const trimmedUrl = url.trim();
+  // Check if it's a common web protocol or a root-relative path
+  if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://') || trimmedUrl.startsWith('/')) {
+    try {
+      // For relative paths starting with '/', provide a dummy base to new URL constructor
+      new URL(trimmedUrl, trimmedUrl.startsWith('/') ? 'http://dummybase.com' : undefined);
+      return trimmedUrl; // Looks like a valid URL or path
+    } catch (e) {
+      return placeholder; // Invalid URL structure
+    }
+  }
+  return placeholder; // Does not start with known schemes or root path
+};
+
+
 export default function ItemCard({ item, onPurchase, onEdit, onDelete }: ItemCardProps) {
+  const placeholderUrl = `https://placehold.co/600x400.png`;
+  const imageUrl = getSafeImageUrl(item.imageUrl, placeholderUrl);
+
   return (
     <Card className="flex flex-col justify-between shadow-lg hover:shadow-xl transition-shadow duration-300">
       <CardHeader>
         <div className="relative w-full h-48 mb-4">
           <Image
-            src={item.imageUrl || `https://placehold.co/600x400.png`}
+            src={imageUrl}
             alt={item.name}
             layout="fill"
             objectFit="cover"
             className="rounded-lg border"
             data-ai-hint="product image"
             onError={(e) => {
-              e.currentTarget.src = `https://placehold.co/600x400.png`;
+              // @ts-ignore
+              e.currentTarget.src = placeholderUrl;
             }}
           />
         </div>

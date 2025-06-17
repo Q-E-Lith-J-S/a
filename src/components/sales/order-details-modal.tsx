@@ -14,6 +14,25 @@ interface OrderDetailsModalProps {
   onClose: () => void;
 }
 
+// Helper function to get a safe image URL
+const getSafeImageUrl = (url: string | undefined | null, placeholder: string): string => {
+  if (!url || typeof url !== 'string' || url.trim() === "") {
+    return placeholder;
+  }
+  const trimmedUrl = url.trim();
+  // Check if it's a common web protocol or a root-relative path
+  if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://') || trimmedUrl.startsWith('/')) {
+    try {
+      // For relative paths starting with '/', provide a dummy base to new URL constructor
+      new URL(trimmedUrl, trimmedUrl.startsWith('/') ? 'http://dummybase.com' : undefined);
+      return trimmedUrl; // Looks like a valid URL or path
+    } catch (e) {
+      return placeholder; // Invalid URL structure
+    }
+  }
+  return placeholder; // Does not start with known schemes or root path
+};
+
 export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetailsModalProps) {
   if (!order) return null;
 
@@ -27,6 +46,8 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
     divided: 'تم التقسيم',
     not_divided: 'لم يتم التقسيم',
   };
+
+  const placeholderItemUrl = `https://placehold.co/64x64.png`;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
@@ -62,26 +83,32 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
 
             <h4 className="text-lg font-bold mt-6 mb-2 border-b pb-2 text-foreground">المنتجات في الطلب:</h4>
             <ul className="space-y-3">
-              {order.items.map((item, index) => (
-                <li key={index} className="flex items-center gap-4 py-2 border-b last:border-0">
-                  <div className="relative w-16 h-16">
-                    <Image
-                      src={item.imageUrl || `https://placehold.co/64x64.png`}
-                      alt={item.itemName}
-                      layout="fill"
-                      objectFit="cover"
-                      className="rounded-md border"
-                      data-ai-hint="ordered product"
-                      onError={(e) => { e.currentTarget.src = `https://placehold.co/64x64.png`; }}
-                    />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-semibold text-foreground">{item.itemName} (x{item.quantity})</p>
-                    <p className="text-xs text-muted-foreground">سعر البيع للوحدة (قبل الخصم الكلي): {item.priceAtSale.toLocaleString()} د.ع</p>
-                    <p className="text-xs text-muted-foreground">سعر الشراء للوحدة: {item.purchasePriceAtSale.toLocaleString()} د.ع</p>
-                  </div>
-                </li>
-              ))}
+              {order.items.map((item, index) => {
+                const imageUrl = getSafeImageUrl(item.imageUrl, placeholderItemUrl);
+                return (
+                  <li key={index} className="flex items-center gap-4 py-2 border-b last:border-0">
+                    <div className="relative w-16 h-16">
+                      <Image
+                        src={imageUrl}
+                        alt={item.itemName}
+                        layout="fill"
+                        objectFit="cover"
+                        className="rounded-md border"
+                        data-ai-hint="ordered product"
+                        onError={(e) => { 
+                          // @ts-ignore
+                          e.currentTarget.src = placeholderItemUrl; 
+                        }}
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-semibold text-foreground">{item.itemName} (x{item.quantity})</p>
+                      <p className="text-xs text-muted-foreground">سعر البيع للوحدة (قبل الخصم الكلي): {item.priceAtSale.toLocaleString()} د.ع</p>
+                      <p className="text-xs text-muted-foreground">سعر الشراء للوحدة: {item.purchasePriceAtSale.toLocaleString()} د.ع</p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </ScrollArea>

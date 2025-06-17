@@ -7,24 +7,47 @@ import { Pencil, PackageSearch } from 'lucide-react'; // Changed Edit3 to Pencil
 
 interface InventoryItemCardProps {
   item: Item;
-  onEditItemDetails: (item: Item) => void; // Changed from onAdjustQuantity
+  onEditItemDetails: (item: Item) => void; 
   onRemoveFromInventory: (item: Item) => void; 
 }
 
+// Helper function to get a safe image URL
+const getSafeImageUrl = (url: string | undefined | null, placeholder: string): string => {
+  if (!url || typeof url !== 'string' || url.trim() === "") {
+    return placeholder;
+  }
+  const trimmedUrl = url.trim();
+  // Check if it's a common web protocol or a root-relative path
+  if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://') || trimmedUrl.startsWith('/')) {
+    try {
+      // For relative paths starting with '/', provide a dummy base to new URL constructor
+      new URL(trimmedUrl, trimmedUrl.startsWith('/') ? 'http://dummybase.com' : undefined);
+      return trimmedUrl; // Looks like a valid URL or path
+    } catch (e) {
+      return placeholder; // Invalid URL structure
+    }
+  }
+  return placeholder; // Does not start with known schemes or root path
+};
+
 export default function InventoryItemCard({ item, onEditItemDetails, onRemoveFromInventory }: InventoryItemCardProps) {
+  const placeholderUrl = `https://placehold.co/600x400.png`;
+  const imageUrl = getSafeImageUrl(item.imageUrl, placeholderUrl);
+
   return (
     <Card className="shadow-md flex flex-col">
       <CardHeader>
          <div className="relative w-full h-48 mb-4">
           <Image
-            src={item.imageUrl || `https://placehold.co/600x400.png`}
+            src={imageUrl}
             alt={item.name}
             layout="fill"
             objectFit="cover"
             className="rounded-lg border"
             data-ai-hint="inventory product"
             onError={(e) => {
-              e.currentTarget.src = `https://placehold.co/600x400.png`;
+              // @ts-ignore
+              e.currentTarget.src = placeholderUrl;
             }}
           />
         </div>
@@ -53,4 +76,3 @@ export default function InventoryItemCard({ item, onEditItemDetails, onRemoveFro
     </Card>
   );
 }
-
