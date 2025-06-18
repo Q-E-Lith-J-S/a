@@ -85,3 +85,20 @@ export interface Store {
   createdAt: string; // ISO date string
   // joinCode?: string; // For future use
 }
+
+// Customer Interface
+export interface Customer {
+  id: string; // Firestore document ID
+  storeId: string;
+  name: string;
+  phone: string;
+  address?: string;
+  status: string; // e.g., "نشط", "غير نشط", "متوقع"
+  deliveryType?: string; 
+  region?: string; 
+  createdAt: string; // ISO date string
+  updatedAt?: string; // ISO date string
+}
+
+export type CustomerFormData = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId'>;
+export type CustomerPatchData = Partial<Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId'>>;

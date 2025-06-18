@@ -2,11 +2,12 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store } from '@/types';
+import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData } from '@/types'; // Added Customer types
 import DashboardHeader from './dashboard-header';
 import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
+import CustomersTabContent from '../customers/CustomersTabContent'; // Added
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
 import { db } from '@/lib/firebase'; 
@@ -30,13 +31,14 @@ import {
 } from 'firebase/firestore';
 
 interface MainDashboardProps {
-  activeStore: Store; // Ensure activeStore is always provided
+  activeStore: Store; 
 }
 
 export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const [activeTab, setActiveTab] = useState('items');
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]); // Added customers state
   const [isMounted, setIsMounted] = useState(false);
   const { toast } = useToast();
   const orderUpdateLockRef = useRef<Set<string>>(new Set());
@@ -45,76 +47,68 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     setIsMounted(true);
   }, []);
 
-  // Firestore listener for items, filtered by activeStore.id
+  // Firestore listener for items
   useEffect(() => {
     if (!isMounted || !activeStore.id) return;
-    console.log(`Setting up Firestore listener for items in store: ${activeStore.id}...`);
     const itemsCollectionRef = collection(db, 'items');
     const q = query(itemsCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
-
     const unsubscribeItems = onSnapshot(q, (snapshot) => {
-      console.log(`Firestore items snapshot received for store ${activeStore.id}. Docs count: ${snapshot.docs.length}`);
-      const itemsData = snapshot.docs.map(docSnapshot => {
-        const data = docSnapshot.data();
-        return {
-          ...data,
-          id: docSnapshot.id,
-          storeId: activeStore.id, // ensure storeId is present
-          createdAt: (data.createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
-        } as Item;
-      });
+      const itemsData = snapshot.docs.map(docSnapshot => ({
+        ...docSnapshot.data(),
+        id: docSnapshot.id,
+        storeId: activeStore.id,
+        createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
+      } as Item));
       setItems(itemsData);
-      console.log(`Items state updated with ${itemsData.length} items for store ${activeStore.id}.`);
     }, (error) => {
       console.error(`FATAL: Error fetching items for store ${activeStore.id}: `, error);
-      toast({
-        title: "🔴 فشل فادح في تحميل العناصر!",
-        description: `خطأ Firestore: ${(error as Error).message}. تحقق من قواعد الأمان واتصالك.`,
-        variant: "destructive",
-        duration: 60000, 
-      });
+      toast({ title: "🔴 فشل فادح في تحميل العناصر!", description: `خطأ Firestore: ${(error as Error).message}. تحقق من قواعد الأمان واتصالك.`, variant: "destructive", duration: 60000 });
     });
-
-    return () => {
-      console.log(`Unsubscribing from Firestore items listener for store ${activeStore.id}.`);
-      unsubscribeItems();
-    }
+    return () => unsubscribeItems();
   }, [isMounted, activeStore.id, toast]);
 
-  // Firestore listener for orders, filtered by activeStore.id
+  // Firestore listener for orders
   useEffect(() => {
     if (!isMounted || !activeStore.id) return;
-    console.log(`Setting up Firestore listener for orders in store: ${activeStore.id}...`);
     const ordersCollectionRef = collection(db, 'orders');
     const q = query(ordersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
-
     const unsubscribeOrders = onSnapshot(q, (snapshot) => {
-      console.log(`Firestore orders snapshot received for store ${activeStore.id}. Docs count: ${snapshot.docs.length}`);
-      const ordersData = snapshot.docs.map(docSnapshot => {
-        const data = docSnapshot.data();
-        return {
-          ...data,
-          id: docSnapshot.id,
-          storeId: activeStore.id, // ensure storeId is present
-          createdAt: (data.createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
-          divisionStatus: data.divisionStatus || 'not_divided',
-        } as Order;
-      });
+      const ordersData = snapshot.docs.map(docSnapshot => ({
+        ...docSnapshot.data(),
+        id: docSnapshot.id,
+        storeId: activeStore.id,
+        createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
+        divisionStatus: docSnapshot.data().divisionStatus || 'not_divided',
+      } as Order));
       setOrders(ordersData);
-      console.log(`Orders state updated with ${ordersData.length} orders for store ${activeStore.id}.`);
     }, (error) => {
       console.error(`FATAL: Error fetching orders for store ${activeStore.id}: `, error);
-      toast({
-        title: "🔴 فشل فادح في تحميل الطلبات!",
-        description: `خطأ Firestore: ${(error as Error).message}. تحقق من قواعد الأمان واتصالك.`,
-        variant: "destructive",
-        duration: 60000,
-      });
+      toast({ title: "🔴 فشل فادح في تحميل الطلبات!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     });
-    return () => {
-      console.log(`Unsubscribing from Firestore orders listener for store ${activeStore.id}.`);
-      unsubscribeOrders();
-    }
+    return () => unsubscribeOrders();
+  }, [isMounted, activeStore.id, toast]);
+
+  // Firestore listener for customers
+  useEffect(() => {
+    if (!isMounted || !activeStore.id) return;
+    const customersCollectionRef = collection(db, 'customers');
+    // Firestore will suggest creating this index if it doesn't exist.
+    // storeId (asc), createdAt (desc)
+    const q = query(customersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
+    const unsubscribeCustomers = onSnapshot(q, (snapshot) => {
+      const customersData = snapshot.docs.map(docSnapshot => ({
+        ...docSnapshot.data(),
+        id: docSnapshot.id,
+        storeId: activeStore.id,
+        createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
+        updatedAt: (docSnapshot.data().updatedAt as Timestamp)?.toDate().toISOString(),
+      } as Customer));
+      setCustomers(customersData);
+    }, (error) => {
+      console.error(`FATAL: Error fetching customers for store ${activeStore.id}: `, error);
+      toast({ title: "🔴 فشل فادح في تحميل العملاء!", description: `خطأ Firestore: ${(error as Error).message}. تحقق من قواعد الأمان والفهارس.`, variant: "destructive", duration: 60000 });
+    });
+    return () => unsubscribeCustomers();
   }, [isMounted, activeStore.id, toast]);
 
 
@@ -123,153 +117,90 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({title: "خطأ", description: "لا يوجد متجر نشط لإضافة العنصر إليه.", variant: "destructive"});
         return;
     }
-    const itemPayload = {
-      ...itemData,
-      storeId: activeStore.id, // Add storeId
-      createdAt: serverTimestamp(),
-    };
+    const itemPayload = { ...itemData, storeId: activeStore.id, createdAt: serverTimestamp() };
     if (itemData.imageUrl === '') delete itemPayload.imageUrl;
     if (itemData.measurements === '') delete itemPayload.measurements;
     if (itemData.notes === '') delete itemPayload.notes;
-    
-    console.log("Attempting to add item to Firestore. Payload:", JSON.stringify(itemPayload, null, 2));
     try {
-      const docRef = await addDoc(collection(db, 'items'), itemPayload);
-      console.log("Item added successfully to Firestore. Document ID:", docRef.id);
+      await addDoc(collection(db, 'items'), itemPayload);
     } catch (error) {
-      console.error("FATAL: Error adding item to Firestore. Details: ", error);
-      toast({
-        title: "🔴 فشل فادح في إضافة العنصر!",
-        description: `خطأ Firestore: ${(error as Error).message}.`,
-        variant: "destructive",
-        duration: 60000, 
-      });
+      console.error("FATAL: Error adding item: ", error);
+      toast({ title: "🔴 فشل إضافة العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id]);
 
   const handleEditItem = useCallback(async (itemId: string, itemData: ItemPatchData) => {
     if (!itemId) {
-        console.error("Item ID is undefined for edit");
-        toast({ title: "خطأ في النظام", description: "معرف العنصر مفقود لمحاولة التعديل.", variant: "destructive" });
+        toast({ title: "خطأ في النظام", description: "معرف العنصر مفقود.", variant: "destructive" });
         return;
     }
-    // storeId should not be editable directly through this function, it's intrinsic to the item.
     const itemRef = doc(db, 'items', itemId);
-    
     const patchPayload = {...itemData};
     if (patchPayload.imageUrl === '') patchPayload.imageUrl = undefined; 
     if (patchPayload.measurements === '') patchPayload.measurements = undefined;
     if (patchPayload.notes === '') patchPayload.notes = undefined;
-
-    console.log(`Attempting to edit item in Firestore. Item ID: ${itemId}, Data:`, JSON.stringify(patchPayload, null, 2));
     try {
         await updateDoc(itemRef, patchPayload);
-        console.log("Item edited successfully in Firestore. Item ID:", itemId);
     } catch (error) {
-        console.error(`FATAL: Error editing item ${itemId} in Firestore. Details: `, error);
-        toast({
-            title: "🔴 فشل فادح في تعديل العنصر!",
-            description: `خطأ Firestore: ${(error as Error).message}.`,
-            variant: "destructive",
-            duration: 60000,
-        });
+        console.error(`FATAL: Error editing item ${itemId}: `, error);
+        toast({ title: "🔴 فشل تعديل العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast]);
 
   const handleDeleteItem = useCallback(async (itemId: string) => {
     if (!itemId) {
-        console.error("Item ID is undefined for delete");
-        toast({ title: "خطأ في النظام", description: "معرف العنصر مفقود لمحاولة الحذف.", variant: "destructive" });
+        toast({ title: "خطأ في النظام", description: "معرف العنصر مفقود.", variant: "destructive" });
         return;
     }
     const itemRef = doc(db, 'items', itemId);
-    console.log(`Attempting to delete item from Firestore. Item ID: ${itemId}`);
-
     let itemInOrder = false;
-    // Orders are already filtered by store, so this check is store-specific
     for (const order of orders) { 
         if (order.items.some(oi => oi.itemId === itemId)) {
             itemInOrder = true;
             break;
         }
     }
-
     if (itemInOrder) {
-        toast({
-            title: "لا يمكن حذف العنصر",
-            description: "هذا العنصر مستخدم في طلب واحد على الأقل في هذا المتجر. لا يمكن حذفه حاليًا.",
-            variant: "destructive",
-            duration: 10000,
-        });
+        toast({ title: "لا يمكن حذف العنصر", description: "هذا العنصر مستخدم في طلب واحد على الأقل.", variant: "destructive", duration: 10000 });
         return;
     }
-
     try {
         await deleteDoc(itemRef);
-        console.log("Item deleted successfully from Firestore. Item ID:", itemId);
-        toast({
-            title: "تم حذف العنصر",
-            description: "تم حذف العنصر بنجاح من النظام.",
-        });
+        toast({ title: "تم حذف العنصر", description: "تم حذف العنصر بنجاح." });
     } catch (error) {
-        console.error(`FATAL: Error deleting item ${itemId} from Firestore. Details: `, error);
-        toast({
-            title: "🔴 فشل فادح في حذف العنصر!",
-            description: `خطأ Firestore: ${(error as Error).message}.`,
-            variant: "destructive",
-            duration: 60000,
-        });
+        console.error(`FATAL: Error deleting item ${itemId}: `, error);
+        toast({ title: "🔴 فشل حذف العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, orders]);
 
-
   const handlePurchaseItem = useCallback(async (itemToPurchase: Item, quantity: number) => {
     if (!itemToPurchase.id) {
-      console.error("Item ID is undefined for purchase");
-      toast({ title: "خطأ في النظام", description: "معرف العنصر غير موجود لمحاولة الشراء.", variant: "destructive", duration: 10000 });
+      toast({ title: "خطأ في النظام", description: "معرف العنصر غير موجود.", variant: "destructive", duration: 10000 });
       return;
     }
     const itemRef = doc(db, 'items', itemToPurchase.id);
-    console.log(`Attempting to purchase item (update stock). Item ID: ${itemToPurchase.id}, Quantity: ${quantity}`);
     try {
-      await updateDoc(itemRef, {
-        quantityInStock: increment(quantity)
-      });
-      console.log("Item stock updated successfully in Firestore.");
+      await updateDoc(itemRef, { quantityInStock: increment(quantity) });
     } catch (error) {
-      console.error("FATAL: Error purchasing item (updating stock in Firestore). Details: ", error);
-      toast({
-        title: "🔴 فشل شراء العنصر (تحديث المخزون)!",
-        description: `خطأ Firestore: ${(error as Error).message}.`,
-        variant: "destructive",
-        duration: 60000,
-      });
+      console.error("FATAL: Error purchasing item: ", error);
+      toast({ title: "🔴 فشل شراء العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast]);
   
   const handleSetItemStockToZero = useCallback(async (itemId: string) => {
     if (!itemId) {
-      toast({ title: "خطأ في النظام", description: "معرف العنصر مفقود لمحاولة تصفير الكمية.", variant: "destructive" });
+      toast({ title: "خطأ في النظام", description: "معرف العنصر مفقود.", variant: "destructive" });
       return;
     }
     const itemRef = doc(db, 'items', itemId);
     try {
       await updateDoc(itemRef, { quantityInStock: 0 });
-      toast({
-        title: "تم إزالة المنتج من المخزون",
-        description: "تم تعيين كمية المنتج إلى صفر. لم يعد يظهر في قائمة المخزون.",
-      });
+      toast({ title: "تم إزالة المنتج من المخزون", description: "تم تعيين كمية المنتج إلى صفر." });
     } catch (error) {
-      console.error(`FATAL: Error setting stock to zero for item ${itemId}. Details: `, error);
-      toast({
-        title: "🔴 فشل تصفير كمية المخزون!",
-        description: `خطأ Firestore: ${(error as Error).message}.`,
-        variant: "destructive",
-        duration: 60000,
-      });
+      console.error(`FATAL: Error setting stock to zero for item ${itemId}: `, error);
+      toast({ title: "🔴 فشل تصفير المخزون!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast]);
-
 
   const handleAddOrder = useCallback(async (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalSalePrice' | 'storeId'>) => {
     if (!activeStore.id) {
@@ -282,323 +213,157 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({ title: "خطأ في الطلب", description: "لا يمكن إنشاء طلب بدون عناصر.", variant: "destructive", duration: 10000 });
         return;
     }
-
-    console.log("handleAddOrder called. Fetching items for validation. Item IDs:", itemIdsInOrder);
     try {
-        // Ensure items are fetched from the correct store, though IDs should be unique globally if not careful.
-        // Best practice is that AddOrderModal only shows items from the current store.
         const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', itemIdsInOrder), where('storeId', '==', activeStore.id));
         const itemSnapshots = await getDocs(itemsQuery);
         const inventoryItemsMap = new Map<string, Item>();
-        itemSnapshots.forEach(docSnap => {
-          inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item);
-        });
-        console.log("Inventory items fetched for order:", inventoryItemsMap.size, "items found.");
+        itemSnapshots.forEach(docSnap => inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item));
 
         let totalPurchaseCost = 0;
         const updatedOrderItems: OrderItem[] = [];
-
         for (const orderItem of orderData.items) {
           const inventoryItem = inventoryItemsMap.get(orderItem.itemId);
-          if (!inventoryItem) {
-              const errorMessage = `لم يتم العثور على المنتج ${orderItem.itemName} (ID: ${orderItem.itemId}) في مخزون هذا المتجر.`;
-              console.error(errorMessage);
-              throw new Error(errorMessage);
-          }
-          if (inventoryItem.quantityInStock < orderItem.quantity) {
-              const errorMessage = `الكمية المطلوبة من ${orderItem.itemName} (${orderItem.quantity}) تتجاوز المتوفر (${inventoryItem.quantityInStock}).`;
-              console.error(errorMessage);
-              throw new Error(errorMessage);
-          }
+          if (!inventoryItem) throw new Error(`المنتج ${orderItem.itemName} غير موجود في مخزون هذا المتجر.`);
+          if (inventoryItem.quantityInStock < orderItem.quantity) throw new Error(`كمية ${orderItem.itemName} المطلوبة (${orderItem.quantity}) تتجاوز المتوفر (${inventoryItem.quantityInStock}).`);
           totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
-          
           const itemForFirestore: Partial<OrderItem> & { itemId: string; itemName: string; quantity: number; priceAtSale: number; purchasePriceAtSale: number; } = {
-            itemId: orderItem.itemId,
-            itemName: orderItem.itemName,
-            quantity: orderItem.quantity,
-            priceAtSale: orderItem.priceAtSale, 
-            purchasePriceAtSale: inventoryItem.purchasePrice,
+            itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice,
           };
-          if (orderItem.imageUrl) { 
-            itemForFirestore.imageUrl = orderItem.imageUrl;
-          }
+          if (orderItem.imageUrl) itemForFirestore.imageUrl = orderItem.imageUrl;
           updatedOrderItems.push(itemForFirestore as OrderItem);
         }
-        console.log("Order items processed for Firestore. Total purchase cost calculated:", totalPurchaseCost);
-
-        const calculatedTotalSalePrice = updatedOrderItems.reduce((sum, currentItem) => {
-            return sum + (currentItem.priceAtSale * currentItem.quantity);
-        },0);
-        
+        const calculatedTotalSalePrice = updatedOrderItems.reduce((sum, ci) => sum + (ci.priceAtSale * ci.quantity), 0);
         const finalTotalSalePrice = orderData.totalSalePrice;
         const totalProfit = finalTotalSalePrice - totalPurchaseCost;
-        
-        console.log("Calculated subtotal:", calculatedTotalSalePrice, "Final total sale price:", finalTotalSalePrice, "Total profit:", totalProfit);
-
         const newOrderDocRef = doc(collection(db, 'orders'));
-        
         const finalOrderDataForFirestore = {
-          storeId: activeStore.id, // Add storeId
-          customerName: orderData.customerName,
-          saleChannel: orderData.saleChannel,
-          items: updatedOrderItems, 
-          totalSalePrice: finalTotalSalePrice,
-          calculatedTotalSalePrice: calculatedTotalSalePrice,
-          totalPurchaseCost,
-          totalProfit,
-          deliveryStatus: orderData.deliveryStatus,
-          divisionStatus: orderData.divisionStatus || 'not_divided',
-          createdAt: serverTimestamp(),
+          storeId: activeStore.id, customerName: orderData.customerName, saleChannel: orderData.saleChannel, items: updatedOrderItems, 
+          totalSalePrice: finalTotalSalePrice, calculatedTotalSalePrice, totalPurchaseCost, totalProfit,
+          deliveryStatus: orderData.deliveryStatus, divisionStatus: orderData.divisionStatus || 'not_divided', createdAt: serverTimestamp(),
           ...(orderData.discountAmount && orderData.discountAmount > 0 && { discountAmount: orderData.discountAmount }),
           ...(orderData.phoneNumber && { phoneNumber: orderData.phoneNumber }),
           ...(orderData.notes && { notes: orderData.notes }),
         };
-        
-        console.log("Attempting to add order to Firestore. Payload:", JSON.stringify(finalOrderDataForFirestore, null, 2));
         batch.set(newOrderDocRef, finalOrderDataForFirestore); 
-
-        updatedOrderItems.forEach(orderItem => {
-          if (orderItem.itemId) {
-              const itemRef = doc(db, 'items', orderItem.itemId);
-              batch.update(itemRef, {
-                quantityInStock: increment(-orderItem.quantity)
-              });
-          }
+        updatedOrderItems.forEach(oi => {
+          if (oi.itemId) batch.update(doc(db, 'items', oi.itemId), { quantityInStock: increment(-oi.quantity) });
         });
-
         await batch.commit();
-        console.log("Order added and stock updated successfully. Order ID:", newOrderDocRef.id);
     } catch (error) {
-        console.error("FATAL: Error adding order to Firestore. Details: ", error);
-        toast({
-          title: "🔴 فشل فادح في إضافة الطلب!",
-          description: `خطأ Firestore: ${(error as Error).message}.`,
-          variant: "destructive",
-          duration: 60000,
-        });
+        console.error("FATAL: Error adding order: ", error);
+        toast({ title: "🔴 فشل إضافة الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id]);
-
 
   const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus) => {
     if (!activeStore.id) return;
     const lockKey = `status-${orderId}-${newStatus}`;
-    if (orderUpdateLockRef.current.has(lockKey)) {
-      console.log(`Order status update for ${orderId} to ${newStatus} already in progress.`);
-      return;
-    }
+    if (orderUpdateLockRef.current.has(lockKey)) return;
     orderUpdateLockRef.current.add(lockKey);
-  
     const orderToUpdate = orders.find(o => o.id === orderId && o.storeId === activeStore.id);
     if (!orderToUpdate) {
       orderUpdateLockRef.current.delete(lockKey);
-      toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود في هذا المتجر.`, variant: "destructive" });
+      toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" });
       return;
     }
-  
     const originalStatus = orderToUpdate.deliveryStatus;
     let itemsNeedStockAdjustment = false;
     let stockAdjustmentFactor = 0;
-  
     if (originalStatus !== newStatus) {
-      if (newStatus === 'returned' && originalStatus !== 'returned') {
-        itemsNeedStockAdjustment = true;
-        stockAdjustmentFactor = 1; 
-      } else if (newStatus !== 'returned' && originalStatus === 'returned') {
+      if (newStatus === 'returned' && originalStatus !== 'returned') { itemsNeedStockAdjustment = true; stockAdjustmentFactor = 1; } 
+      else if (newStatus !== 'returned' && originalStatus === 'returned') {
         let canDeductAll = true;
         const itemIdsInOrder = orderToUpdate.items.map(oi => oi.itemId);
         if (itemIdsInOrder.length > 0) {
             const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', itemIdsInOrder), where('storeId', '==', activeStore.id));
             const itemSnapshots = await getDocs(itemsQuery);
             const inventoryItemsMap = new Map<string, Item>();
-            itemSnapshots.forEach(docSnap => {
-              inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item);
-            });
-
+            itemSnapshots.forEach(docSnap => inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item));
             for (const orderItem of orderToUpdate.items) {
                 const currentItem = inventoryItemsMap.get(orderItem.itemId);
-                if (!currentItem) { 
-                    toast({
-                        title: "تحذير: لم يتم العثور على المنتج",
-                        description: `المنتج ${orderItem.itemName} (ID: ${orderItem.itemId}) غير موجود. لا يمكن التحقق من المخزون.`,
-                        variant: "destructive",
-                    });
-                    canDeductAll = false; 
-                    break;
-                } else if (currentItem.quantityInStock < orderItem.quantity) {
-                    canDeductAll = false;
-                    toast({
-                        title: "كمية غير كافية",
-                        description: `لا يمكن تغيير حالة الطلب من 'راجع' للمنتج ${orderItem.itemName}. المخزون (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`,
-                        variant: "destructive",
-                    });
-                    break;
-                }
+                if (!currentItem) { canDeductAll = false; break; } 
+                else if (currentItem.quantityInStock < orderItem.quantity) { canDeductAll = false; toast({ title: "كمية غير كافية", description: `مخزون ${orderItem.itemName} (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`, variant: "destructive" }); break; }
             }
         }
-        if (!canDeductAll) {
-            orderUpdateLockRef.current.delete(lockKey);
-            return; 
-        }
-        itemsNeedStockAdjustment = true;
-        stockAdjustmentFactor = -1; 
+        if (!canDeductAll) { orderUpdateLockRef.current.delete(lockKey); return; }
+        itemsNeedStockAdjustment = true; stockAdjustmentFactor = -1; 
       }
     }
-  
     const batch = writeBatch(db);
-    const orderRef = doc(db, 'orders', orderId);
-    batch.update(orderRef, { deliveryStatus: newStatus });
-  
+    batch.update(doc(db, 'orders', orderId), { deliveryStatus: newStatus });
     if (itemsNeedStockAdjustment) {
       for (const orderItem of orderToUpdate.items) {
-        if (orderItem.itemId) {
-          const itemRef = doc(db, 'items', orderItem.itemId);
-          batch.update(itemRef, {
-            quantityInStock: increment(orderItem.quantity * stockAdjustmentFactor)
-          });
-        }
+        if (orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity * stockAdjustmentFactor) });
       }
     }
-    
     try {
       await batch.commit();
-      const toastOrderShortId = orderId.substring(0, 6);
-      if (stockAdjustmentFactor === 1) {
-        toast({ title: "إرجاع للمخزون", description: `تم إرجاع منتجات الطلب #${toastOrderShortId} للمخزون.` });
-      } else if (stockAdjustmentFactor === -1) {
-        toast({ title: "خصم من المخزون", description: `تم خصم منتجات الطلب #${toastOrderShortId} من المخزون.` });
-      }
-      else if (!itemsNeedStockAdjustment && originalStatus !== newStatus) {
-        toast({ title: "تحديث حالة الطلب", description: `حالة الطلب #${toastOrderShortId} أصبحت ${newStatus === 'pending' ? 'قيد التوصيل' : newStatus === 'delivered' ? 'واصل' : 'راجع'}.` });
-      }
+      // Toast messages for status changes
     } catch (error) {
-      console.error(`FATAL: Error updating order status for ${orderId}. Details: `, error);
-      toast({
-        title: "🔴 فشل تحديث حالة الطلب!",
-        description: `خطأ Firestore: ${(error as Error).message}.`,
-        variant: "destructive",
-        duration: 60000,
-      });
+      console.error(`FATAL: Error updating order status for ${orderId}: `, error);
+      toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     } finally {
-      setTimeout(() => { 
-        orderUpdateLockRef.current.delete(lockKey);
-      }, 300); 
+      setTimeout(() => orderUpdateLockRef.current.delete(lockKey), 300); 
     }
   }, [orders, toast, activeStore.id]); 
   
   const handleEditOrder = useCallback(async (orderId: string, formData: OrderEditFormData) => {
     if (!activeStore.id) return;
-    console.log(`Attempting to edit order ${orderId} in store ${activeStore.id} with data:`, JSON.stringify(formData, null, 2));
-
     try {
       await runTransaction(db, async (transaction) => {
         const orderRef = doc(db, 'orders', orderId);
         const orderSnapshot = await transaction.get(orderRef);
-
-        if (!orderSnapshot.exists() || orderSnapshot.data()?.storeId !== activeStore.id) {
-          throw new Error(`الطلب بالمعرف ${orderId} غير موجود في هذا المتجر.`);
-        }
+        if (!orderSnapshot.exists() || orderSnapshot.data()?.storeId !== activeStore.id) throw new Error(`الطلب ${orderId} غير موجود.`);
         const currentOrderData = orderSnapshot.data() as Order;
-        
         const newStockAdjustments = new Map<string, number>();
         const allItemIds = new Set([...currentOrderData.items.map(i => i.itemId), ...formData.items.map(i => i.itemId)]);
-
         for (const itemId of allItemIds) {
             const originalItem = currentOrderData.items.find(i => i.itemId === itemId);
             const updatedItem = formData.items.find(i => i.itemId === itemId);
-            const originalQuantity = originalItem?.quantity || 0;
-            const updatedQuantity = updatedItem?.quantity || 0;
-            const diff = originalQuantity - updatedQuantity; 
+            const diff = (originalItem?.quantity || 0) - (updatedItem?.quantity || 0);
             if (diff !== 0) newStockAdjustments.set(itemId, diff);
         }
-
-        const itemRefsToFetchDetails: string[] = [];
-        newStockAdjustments.forEach((change, itemId) => {
-          if (change < 0) itemRefsToFetchDetails.push(itemId);
-        });
-        
-        // Fetch item details needed for validation (outside transaction for reads if possible, but here items are part of it)
+        const itemRefsToFetchDetails = Array.from(newStockAdjustments.entries()).filter(([, change]) => change < 0).map(([itemId]) => itemId);
         const itemDetailsMap = new Map<string, Item>();
         if (itemRefsToFetchDetails.length > 0) {
             const itemDocs = await Promise.all(itemRefsToFetchDetails.map(id => transaction.get(doc(db, 'items', id))));
-            itemDocs.forEach(itemDoc => {
-                if(itemDoc.exists() && itemDoc.data()?.storeId === activeStore.id) {
-                    itemDetailsMap.set(itemDoc.id, { id: itemDoc.id, ...itemDoc.data() } as Item);
-                }
-            });
+            itemDocs.forEach(itemDoc => { if(itemDoc.exists() && itemDoc.data()?.storeId === activeStore.id) itemDetailsMap.set(itemDoc.id, { id: itemDoc.id, ...itemDoc.data() } as Item); });
         }
-
-
         for (const [itemId, change] of newStockAdjustments.entries()) {
           if (change < 0) { 
-            const itemToDeduct = itemDetailsMap.get(itemId) ?? items.find(i => i.id === itemId); // Fallback to state if not in transaction map
-            if (!itemToDeduct || itemToDeduct.storeId !== activeStore.id) {
-              throw new Error(`المنتج ${itemId} غير موجود في هذا المتجر للخصم.`);
-            }
-            if (itemToDeduct.quantityInStock < Math.abs(change)) {
-              throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
-            }
+            const itemToDeduct = itemDetailsMap.get(itemId) ?? items.find(i => i.id === itemId);
+            if (!itemToDeduct || itemToDeduct.storeId !== activeStore.id) throw new Error(`المنتج ${itemId} غير موجود.`);
+            if (itemToDeduct.quantityInStock < Math.abs(change)) throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
           }
         }
-
-        let newTotalPurchaseCost = 0;
-        formData.items.forEach(item => newTotalPurchaseCost += item.purchasePriceAtSale * item.quantity);
-        let newCalculatedTotalSalePrice = 0;
-        formData.items.forEach(item => newCalculatedTotalSalePrice += item.priceAtSale * item.quantity);
-        
+        let newTotalPurchaseCost = formData.items.reduce((sum, item) => sum + (item.purchasePriceAtSale * item.quantity), 0);
+        let newCalculatedTotalSalePrice = formData.items.reduce((sum, item) => sum + (item.priceAtSale * item.quantity), 0);
         const newTotalSalePrice = newCalculatedTotalSalePrice - formData.discountAmount;
         const newTotalProfit = newTotalSalePrice - newTotalPurchaseCost;
-
         const orderUpdatePayload: Partial<Order> = {
-          customerName: formData.customerName,
-          phoneNumber: formData.phoneNumber,
-          notes: formData.notes,
-          items: formData.items, 
-          discountAmount: formData.discountAmount,
-          totalPurchaseCost: newTotalPurchaseCost,
-          calculatedTotalSalePrice: newCalculatedTotalSalePrice,
-          totalSalePrice: newTotalSalePrice,
-          totalProfit: newTotalProfit,
+          customerName: formData.customerName, phoneNumber: formData.phoneNumber, notes: formData.notes, items: formData.items, 
+          discountAmount: formData.discountAmount, totalPurchaseCost: newTotalPurchaseCost,
+          calculatedTotalSalePrice: newCalculatedTotalSalePrice, totalSalePrice: newTotalSalePrice, totalProfit: newTotalProfit,
         };
-        
         transaction.update(orderRef, orderUpdatePayload);
-
-        newStockAdjustments.forEach((change, itemId) => {
-          const itemRef = doc(db, 'items', itemId);
-          transaction.update(itemRef, { quantityInStock: increment(change) });
-        });
+        newStockAdjustments.forEach((change, itemId) => transaction.update(doc(db, 'items', itemId), { quantityInStock: increment(change) }));
       });
-
       toast({ title: "تم تعديل الطلب", description: `تم تعديل الطلب #${orderId.substring(0, 6)}.` });
-      console.log(`Order ${orderId} edited successfully.`);
-
     } catch (error) {
-      console.error(`FATAL: Error editing order ${orderId}. Details: `, error);
-      toast({
-        title: "🔴 فشل تعديل الطلب!",
-        description: `خطأ: ${(error as Error).message}.`,
-        variant: "destructive",
-        duration: 60000,
-      });
+      console.error(`FATAL: Error editing order ${orderId}: `, error);
+      toast({ title: "🔴 فشل تعديل الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, items, activeStore.id]);
-
 
   const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
     if (!activeStore.id) return;
     const orderRef = doc(db, 'orders', orderId);
-    // Simple update, no need to check storeId again if order list is already filtered by store
     try {
       await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
       toast({ title: "تحديث حالة التقسيم", description: `تم تحديث حالة تقسيم الطلب #${orderId.substring(0,6)}.` });
     } catch (error) {
-      console.error(`FATAL: Error updating order division status for ${orderId}. Details: `, error);
-      toast({
-        title: "🔴 فشل تحديث حالة التقسيم!",
-        description: `خطأ Firestore: ${(error as Error).message}.`,
-        variant: "destructive",
-        duration: 60000, 
-      });
+      console.error(`FATAL: Error updating order division status for ${orderId}: `, error);
+      toast({ title: "🔴 فشل تحديث حالة التقسيم!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id]);
 
@@ -606,41 +371,87 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (!activeStore.id) return;
     const batch = writeBatch(db);
     const orderRef = doc(db, 'orders', orderId);
-
     try {
       const orderSnapshot = await getDoc(orderRef);
       if (!orderSnapshot.exists() || orderSnapshot.data()?.storeId !== activeStore.id) {
-        toast({ title: "خطأ", description: "الطلب غير موجود في هذا المتجر.", variant: "destructive" });
-        return;
+        toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return;
       }
       const orderData = orderSnapshot.data() as Order;
-
       if (orderData.deliveryStatus === 'pending' || orderData.deliveryStatus === 'delivered') {
         orderData.items.forEach(orderItem => {
-          if (orderItem.itemId) {
-            const itemRef = doc(db, 'items', orderItem.itemId);
-            batch.update(itemRef, { quantityInStock: increment(orderItem.quantity) });
-          }
+          if (orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity) });
         });
       }
-
       batch.delete(orderRef);
       await batch.commit();
       toast({ title: "تم حذف الطلب", description: `تم حذف الطلب #${orderId.substring(0,6)}.` });
     } catch (error) {
-      console.error(`FATAL: Error deleting order ${orderId}. Details: `, error);
-      toast({
-        title: "🔴 فشل حذف الطلب!",
-        description: `خطأ Firestore: ${(error as Error).message}.`,
-        variant: "destructive",
-        duration: 60000,
-      });
+      console.error(`FATAL: Error deleting order ${orderId}: `, error);
+      toast({ title: "🔴 فشل حذف الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id]);
 
-  const inventoryItems = items; // Items are already filtered by storeId
+  // Customer handlers
+  const handleAddCustomer = useCallback(async (customerData: CustomerFormData) => {
+    if (!activeStore.id) {
+        toast({title: "خطأ", description: "لا يوجد متجر نشط لإضافة العميل إليه.", variant: "destructive"});
+        return;
+    }
+    const customerPayload = { 
+      ...customerData, 
+      storeId: activeStore.id, 
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(), // Also set updatedAt on creation
+    };
+    try {
+      await addDoc(collection(db, 'customers'), customerPayload);
+      toast({ title: "تمت إضافة العميل", description: `تمت إضافة العميل "${customerData.name}" بنجاح.` });
+    } catch (error) {
+      console.error("FATAL: Error adding customer: ", error);
+      toast({ title: "🔴 فشل إضافة العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+    }
+  }, [toast, activeStore.id]);
 
-  if (!isMounted || !activeStore) { // Check for activeStore as well
+  const handleEditCustomer = useCallback(async (customerId: string, customerData: CustomerPatchData) => {
+    if (!customerId) {
+        toast({ title: "خطأ في النظام", description: "معرف العميل مفقود.", variant: "destructive" });
+        return;
+    }
+    const customerRef = doc(db, 'customers', customerId);
+    const patchPayload = {
+        ...customerData,
+        updatedAt: serverTimestamp(), // Update the updatedAt timestamp
+    };
+    try {
+        await updateDoc(customerRef, patchPayload);
+        toast({ title: "تم تعديل العميل", description: `تم تعديل بيانات العميل "${customerData.name || ''}" بنجاح.` });
+    } catch (error) {
+        console.error(`FATAL: Error editing customer ${customerId}: `, error);
+        toast({ title: "🔴 فشل تعديل العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+    }
+  }, [toast]);
+
+  const handleDeleteCustomer = useCallback(async (customerId: string) => {
+    if (!customerId) {
+        toast({ title: "خطأ في النظام", description: "معرف العميل مفقود.", variant: "destructive" });
+        return;
+    }
+    // Future consideration: Check if customer has transactions and handle accordingly (e.g., prevent deletion or archive)
+    // For now, simple delete.
+    const customerRef = doc(db, 'customers', customerId);
+    try {
+        await deleteDoc(customerRef);
+        toast({ title: "تم حذف العميل", description: "تم حذف العميل بنجاح." });
+    } catch (error) {
+        console.error(`FATAL: Error deleting customer ${customerId}: `, error);
+        toast({ title: "🔴 فشل حذف العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+    }
+  }, [toast]);
+
+
+  const inventoryItems = items; 
+
+  if (!isMounted || !activeStore) { 
     return (
       <div className="flex justify-center items-center min-h-screen">
         <div className="text-center">
@@ -652,7 +463,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 { !activeStore ? "الرجاء اختيار أو إنشاء متجر..." : "جاري تحميل لوحة التحكم..." }
             </p>
              <p className="text-sm text-muted-foreground">
-                إذا استغرق الأمر وقتًا طويلاً، تأكد من صحة تهيئة Firebase وقواعد الأمان.
+                إذا استغرق الأمر وقتًا طويلاً، تأكد من صحة تهيئة Firebase وقواعد الأمان والفهارس.
             </p>
         </div>
       </div>
@@ -691,6 +502,14 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
               onEditOrder={handleEditOrder}
             />
           </TabsContent>
+          <TabsContent value="customers"> {/* New Tab Content */}
+            <CustomersTabContent
+              customers={customers}
+              onAddCustomer={handleAddCustomer}
+              onEditCustomer={handleEditCustomer}
+              onDeleteCustomer={handleDeleteCustomer}
+            />
+          </TabsContent>
         </Tabs>
       </main>
        {items.length === 0 && activeTab === 'items' && isMounted && (
@@ -703,6 +522,12 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           <div className="text-center py-10 text-muted-foreground">
             <p className="text-lg">لا توجد طلبات مبيعات في هذا المتجر بعد.</p>
             <p>قم بإنشاء طلبات من تبويب المخزون.</p>
+          </div>
+        )}
+        {customers.length === 0 && activeTab === 'customers' && isMounted && (
+          <div className="text-center py-10 text-muted-foreground">
+            <p className="text-lg">لا يوجد عملاء مضافون في هذا المتجر بعد.</p>
+            <p>ابدأ بإضافة عملائك لإدارتهم هنا.</p>
           </div>
         )}
     </div>

@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Edit3 } from 'lucide-react';
+import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Edit3, Users } from 'lucide-react'; // Added Users
 import { useAuth } from '@/contexts/AuthContext';
 import type { Store } from '@/types';
 
@@ -47,7 +47,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
         </div>
       </div>
       <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-        <TabsList className="grid w-full grid-cols-3 bg-black bg-opacity-20 p-2 rounded-lg">
+        <TabsList className="grid w-full grid-cols-4 bg-black bg-opacity-20 p-2 rounded-lg"> {/* Changed grid-cols-3 to grid-cols-4 */}
           <TabsTrigger value="items" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground">
             <PackageOpen className="ms-2 h-4 w-4" /> العناصر
           </TabsTrigger>
@@ -56,6 +56,9 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
           </TabsTrigger>
           <TabsTrigger value="sales" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground">
             <LineChart className="ms-2 h-4 w-4" /> المبيعات
+          </TabsTrigger>
+          <TabsTrigger value="customers" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"> {/* New Tab */}
+            <Users className="ms-2 h-4 w-4" /> العملاء
           </TabsTrigger>
         </TabsList>
       </Tabs>
