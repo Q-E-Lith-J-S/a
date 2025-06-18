@@ -43,7 +43,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   const [manualRecipientPhone, setManualRecipientPhone] = useState('');
 
   // Item Selection State
-  const [saleChannel, setSaleChannel] = useState<'client' | 'customer'>('customer');
+  const [saleChannel, setSaleChannel] = useState<'client' | 'customer'>('customer'); // Default to 'customer'
   const [selectedProducts, setSelectedProducts] = useState<SelectedProductForOrder[]>([]);
   
   // Pricing and Notes State
@@ -74,7 +74,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     setSelectedCustomerId(undefined);
     setManualRecipientName('');
     setManualRecipientPhone('');
-    setSaleChannel('customer'); // Default to 'customer' which hides client-specific fields initially
+    setSaleChannel('customer'); 
     setSelectedProducts([]);
     setDiscount('');
     setManualTotalSalePrice('');
@@ -162,13 +162,21 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         return p;
     }));
 
-    if (value === 'customer') { // If selling to 'زبون' (direct customer)
-      setSelectedCustomerId(undefined); // Clear selected client
-      setIsIntermediarySale(false); // Direct customer sale cannot be intermediary
-      // Manual recipient name/phone will be used
+    if (value === 'customer') { 
+      setSelectedCustomerId(undefined);
+      setManualRecipientName(''); // Clear name that might have been from a selected client
+      setManualRecipientPhone(''); // Clear phone that might have been from a selected client
+      setIsIntermediarySale(false); 
+      setFinalBuyerName('');
+      setFinalBuyerPhone('');
+      setFinalBuyerAddress('');
+      setIntermediaryResalePrice('');
+      setIntermediaryDeliveryFee('');
+      setIntermediaryOrderStatus('قيد المعالجة');
     } else { // If selling to 'عميل' (registered client)
-      // Retain manualRecipientName and manualRecipientPhone for now,
-      // they get overridden if a customer is selected from combobox.
+      // When switching to 'client', we don't auto-select a client.
+      // User must explicitly pick one, or fill manual fields.
+      // Retain manualRecipientName/Phone if they were typed previously.
     }
   };
 
@@ -177,19 +185,11 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     if (customer) {
       setSelectedCustomerId(customer.id);
       setManualRecipientName(customer.name); 
-      setManualRecipientPhone(customer.phone || ''); // Ensure phone is string
-      // setIsIntermediarySale(false); // User can still choose this if they want
+      setManualRecipientPhone(customer.phone || '');
     }
     setCustomerComboboxOpen(false);
   };
 
-  const recipientNameForOrder = selectedCustomerId && saleChannel === 'client'
-    ? customers.find(c=>c.id === selectedCustomerId)?.name 
-    : manualRecipientName.trim();
-
-  const recipientPhoneForOrder = selectedCustomerId && saleChannel === 'client'
-    ? customers.find(c => c.id === selectedCustomerId)?.phone
-    : manualRecipientPhone.trim() || undefined;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -210,7 +210,6 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         return;
     }
 
-
     const finalTotalSalePriceForOrder = parseFloat(manualTotalSalePrice) || priceAfterDiscount;
     const orderDiscountAmount = parseFloat(discount || '0');
 
@@ -220,9 +219,9 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     }
 
     const orderPayload: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> = {
-      recipientName: manualRecipientName.trim(), // Always use manualRecipientName which is updated by combobox or direct input
+      recipientName: manualRecipientName.trim(),
       recipientPhone: manualRecipientPhone.trim() || undefined,
-      selectedCustomerId: saleChannel === 'client' ? selectedCustomerId : undefined, // Only if saleChannel is client
+      selectedCustomerId: saleChannel === 'client' ? selectedCustomerId : undefined,
       saleChannel,
       items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData),
       totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
@@ -230,7 +229,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
       deliveryStatus: 'pending', 
       divisionStatus: 'not_divided', 
       notes: notes.trim() || undefined,
-      isIntermediarySale: saleChannel === 'client' ? isIntermediarySale : false, // Only if saleChannel is client
+      isIntermediarySale: saleChannel === 'client' ? isIntermediarySale : false,
     };
 
     if (orderPayload.isIntermediarySale) { // This implies saleChannel was 'client'
@@ -284,7 +283,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         <form onSubmit={handleSubmit} className="grid gap-4 py-4" id="addOrderForm">
           
           <div>
-            <Label htmlFor="saleChannel">جهة البيع (لتسعير المنتجات) <span className="text-red-500">*</span></Label>
+            <Label htmlFor="saleChannel">جهة البيع (لتسعير المنتجات وتفاصيل المستلم) <span className="text-red-500">*</span></Label>
             <Select dir="rtl" value={saleChannel} onValueChange={handleSaleChannelChange}>
               <SelectTrigger id="saleChannel"><SelectValue placeholder="اختر جهة البيع" /></SelectTrigger>
               <SelectContent>
@@ -300,7 +299,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
               <Popover open={customerComboboxOpen} onOpenChange={setCustomerComboboxOpen}>
                 <PopoverTrigger asChild>
                   <Button id="customer-combobox" variant="outline" role="combobox" aria-expanded={customerComboboxOpen} className="w-full justify-between">
-                    {selectedCustomerId ? availableCustomersForCombobox.find(c => c.value === selectedCustomerId)?.label : "اختر عميلاً أو ابحث..."}
+                    {selectedCustomerId ? availableCustomersForCombobox.find(c => c.value === selectedCustomerId)?.label : "اختر عميلاً أو أدخل بيانات المستلم يدويًا أدناه..."}
                     <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>
@@ -320,16 +319,29 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
                   </Command>
                 </PopoverContent>
               </Popover>
-              <div className="text-xs text-center my-1"> أو أدخل بيانات المستلم يدويًا أدناه </div>
+              {selectedCustomerId && <p className="text-xs text-muted-foreground text-center">تم اختيار العميل: {manualRecipientName}. سيتم استخدام بياناته.</p>}
+              {!selectedCustomerId && <p className="text-xs text-muted-foreground text-center">أو أدخل بيانات المستلم يدويًا أدناه.</p>}
             </div>
           )}
           
-          {/* Recipient details - always visible for name, conditional for phone based on client selection */}
           <div><Label htmlFor="manualRecipientName">اسم مستلم الطلب <span className="text-red-500">*</span></Label>
-          <Input id="manualRecipientName" value={manualRecipientName} onChange={(e) => setManualRecipientName(e.target.value)} placeholder="اسم الزبون/المستلم" disabled={saleChannel === 'client' && !!selectedCustomerId} /></div>
+          <Input 
+            id="manualRecipientName" 
+            value={manualRecipientName} 
+            onChange={(e) => setManualRecipientName(e.target.value)} 
+            placeholder="اسم الزبون/المستلم" 
+            disabled={saleChannel === 'client' && !!selectedCustomerId} 
+          /></div>
           
           <div><Label htmlFor="manualRecipientPhone">هاتف مستلم الطلب (اختياري)</Label>
-          <Input id="manualRecipientPhone" type="tel" value={manualRecipientPhone} onChange={(e) => setManualRecipientPhone(e.target.value)} placeholder="رقم الهاتف (مثال: 07xxxxxxxxx)" disabled={saleChannel === 'client' && !!selectedCustomerId && !!customers.find(c=>c.id===selectedCustomerId)?.phone} /></div>
+          <Input 
+            id="manualRecipientPhone" 
+            type="tel" 
+            value={manualRecipientPhone} 
+            onChange={(e) => setManualRecipientPhone(e.target.value)} 
+            placeholder="رقم الهاتف (مثال: 07xxxxxxxxx)" 
+            disabled={saleChannel === 'client' && !!selectedCustomerId && !!customers.find(c=>c.id===selectedCustomerId)?.phone} 
+          /></div>
 
 
           <div className="border border-border rounded-lg p-4 bg-muted/50 space-y-3">
@@ -381,7 +393,12 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
           {saleChannel === 'client' && (
             <div className="space-y-2 mt-4 border-t pt-4">
               <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                <Checkbox id="isIntermediarySale" checked={isIntermediarySale} onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))} disabled={!selectedCustomerId}/>
+                <Checkbox 
+                    id="isIntermediarySale" 
+                    checked={isIntermediarySale} 
+                    onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))} 
+                    disabled={!selectedCustomerId}
+                />
                 <Label htmlFor="isIntermediarySale" className="text-sm font-medium">هل هذا العميل وسيط وسيقوم بإعادة بيع هذا الطلب؟ (يتطلب اختيار عميل مسجل)</Label>
               </div>
             </div>
@@ -414,4 +431,6 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     </Dialog>
   );
 }
+    
+
     
