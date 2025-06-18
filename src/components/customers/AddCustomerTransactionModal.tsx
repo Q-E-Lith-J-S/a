@@ -110,18 +110,33 @@ export default function AddCustomerTransactionModal({
     e.preventDefault();
     if (!customer) return;
 
-    const transactionData: CustomerTransactionFormData = {
+    const baseTransactionData: Omit<CustomerTransactionFormData, 'description' | 'buyerName' | 'buyerPhone' | 'buyerAddress'> = {
       itemCost: parseFloat(itemCost || '0'),
       mySellingPriceToCustomer: parseFloat(mySellingPriceToCustomer || '0'),
       customerSellingPriceToBuyer: parseFloat(customerSellingPriceToBuyer || '0'),
       finalDeliveryFeeToBuyer: parseFloat(finalDeliveryFeeToBuyer || '0'),
       date: transactionDate,
-      description: description.trim() || undefined,
-      buyerName: buyerName.trim() || undefined,
-      buyerPhone: buyerPhone.trim() || undefined,
-      buyerAddress: buyerAddress.trim() || undefined,
       orderStatus,
     };
+
+    const transactionData: CustomerTransactionFormData = { ...baseTransactionData };
+
+    const trimmedDescription = description.trim();
+    if (trimmedDescription) {
+      transactionData.description = trimmedDescription;
+    }
+    const trimmedBuyerName = buyerName.trim();
+    if (trimmedBuyerName) {
+      transactionData.buyerName = trimmedBuyerName;
+    }
+    const trimmedBuyerPhone = buyerPhone.trim();
+    if (trimmedBuyerPhone) {
+      transactionData.buyerPhone = trimmedBuyerPhone;
+    }
+    const trimmedBuyerAddress = buyerAddress.trim();
+    if (trimmedBuyerAddress) {
+      transactionData.buyerAddress = trimmedBuyerAddress;
+    }
     
     // Validation (similar to old system)
     if (isNaN(transactionData.itemCost) || transactionData.itemCost < 0) {
@@ -143,7 +158,6 @@ export default function AddCustomerTransactionModal({
         toast({ title: "خطأ في رقم الهاتف", description: "الرجاء إدخال رقم هاتف زبون نهائي عراقي صالح (يبدأ بـ 07 ويتكون من 11 رقماً).", variant: "destructive" });
         return;
     }
-
 
     const calculatedProfits = calculateTransactionDerivedValues(
         transactionData.itemCost,
@@ -244,3 +258,5 @@ export default function AddCustomerTransactionModal({
     </Dialog>
   );
 }
+
+        
