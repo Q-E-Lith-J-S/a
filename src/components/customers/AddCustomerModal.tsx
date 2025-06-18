@@ -19,6 +19,7 @@ interface AddCustomerModalProps {
 }
 
 const customerStatuses = ["نشط", "غير نشط", "متوقع"];
+const deliveryTypes = ["توصيل عادي", "استلام من المتجر", "توصيل سريع خاص", "توصيل مجاني", "أخرى"];
 
 export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: AddCustomerModalProps) {
   const { toast } = useToast();
@@ -26,7 +27,7 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [status, setStatus] = useState<string>("نشط");
-  const [deliveryType, setDeliveryType] = useState('');
+  const [deliveryType, setDeliveryType] = useState<string>(deliveryTypes[0]); // Default to first option
   const [region, setRegion] = useState('');
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
       setPhone('');
       setAddress('');
       setStatus("نشط");
-      setDeliveryType('');
+      setDeliveryType(deliveryTypes[0]);
       setRegion('');
     }
   }, [isOpen]);
@@ -59,15 +60,14 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
         return;
     }
 
-
     const customerPayload: CustomerFormData = {
       name: name.trim(),
       phone: phone.trim(),
       status,
+      deliveryType, // Already a string from Select
     };
 
     if (address.trim()) customerPayload.address = address.trim();
-    if (deliveryType.trim()) customerPayload.deliveryType = deliveryType.trim();
     if (region.trim()) customerPayload.region = region.trim();
     
     onAddCustomer(customerPayload);
@@ -109,7 +109,14 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
             </div>
             <div>
               <Label htmlFor="add-cust-deliveryType">نوع التوصيل</Label>
-              <Input id="add-cust-deliveryType" value={deliveryType} onChange={(e) => setDeliveryType(e.target.value)} placeholder="مثال: توصيل مدفوع، استلام ذاتي"/>
+              <Select dir="rtl" value={deliveryType} onValueChange={setDeliveryType}>
+                <SelectTrigger id="add-cust-deliveryType">
+                  <SelectValue placeholder="اختر نوع التوصيل" />
+                </SelectTrigger>
+                <SelectContent>
+                  {deliveryTypes.map(dt => <SelectItem key={dt} value={dt}>{dt}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <div>
@@ -128,3 +135,4 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
     </Dialog>
   );
 }
+

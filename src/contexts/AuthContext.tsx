@@ -12,7 +12,7 @@ import {
   createUserWithEmailAndPassword, 
   signOut 
 } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderBy, addDoc, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderBy, addDoc, Timestamp, updateDoc, arrayUnion, getDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import type { Store } from '@/types';
 
@@ -28,11 +28,22 @@ interface AuthContextType {
   logoutUser: () => Promise<void>;
   createStore: (storeName: string) => Promise<Store | null>;
   refreshStores: () => Promise<void>;
+  joinStoreByCode: (joinCode: string) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const DUMMY_DOMAIN = "ledger.app";
 const ACTIVE_STORE_LS_KEY = 'activeLedgerStore';
+
+// Helper to generate a simple random join code
+const generateJoinCode = () => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return code;
+};
 
 export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -63,23 +74,22 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       } as Store));
       setStores(userStores);
 
-      // Try to load active store from localStorage
       const storedActiveStoreId = localStorage.getItem(ACTIVE_STORE_LS_KEY);
       if (storedActiveStoreId) {
         const foundStore = userStores.find(s => s.id === storedActiveStoreId);
         if (foundStore) {
           setActiveStoreState(foundStore);
         } else {
-          localStorage.removeItem(ACTIVE_STORE_LS_KEY); // Stale ID
+          localStorage.removeItem(ACTIVE_STORE_LS_KEY); 
           if (userStores.length > 0) {
-            setActiveStoreState(userStores[0]); // Default to first store
+            setActiveStoreState(userStores[0]); 
             localStorage.setItem(ACTIVE_STORE_LS_KEY, userStores[0].id);
           } else {
              setActiveStoreState(null);
           }
         }
       } else if (userStores.length > 0) {
-        setActiveStoreState(userStores[0]); // Default to first store
+        setActiveStoreState(userStores[0]); 
         localStorage.setItem(ACTIVE_STORE_LS_KEY, userStores[0].id);
       } else {
         setActiveStoreState(null);
@@ -87,7 +97,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
     } catch (error) {
       console.error("Error fetching stores:", error);
-      toast({ title: "خطأ في تحميل المتاجر", description: (error as Error).message, variant: "destructive" });
+      if ((error as any).code === 'failed-precondition') {
+         toast({ title: "خطأ في الفهرس", description: `يبدو أن قاعدة البيانات تحتاج إلى فهرس للاستعلام عن المتاجر. يرجى مراجعة وحدة تحكم Firebase لإنشاء الفهرس المطلوب. تفاصيل الخطأ: ${(error as Error).message}`, variant: "destructive", duration: 15000 });
+      } else {
+        toast({ title: "خطأ في تحميل المتاجر", description: (error as Error).message, variant: "destructive" });
+      }
       setStores([]);
     } finally {
       setLoadingStores(false);
@@ -117,8 +131,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       } else if (user && (pathname === '/login' || pathname === '/signup')) {
         router.push('/');
       }
-      // If user is logged in, has stores, but no active store, and not on stores page
-      // This logic has been moved to src/app/page.tsx to allow stores page to load activeStore=null
     }
   }, [user, loading, pathname, router, stores, activeStore]);
 
@@ -140,7 +152,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const loginWithEmail = async (constructedEmail: string, pass: string) => {
     try {
       await signInWithEmailAndPassword(auth, constructedEmail, pass);
-      // User state change will trigger fetchStores and then navigation in useEffect
       router.push('/'); 
     } catch (error: any) {
       console.error("Login error", error);
@@ -172,10 +183,9 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
       await setDoc(doc(db, "users", firebaseUser.uid), {
         username: actualUsername,
-        email: constructedEmail,
+        email: constructedEmail, // The dummy email
         createdAt: serverTimestamp()
       });
-      // User state change will trigger fetchStores and then navigation in useEffect
       router.push('/'); 
     } catch (error: any) {
       console.error("Signup error", error);
@@ -217,11 +227,13 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
 
     setLoadingStores(true);
+    const joinCode = generateJoinCode(); // Generate a join code
     try {
       const newStoreRef = await addDoc(collection(db, 'stores'), {
         name: storeName.trim(),
         ownerId: user.uid,
         memberIds: [user.uid],
+        joinCode: joinCode, // Save the join code
         createdAt: serverTimestamp(),
       });
       
@@ -230,11 +242,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         name: storeName.trim(),
         ownerId: user.uid,
         memberIds: [user.uid],
-        createdAt: new Date().toISOString(), // Approximate, Firestore will set actual server timestamp
+        joinCode: joinCode,
+        createdAt: new Date().toISOString(), 
       };
 
-      setStores(prevStores => [newStore, ...prevStores]);
-      // Automatically set the new store as active
+      setStores(prevStores => [newStore, ...prevStores].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
       setActiveStore(newStore);
 
       toast({ title: "نجاح", description: `تم إنشاء متجر "${storeName}" بنجاح!`, variant: "default" });
@@ -243,6 +255,59 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       console.error("Error creating store:", error);
       toast({ title: "خطأ في إنشاء المتجر", description: (error as Error).message, variant: "destructive" });
       return null;
+    } finally {
+      setLoadingStores(false);
+    }
+  };
+
+  const joinStoreByCode = async (joinCodeInput: string): Promise<boolean> => {
+    if (!user) {
+      toast({ title: "خطأ", description: "يجب تسجيل الدخول أولاً للانضمام لمتجر.", variant: "destructive" });
+      return false;
+    }
+    if (!joinCodeInput.trim()) {
+      toast({ title: "خطأ", description: "الرجاء إدخال رمز الانضمام.", variant: "destructive" });
+      return false;
+    }
+
+    setLoadingStores(true);
+    try {
+      const storesRef = collection(db, "stores");
+      const q = query(storesRef, where("joinCode", "==", joinCodeInput.trim().toUpperCase()));
+      const querySnapshot = await getDocs(q);
+
+      if (querySnapshot.empty) {
+        toast({ title: "خطأ", description: "رمز الانضمام غير صحيح أو المتجر غير موجود.", variant: "destructive" });
+        return false;
+      }
+
+      const storeDoc = querySnapshot.docs[0];
+      const storeToJoin = { id: storeDoc.id, ...storeDoc.data() } as Store;
+
+      if (storeToJoin.memberIds.includes(user.uid)) {
+        toast({ title: "معلومة", description: "أنت عضو بالفعل في هذا المتجر.", variant: "default" });
+        setActiveStore(storeToJoin); // Optionally set it active
+        router.push('/');
+        return true;
+      }
+
+      await updateDoc(doc(db, "stores", storeToJoin.id), {
+        memberIds: arrayUnion(user.uid)
+      });
+
+      await refreshStores(); // Refresh the stores list
+      // Find the newly joined store and set it active
+      const updatedStores = await getDocs(query(collection(db, 'stores'), where('memberIds', 'array-contains', user.uid)));
+      const joinedStoreFromList = updatedStores.docs.map(d => ({id: d.id, ...d.data()}) as Store).find(s => s.id === storeToJoin.id);
+      if(joinedStoreFromList) setActiveStore(joinedStoreFromList);
+      
+      toast({ title: "نجاح", description: `لقد انضممت إلى متجر "${storeToJoin.name}" بنجاح!`, variant: "default" });
+      router.push('/');
+      return true;
+    } catch (error) {
+      console.error("Error joining store:", error);
+      toast({ title: "خطأ في الانضمام للمتجر", description: (error as Error).message, variant: "destructive" });
+      return false;
     } finally {
       setLoadingStores(false);
     }
@@ -260,7 +325,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       signupWithEmail, 
       logoutUser,
       createStore,
-      refreshStores
+      refreshStores,
+      joinStoreByCode
     }}>
       {children}
     </AuthContext.Provider>
@@ -274,3 +340,4 @@ export const useAuth = () => {
   }
   return context;
 };
+

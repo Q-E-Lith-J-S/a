@@ -2,7 +2,7 @@
 'use client';
 
 import type React from 'react';
-import { useState, type FormEvent, useEffect } from 'react';
+import { useState, type FormEvent, useEffect, useMemo } from 'react';
 import type { Item, Order, OrderItem, OrderDivisionStatus } from '@/types';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { PlusCircle, Trash2 } from 'lucide-react';
+import { PlusCircle, Trash2, Search } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 interface AddOrderModalProps {
@@ -36,6 +36,8 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
   const [notes, setNotes] = useState('');
   const [calculatedSubtotal, setCalculatedSubtotal] = useState(0);
   const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
+  const [productSearchTerm, setProductSearchTerm] = useState('');
+
 
   useEffect(() => {
     if (isOpen) {
@@ -48,6 +50,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
       setNotes('');
       setCalculatedSubtotal(0);
       setPriceAfterDiscount(0);
+      setProductSearchTerm('');
     }
   }, [isOpen]);
   
@@ -118,7 +121,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
       totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
       discountAmount: orderDiscountAmount,
       deliveryStatus: 'pending',
-      divisionStatus: 'not_divided', // Default division status
+      divisionStatus: 'not_divided', 
       phoneNumber: phoneNumber || undefined,
       notes: notes || undefined,
     });
@@ -130,9 +133,11 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
     onClose();
   };
   
-  const availableProductsForSelect = inventoryItems.filter(
-    item => !selectedProducts.some(sp => sp.itemId === item.id) && item.quantityInStock > 0
-  );
+  const availableProductsForSelect = useMemo(() => {
+    return inventoryItems
+      .filter(item => !selectedProducts.some(sp => sp.itemId === item.id) && item.quantityInStock > 0)
+      .filter(item => productSearchTerm ? item.name.toLowerCase().includes(productSearchTerm.toLowerCase()) : true);
+  }, [inventoryItems, selectedProducts, productSearchTerm]);
 
 
   return (
@@ -181,10 +186,24 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
                 </Button>
               </div>
             ))}
-            {availableProductsForSelect.length > 0 && (
-                <Select dir="rtl" onValueChange={(itemId) => itemId && handleAddProductToOrder(itemId)}>
+            <div className="mt-2">
+                <Label htmlFor="productSearchInput" className="sr-only">بحث عن منتج</Label>
+                <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input 
+                        id="productSearchInput"
+                        type="text"
+                        placeholder="ابحث عن منتج لإضافته..."
+                        value={productSearchTerm}
+                        onChange={(e) => setProductSearchTerm(e.target.value)}
+                        className="ps-10"
+                    />
+                </div>
+            </div>
+            {availableProductsForSelect.length > 0 ? (
+                <Select dir="rtl" onValueChange={(itemId) => itemId && handleAddProductToOrder(itemId)} value="">
                     <SelectTrigger>
-                        <SelectValue placeholder="أضف منتجًا من المخزون..." />
+                        <SelectValue placeholder="أو اختر منتجًا من القائمة..." />
                     </SelectTrigger>
                     <SelectContent>
                         {availableProductsForSelect.map(item => (
@@ -194,6 +213,8 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
                         ))}
                     </SelectContent>
                 </Select>
+            ) : (
+                productSearchTerm && <p className="text-sm text-muted-foreground text-center">لا توجد منتجات تطابق بحثك.</p>
             )}
           </div>
           
@@ -247,3 +268,4 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
     </Dialog>
   );
 }
+

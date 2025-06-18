@@ -20,6 +20,8 @@ interface EditCustomerModalProps {
 }
 
 const customerStatuses = ["نشط", "غير نشط", "متوقع"];
+const deliveryTypes = ["توصيل عادي", "استلام من المتجر", "توصيل سريع خاص", "توصيل مجاني", "أخرى"];
+
 
 export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onEditCustomer }: EditCustomerModalProps) {
   const { toast } = useToast();
@@ -27,7 +29,7 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [status, setStatus] = useState<string>("نشط");
-  const [deliveryType, setDeliveryType] = useState('');
+  const [deliveryType, setDeliveryType] = useState<string>(deliveryTypes[0]);
   const [region, setRegion] = useState('');
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
       setPhone(customerToEdit.phone);
       setAddress(customerToEdit.address || '');
       setStatus(customerToEdit.status || "نشط");
-      setDeliveryType(customerToEdit.deliveryType || '');
+      setDeliveryType(customerToEdit.deliveryType || deliveryTypes[0]);
       setRegion(customerToEdit.region || '');
     } else if (!isOpen) {
       // Reset form when closing if not saving
@@ -44,7 +46,7 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
       setPhone('');
       setAddress('');
       setStatus("نشط");
-      setDeliveryType('');
+      setDeliveryType(deliveryTypes[0]);
       setRegion('');
     }
   }, [customerToEdit, isOpen]);
@@ -73,9 +75,9 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
     const patchData: CustomerPatchData = {};
     if (name.trim() !== customerToEdit.name) patchData.name = name.trim();
     if (phone.trim() !== customerToEdit.phone) patchData.phone = phone.trim();
-    if ((address.trim() || undefined) !== (customerToEdit.address || undefined)) patchData.address = address.trim() || undefined; // Handle empty string as undefined
+    if ((address.trim() || undefined) !== (customerToEdit.address || undefined)) patchData.address = address.trim() || undefined; 
     if (status !== customerToEdit.status) patchData.status = status;
-    if ((deliveryType.trim() || undefined) !== (customerToEdit.deliveryType || undefined)) patchData.deliveryType = deliveryType.trim() || undefined;
+    if (deliveryType !== (customerToEdit.deliveryType || undefined)) patchData.deliveryType = deliveryType || undefined;
     if ((region.trim() || undefined) !== (customerToEdit.region || undefined)) patchData.region = region.trim() || undefined;
 
     if (Object.keys(patchData).length === 0) {
@@ -123,7 +125,14 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
             </div>
             <div>
               <Label htmlFor="edit-cust-deliveryType">نوع التوصيل</Label>
-              <Input id="edit-cust-deliveryType" value={deliveryType} onChange={(e) => setDeliveryType(e.target.value)} placeholder="مثال: توصيل مدفوع، استلام ذاتي"/>
+               <Select dir="rtl" value={deliveryType} onValueChange={setDeliveryType}>
+                <SelectTrigger id="edit-cust-deliveryType">
+                  <SelectValue placeholder="اختر نوع التوصيل" />
+                </SelectTrigger>
+                <SelectContent>
+                  {deliveryTypes.map(dt => <SelectItem key={dt} value={dt}>{dt}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <div>
@@ -142,3 +151,4 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
     </Dialog>
   );
 }
+

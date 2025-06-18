@@ -83,7 +83,7 @@ export interface Store {
   ownerId: string;
   memberIds: string[];
   createdAt: string; // ISO date string
-  // joinCode?: string; // For future use
+  joinCode?: string; // For allowing others to join the store
 }
 
 // Customer Interface
@@ -102,3 +102,4 @@ export interface Customer {
 
 export type CustomerFormData = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId'>;
 export type CustomerPatchData = Partial<Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId'>>;
+
