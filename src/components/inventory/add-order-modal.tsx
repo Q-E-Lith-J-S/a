@@ -14,7 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Checkbox } from "@/components/ui/checkbox";
-import { PlusCircle, Trash2, Check, ChevronsUpDown } from 'lucide-react'; // Removed UserPlus, not implementing quick add customer here
+import { PlusCircle, Trash2, Check, ChevronsUpDown } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
@@ -23,7 +23,7 @@ interface AddOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   inventoryItems: Item[];
-  customers: Customer[]; // For selecting a customer
+  customers: Customer[]; 
   onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'>) => void;
 }
 
@@ -39,7 +39,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   
   // Order Recipient State
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | undefined>(undefined);
-  const [manualRecipientName, setManualRecipientName] = useState(''); // For non-selected customers
+  const [manualRecipientName, setManualRecipientName] = useState(''); 
   const [manualRecipientPhone, setManualRecipientPhone] = useState('');
 
   // Item Selection State
@@ -47,27 +47,27 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   const [selectedProducts, setSelectedProducts] = useState<SelectedProductForOrder[]>([]);
   
   // Pricing and Notes State
-  const [discount, setDiscount] = useState(''); // Store's discount on its sale
-  const [manualTotalSalePrice, setManualTotalSalePrice] = useState(''); // Store's final sale price if manually overridden
-  const [notes, setNotes] = useState(''); // Store's notes for this order
+  const [discount, setDiscount] = useState(''); 
+  const [manualTotalSalePrice, setManualTotalSalePrice] = useState(''); 
+  const [notes, setNotes] = useState(''); 
   
   // Calculated display values
-  const [calculatedSubtotal, setCalculatedSubtotal] = useState(0); // Store's subtotal before discount
-  const [priceAfterDiscount, setPriceAfterDiscount] = useState(0); // Store's price after discount
+  const [calculatedSubtotal, setCalculatedSubtotal] = useState(0); 
+  const [priceAfterDiscount, setPriceAfterDiscount] = useState(0); 
 
   // Intermediary Sale State
   const [isIntermediarySale, setIsIntermediarySale] = useState(false);
   const [finalBuyerName, setFinalBuyerName] = useState('');
   const [finalBuyerPhone, setFinalBuyerPhone] = useState('');
   const [finalBuyerAddress, setFinalBuyerAddress] = useState('');
-  const [intermediaryResalePrice, setIntermediaryResalePrice] = useState(''); // What intermediary sells for
-  const [intermediaryDeliveryFee, setIntermediaryDeliveryFee] = useState(''); // Intermediary's delivery fee
+  const [intermediaryResalePrice, setIntermediaryResalePrice] = useState(''); 
+  const [intermediaryDeliveryFee, setIntermediaryDeliveryFee] = useState(''); 
   const [intermediaryOrderStatus, setIntermediaryOrderStatus] = useState<CustomerTransactionStatus>('قيد المعالجة');
   const [calculatedIntermediaryProfit, setCalculatedIntermediaryProfit] = useState(0);
 
   // Combobox states
   const [productComboboxOpen, setProductComboboxOpen] = useState(false);
-  const [productComboboxValue, setProductComboboxValue] = useState(""); // For the input field of product combobox
+  const [productComboboxValue, setProductComboboxValue] = useState(""); 
   const [customerComboboxOpen, setCustomerComboboxOpen] = useState(false);
 
   const resetForm = () => {
@@ -109,16 +109,14 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     const currentPriceAfterDiscount = subtotal - parsedDiscount;
     setPriceAfterDiscount(currentPriceAfterDiscount);
 
-    // Update manualTotalSalePrice only if it's empty or was auto-calculated
-    // This allows user to manually override it and keep their value
     if (!manualTotalSalePrice || parseFloat(manualTotalSalePrice) === (subtotal - (parseFloat(discount || '0') || 0) ) ) {
         setManualTotalSalePrice(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(0) : '0');
     }
-  }, [selectedProducts, discount]); // Removed manualTotalSalePrice from dependency array to prevent overriding manual input
+  }, [selectedProducts, discount, manualTotalSalePrice]); 
 
   useEffect(() => {
     if (isIntermediarySale) {
-      const storeSalePriceNum = parseFloat(manualTotalSalePrice || '0'); // Use the potentially overridden total store sale price
+      const storeSalePriceNum = parseFloat(manualTotalSalePrice || '0'); 
       const resalePriceNum = parseFloat(intermediaryResalePrice || '0');
       const deliveryFeeNum = parseFloat(intermediaryDeliveryFee || '0');
       setCalculatedIntermediaryProfit(resalePriceNum - storeSalePriceNum - deliveryFeeNum);
@@ -168,9 +166,9 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     const customer = customers.find(c => c.id === customerId);
     if (customer) {
       setSelectedCustomerId(customer.id);
-      setManualRecipientName(customer.name); // Auto-fill recipient name
-      setManualRecipientPhone(customer.phone); // Auto-fill recipient phone
-      setIsIntermediarySale(false); // Reset intermediary sale flag when new customer selected
+      setManualRecipientName(customer.name); 
+      setManualRecipientPhone(customer.phone); 
+      setIsIntermediarySale(false); 
     }
     setCustomerComboboxOpen(false);
   };
@@ -273,7 +271,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
           <DialogDescription>قم باختيار المنتجات وتفاصيل المستلم. يمكن أن يكون المستلم عميلاً مسجلاً أو مدخلاً يدويًا.</DialogDescription>
         </DialogHeader>
         <ScrollArea className="max-h-[calc(90vh-200px)] p-1">
-        <form onSubmit={handleSubmit} className="grid gap-4 py-4">
+        <form onSubmit={handleSubmit} className="grid gap-4 py-4" id="addOrderForm">
           
           <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-2">
             <Label htmlFor="customer-combobox">اختيار عميل مسجل (مستلم الطلب)</Label>
@@ -393,7 +391,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         </ScrollArea>
         <DialogFooter className="pt-4 border-t">
             <DialogClose asChild><Button type="button" variant="outline">إلغاء</Button></DialogClose>
-            <Button type="button" onClick={handleSubmit}>إنشاء الطلب</Button>
+            <Button type="submit" form="addOrderForm">إنشاء الطلب</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -70,7 +70,7 @@ export interface Order {
   notes?: string; // Store's notes for this order
   createdAt: string; // ISO date string
 
-  // --- Fields for Intermediary Re-Sale (if selectedCustomerId is an intermediary and they resell this order) ---
+  // --- Fields for Intermediary Re-Sale (if selectedCustomerId is an intermediary and they resell this order's contents) ---
   isIntermediarySale?: boolean; // Flag: true if the selectedCustomer is reselling this order's contents
   
   // Details of the intermediary's sale to their final buyer
@@ -85,6 +85,7 @@ export interface Order {
   
   // Kept for backward compatibility if older orders exist with this field.
   // New orders should use recipientName.
+  // These fields are no longer primary for new orders but might exist in old data or be used by OrderEditFormData for simplicity
   customerName?: string; 
   phoneNumber?: string;
 }
@@ -92,15 +93,13 @@ export interface Order {
 
 // Data structure for editing an order, including potentially modified items
 export interface OrderEditFormData {
-  // customerName: string; // This should likely be recipientName if we align
-  // For editing, we'll stick to original fields as recipient/intermediary logic is complex for edit
-  customerName: string; // Corresponds to Order.recipientName in new orders.
-  phoneNumber?: string;  // Corresponds to Order.recipientPhone in new orders.
+  customerName: string; // Corresponds to Order.recipientName or Order.customerName
+  phoneNumber?: string;  // Corresponds to Order.recipientPhone or Order.phoneNumber
   notes?: string;
   discountAmount: number; 
   items: OrderItem[];
   saleChannel: 'client' | 'customer'; 
-  // TODO: Add intermediary fields to edit form if needed
+  // Intermediary fields are NOT part of this simplified edit form for now
 }
 
 export type OrderPatchData = {

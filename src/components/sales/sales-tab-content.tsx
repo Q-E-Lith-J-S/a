@@ -63,8 +63,7 @@ export default function SalesTabContent({
   const [isEditOrderModalOpen, setIsEditOrderModalOpen] = useState(false);
   const [selectedOrderForEdit, setSelectedOrderForEdit] = useState<Order | null>(null);
   
-  // Filter states
-  const [recipientNameSearch, setRecipientNameSearch] = useState(''); // Changed from customerNameSearch
+  const [recipientNameSearch, setRecipientNameSearch] = useState('');
   const [phoneNumberSearch, setPhoneNumberSearch] = useState('');
   const [orderIdSearch, setOrderIdSearch] = useState('');
   const [deliveryFilter, setDeliveryFilter] = useState<FilterableOrderStatus>('all');
@@ -364,3 +363,4 @@ export default function SalesTabContent({
   );
 }
 
+    

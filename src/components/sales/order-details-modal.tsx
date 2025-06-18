@@ -55,9 +55,8 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
 
   const placeholderItemUrl = `https://placehold.co/64x64.png`;
 
-  // Calculate intermediary profit if applicable
   let intermediaryProfit: number | null = null;
-  if (order.isIntermediarySale && order.intermediaryResalePrice !== undefined) {
+  if (order.isIntermediarySale && typeof order.intermediaryResalePrice === 'number' && typeof order.totalSalePrice === 'number') {
     intermediaryProfit = order.intermediaryResalePrice - order.totalSalePrice - (order.intermediaryDeliveryFee || 0);
   }
 
@@ -150,3 +149,4 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
   );
 }
 
+    
