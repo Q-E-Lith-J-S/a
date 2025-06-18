@@ -3,6 +3,7 @@
 
 export interface Item {
   id: string; // Firestore document ID
+  storeId: string; // Added: ID of the store this item belongs to
   name: string;
   purchasePrice: number;
   clientSalePrice: number;
@@ -16,10 +17,10 @@ export interface Item {
 
 // Used for AddItemModal and EditItemModal (without id, createdAt)
 // Now includes quantityInStock for editing from inventory
-export type ItemFormData = Omit<Item, 'id' | 'createdAt'>;
+export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'storeId'>; // storeId will be added by handler
 
 // Used for EditItemModal (with all optional fields for partial updates)
-export type ItemPatchData = Partial<ItemFormData>;
+export type ItemPatchData = Partial<Omit<Item, 'id' | 'createdAt' | 'storeId'>>;
 
 
 export interface OrderItem {
@@ -41,6 +42,7 @@ export type SalesFilterType = OrderStatus | OrderDivisionStatus | 'all';
 
 export interface Order {
   id: string; // Firestore document ID
+  storeId: string; // Added: ID of the store this order belongs to
   customerName: string;
   saleChannel: 'client' | 'customer';
   totalSalePrice: number; // Final price after discount
@@ -67,14 +69,19 @@ export interface OrderEditFormData {
   saleChannel: 'client' | 'customer'; 
 }
 
-// This type might still be useful for simpler patches not involving items.
-// However, with full order editing, OrderEditFormData is primary.
 export type OrderPatchData = {
   customerName?: string;
   phoneNumber?: string;
   notes?: string;
   discountAmount?: number;
-  // deliveryStatus is handled separately
-  // items array changes are handled by a more complex mechanism via OrderEditFormData
 };
 
+// New Store Interface
+export interface Store {
+  id: string;
+  name: string;
+  ownerId: string;
+  memberIds: string[];
+  createdAt: string; // ISO date string
+  // joinCode?: string; // For future use
+}

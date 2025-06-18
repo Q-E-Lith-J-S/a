@@ -2,9 +2,9 @@
 'use client';
 
 import type React from 'react';
-import { createContext, useState, useEffect, useContext } from 'react';
+import { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { auth, db } from '@/lib/firebase'; // Added db
+import { auth, db } from '@/lib/firebase';
 import type { User } from 'firebase/auth';
 import { 
   onAuthStateChanged, 
@@ -12,52 +12,136 @@ import {
   createUserWithEmailAndPassword, 
   signOut 
 } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore'; // Added for Firestore
+import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderBy, addDoc, Timestamp } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
+import type { Store } from '@/types';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  loginWithEmail: (email: string, pass: string) => Promise<void>; // email here is the constructed dummy email
-  signupWithEmail: (email: string, pass: string, username: string) => Promise<void>; // email is dummy, username is actual
+  stores: Store[];
+  loadingStores: boolean;
+  activeStore: Store | null;
+  setActiveStore: (store: Store | null) => void;
+  loginWithEmail: (email: string, pass: string) => Promise<void>;
+  signupWithEmail: (email: string, pass: string, username: string) => Promise<void>;
   logoutUser: () => Promise<void>;
+  createStore: (storeName: string) => Promise<Store | null>;
+  refreshStores: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const DUMMY_DOMAIN = "ledger.app";
+const ACTIVE_STORE_LS_KEY = 'activeLedgerStore';
 
 export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [loadingStores, setLoadingStores] = useState(true);
+  const [activeStore, setActiveStoreState] = useState<Store | null>(null);
+  
   const router = useRouter();
   const pathname = usePathname();
   const { toast } = useToast();
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setLoading(false);
-      // console.log("Auth state changed, current user:", currentUser ? currentUser.uid : null, "Loading:", false);
-    });
-    return () => unsubscribe();
-  }, []);
+  const fetchStoresForUser = useCallback(async (firebaseUser: User) => {
+    if (!firebaseUser) {
+      setStores([]);
+      setLoadingStores(false);
+      return;
+    }
+    setLoadingStores(true);
+    try {
+      const storesCollectionRef = collection(db, 'stores');
+      const q = query(storesCollectionRef, where('memberIds', 'array-contains', firebaseUser.uid), orderBy('createdAt', 'desc'));
+      const querySnapshot = await getDocs(q);
+      const userStores = querySnapshot.docs.map(docSnapshot => ({
+        id: docSnapshot.id,
+        ...docSnapshot.data(),
+        createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
+      } as Store));
+      setStores(userStores);
+
+      // Try to load active store from localStorage
+      const storedActiveStoreId = localStorage.getItem(ACTIVE_STORE_LS_KEY);
+      if (storedActiveStoreId) {
+        const foundStore = userStores.find(s => s.id === storedActiveStoreId);
+        if (foundStore) {
+          setActiveStoreState(foundStore);
+        } else {
+          localStorage.removeItem(ACTIVE_STORE_LS_KEY); // Stale ID
+          if (userStores.length > 0) {
+            setActiveStoreState(userStores[0]); // Default to first store
+            localStorage.setItem(ACTIVE_STORE_LS_KEY, userStores[0].id);
+          } else {
+             setActiveStoreState(null);
+          }
+        }
+      } else if (userStores.length > 0) {
+        setActiveStoreState(userStores[0]); // Default to first store
+        localStorage.setItem(ACTIVE_STORE_LS_KEY, userStores[0].id);
+      } else {
+        setActiveStoreState(null);
+      }
+
+    } catch (error) {
+      console.error("Error fetching stores:", error);
+      toast({ title: "خطأ في تحميل المتاجر", description: (error as Error).message, variant: "destructive" });
+      setStores([]);
+    } finally {
+      setLoadingStores(false);
+    }
+  }, [toast]);
 
   useEffect(() => {
-    // console.log("Auth effect triggered. Loading:", loading, "User:", user ? user.uid : null, "Pathname:", pathname);
-    if (!loading && !user && pathname !== '/login' && pathname !== '/signup') {
-      // console.log("Redirecting to /login");
-      router.push('/login');
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      if (currentUser) {
+        await fetchStoresForUser(currentUser);
+      } else {
+        setStores([]);
+        setActiveStoreState(null);
+        localStorage.removeItem(ACTIVE_STORE_LS_KEY);
+        setLoadingStores(false);
+      }
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, [fetchStoresForUser]);
+
+  useEffect(() => {
+    if (!loading) {
+      if (!user && pathname !== '/login' && pathname !== '/signup') {
+        router.push('/login');
+      } else if (user && (pathname === '/login' || pathname === '/signup')) {
+        router.push('/');
+      }
+      // If user is logged in, has stores, but no active store, and not on stores page
+      // This logic has been moved to src/app/page.tsx to allow stores page to load activeStore=null
     }
-    if (!loading && user && (pathname === '/login' || pathname === '/signup')) {
-      // console.log("Redirecting to /");
-      router.push('/');
+  }, [user, loading, pathname, router, stores, activeStore]);
+
+  const setActiveStore = (store: Store | null) => {
+    setActiveStoreState(store);
+    if (store) {
+      localStorage.setItem(ACTIVE_STORE_LS_KEY, store.id);
+    } else {
+      localStorage.removeItem(ACTIVE_STORE_LS_KEY);
     }
-  }, [user, loading, pathname, router]);
+  };
+  
+  const refreshStores = async () => {
+    if (user) {
+      await fetchStoresForUser(user);
+    }
+  };
 
   const loginWithEmail = async (constructedEmail: string, pass: string) => {
     try {
       await signInWithEmailAndPassword(auth, constructedEmail, pass);
-      router.push('/');
+      // User state change will trigger fetchStores and then navigation in useEffect
+      router.push('/'); 
     } catch (error: any) {
       console.error("Login error", error);
       let description = "حدث خطأ غير متوقع أثناء محاولة تسجيل الدخول.";
@@ -74,7 +158,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   const signupWithEmail = async (constructedEmail: string, pass: string, actualUsername: string) => {
     try {
-      // Basic validation for username (alphanumeric, no spaces, not too short/long)
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(actualUsername)) {
         toast({ 
           title: "خطأ في اسم المستخدم", 
@@ -87,14 +170,13 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const userCredential = await createUserWithEmailAndPassword(auth, constructedEmail, pass);
       const firebaseUser = userCredential.user;
 
-      // Store the actual username and dummy email in Firestore
       await setDoc(doc(db, "users", firebaseUser.uid), {
-        username: actualUsername, // The username they typed
-        email: constructedEmail, // The dummy email (e.g., username@ledger.app)
+        username: actualUsername,
+        email: constructedEmail,
         createdAt: serverTimestamp()
       });
-
-      router.push('/');
+      // User state change will trigger fetchStores and then navigation in useEffect
+      router.push('/'); 
     } catch (error: any) {
       console.error("Signup error", error);
       let description = "حدث خطأ غير متوقع أثناء محاولة إنشاء الحساب.";
@@ -114,15 +196,72 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const logoutUser = async () => {
     try {
       await signOut(auth);
-      // router.push will be handled by the useEffect
+      setActiveStoreState(null);
+      setStores([]);
+      localStorage.removeItem(ACTIVE_STORE_LS_KEY);
+      router.push('/login'); 
     } catch (error: any) {
       console.error("Logout error", error);
       toast({ title: "خطأ في تسجيل الخروج", description: error.message, variant: "destructive" });
     }
   };
 
+  const createStore = async (storeName: string): Promise<Store | null> => {
+    if (!user) {
+      toast({ title: "خطأ", description: "يجب أن تكون مسجلاً للدخول لإنشاء متجر.", variant: "destructive" });
+      return null;
+    }
+    if (!storeName.trim()) {
+      toast({ title: "خطأ في الإدخال", description: "الرجاء إدخال اسم للمتجر.", variant: "destructive" });
+      return null;
+    }
+
+    setLoadingStores(true);
+    try {
+      const newStoreRef = await addDoc(collection(db, 'stores'), {
+        name: storeName.trim(),
+        ownerId: user.uid,
+        memberIds: [user.uid],
+        createdAt: serverTimestamp(),
+      });
+      
+      const newStore: Store = {
+        id: newStoreRef.id,
+        name: storeName.trim(),
+        ownerId: user.uid,
+        memberIds: [user.uid],
+        createdAt: new Date().toISOString(), // Approximate, Firestore will set actual server timestamp
+      };
+
+      setStores(prevStores => [newStore, ...prevStores]);
+      // Automatically set the new store as active
+      setActiveStore(newStore);
+
+      toast({ title: "نجاح", description: `تم إنشاء متجر "${storeName}" بنجاح!`, variant: "default" });
+      return newStore;
+    } catch (error) {
+      console.error("Error creating store:", error);
+      toast({ title: "خطأ في إنشاء المتجر", description: (error as Error).message, variant: "destructive" });
+      return null;
+    } finally {
+      setLoadingStores(false);
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, loginWithEmail, signupWithEmail, logoutUser }}>
+    <AuthContext.Provider value={{ 
+      user, 
+      loading, 
+      stores,
+      loadingStores,
+      activeStore,
+      setActiveStore,
+      loginWithEmail, 
+      signupWithEmail, 
+      logoutUser,
+      createStore,
+      refreshStores
+    }}>
       {children}
     </AuthContext.Provider>
   );
