@@ -71,7 +71,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       const itemsData = snapshot.docs.map(docSnapshot => ({
         ...docSnapshot.data(),
         id: docSnapshot.id,
-        storeId: activeStore.id,
+        storeId: activeStore.id, // Ensure storeId is present
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
       } as Item));
       setItems(itemsData);
@@ -90,7 +90,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       const ordersData = snapshot.docs.map(docSnapshot => ({
         ...docSnapshot.data(),
         id: docSnapshot.id,
-        storeId: activeStore.id,
+        storeId: activeStore.id, // Ensure storeId is present
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
         divisionStatus: docSnapshot.data().divisionStatus || 'not_divided',
       } as Order));
@@ -110,7 +110,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       const customersData = snapshot.docs.map(docSnapshot => ({
         ...docSnapshot.data(),
         id: docSnapshot.id,
-        storeId: activeStore.id,
+        storeId: activeStore.id, // Ensure storeId is present
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
         updatedAt: (docSnapshot.data().updatedAt as Timestamp)?.toDate().toISOString(),
         lastTransactionDate: (docSnapshot.data().lastTransactionDate as Timestamp)?.toDate().toISOString(),
@@ -129,7 +129,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({title: "خطأ", description: "لا يوجد متجر نشط لإضافة العنصر إليه.", variant: "destructive"});
         return;
     }
-    const itemPayload = { ...itemData, storeId: activeStore.id, createdAt: serverTimestamp() };
+    const itemPayload = { ...itemData, storeId: activeStore.id, quantityInStock: 0, createdAt: serverTimestamp() };
     if (itemData.imageUrl === '') delete itemPayload.imageUrl;
     if (itemData.measurements === '') delete itemPayload.measurements;
     if (itemData.notes === '') delete itemPayload.notes;
@@ -215,14 +215,14 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   }, [toast]);
 
   const handleAddOrder = useCallback(async (
-    orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId' | 'recipientName'> & { recipientName?: string }
+    orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'>
   ) => {
     if (!activeStore.id) {
         toast({title: "خطأ", description: "لا يوجد متجر نشط لإضافة الطلب إليه.", variant: "destructive"});
         return;
     }
-    if (!orderData.recipientName && !orderData.selectedCustomerId) {
-        toast({title: "خطأ في الإدخال", description: "يجب تحديد عميل أو إدخال اسم مستلم الطلب.", variant: "destructive"});
+    if (!orderData.recipientName) { // recipientName is now the primary field
+        toast({title: "خطأ في الإدخال", description: "يجب إدخال اسم مستلم الطلب.", variant: "destructive"});
         return;
     }
 
@@ -258,13 +258,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           updatedOrderItems.push(itemForFirestore as OrderItem);
         }
         
-        const finalTotalSalePrice = orderData.totalSalePrice; // This is already calculated in modal (subtotal - discount)
-        const totalProfit = finalTotalSalePrice - totalPurchaseCost; // Store's profit
+        const finalTotalSalePrice = orderData.totalSalePrice; 
+        const totalProfit = finalTotalSalePrice - totalPurchaseCost; 
 
         const newOrderDocRef = doc(collection(db, 'orders'));
         const finalOrderDataForFirestore: Partial<Order> = {
           storeId: activeStore.id,
-          recipientName: orderData.selectedCustomerId ? customers.find(c=>c.id === orderData.selectedCustomerId)?.name || 'Error: Customer Name' : orderData.recipientName!,
+          recipientName: orderData.recipientName,
           recipientPhone: orderData.recipientPhone,
           selectedCustomerId: orderData.selectedCustomerId,
           saleChannel: orderData.saleChannel,
@@ -277,7 +277,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           deliveryStatus: orderData.deliveryStatus,
           divisionStatus: orderData.divisionStatus || 'not_divided',
           notes: orderData.notes,
-          createdAt: serverTimestamp() as any, // Will be converted by Firestore
+          createdAt: serverTimestamp() as any, 
           isIntermediarySale: orderData.isIntermediarySale,
         };
 
@@ -296,7 +296,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           if (oi.itemId) batch.update(doc(db, 'items', oi.itemId), { quantityInStock: increment(-oi.quantity) });
         });
 
-        // Update customer's lastTransactionDate if a customer was selected
         if (orderData.selectedCustomerId) {
             const customerRef = doc(db, 'customers', orderData.selectedCustomerId);
             batch.update(customerRef, { 
@@ -392,22 +391,19 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             if (itemToDeduct.quantityInStock < Math.abs(change)) throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
           }
         }
-        // TODO: Align OrderEditFormData with new Order structure if full editing of intermediary details is needed.
-        // For now, assuming basic edit: recipientName, items, discount.
+        
         let newCalculatedTotalItemSalePrice = formData.items.reduce((sum, item) => sum + (item.priceAtSale * item.quantity), 0);
         let newTotalPurchaseCost = formData.items.reduce((sum, item) => {
-            const invItem = items.find(i => i.id === item.itemId);
+            const invItem = items.find(i => i.id === item.itemId) ?? currentOrderData.items.find(coi => coi.itemId === item.itemId); // Fallback to current order data for purchase price if not in live inventory
             return sum + ((invItem?.purchasePrice || item.purchasePriceAtSale) * item.quantity);
         },0);
 
         const newTotalSalePrice = newCalculatedTotalItemSalePrice - formData.discountAmount;
         const newTotalProfit = newTotalSalePrice - newTotalPurchaseCost;
 
-        // Assuming OrderEditFormData needs to be updated to include recipientName etc.
-        // For now, this part is simplified.
         const orderUpdatePayload: Partial<Order> = {
-          // recipientName: formData.customerName, // This should be formData.recipientName
-          // recipientPhone: formData.phoneNumber, // This should be formData.recipientPhone
+          recipientName: formData.customerName, // Using customerName from OrderEditFormData as recipientName
+          recipientPhone: formData.phoneNumber,
           notes: formData.notes, 
           items: formData.items, 
           discountAmount: formData.discountAmount, 
@@ -415,6 +411,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           totalSalePrice: newTotalSalePrice, 
           totalPurchaseCost: newTotalPurchaseCost, 
           totalProfit: newTotalProfit,
+          // Intermediary fields are not editable via this simplified EditOrderModal for now
         };
         transaction.update(orderRef, orderUpdatePayload);
         newStockAdjustments.forEach((change, itemId) => transaction.update(doc(db, 'items', itemId), { quantityInStock: increment(change) }));
@@ -501,9 +498,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         ...customerData,
         updatedAt: serverTimestamp(), 
     };
-    if ('address' in customerData && customerData.address === '') patchPayload.address = undefined;
-    if ('deliveryType' in customerData && customerData.deliveryType === '') patchPayload.deliveryType = undefined;
-    if ('region' in customerData && customerData.region === '') patchPayload.region = undefined;
+    if ('address' in customerData && customerData.address === undefined) patchPayload.address = deleteField(); else if (customerData.address === '') patchPayload.address = deleteField();
+    if ('deliveryType' in customerData && customerData.deliveryType === undefined) patchPayload.deliveryType = deleteField(); else if (customerData.deliveryType === '') patchPayload.deliveryType = deleteField();
+    if ('region' in customerData && customerData.region === undefined) patchPayload.region = deleteField(); else if (customerData.region === '') patchPayload.region = deleteField();
+
 
     try {
         await updateDoc(customerRef, patchPayload);
@@ -521,11 +519,17 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
     const customerRef = doc(db, 'customers', customerId);
     try {
-        // TODO: Consider deleting sub-collection 'transactions' for this customer using a batch or Firebase Function
-        await deleteDoc(customerRef);
-        toast({ title: "تم حذف العميل", description: "تم حذف العميل بنجاح." });
+        // Also delete all transactions subcollection for this customer
+        const transactionsRef = collection(db, 'customers', customerId, 'transactions');
+        const transactionsSnapshot = await getDocs(transactionsRef);
+        const deleteBatch = writeBatch(db);
+        transactionsSnapshot.docs.forEach(doc => deleteBatch.delete(doc.ref));
+        deleteBatch.delete(customerRef); // Delete the customer document itself
+        await deleteBatch.commit();
+
+        toast({ title: "تم حذف العميل", description: "تم حذف العميل وجميع معاملاته بنجاح." });
     } catch (error) {
-        console.error(`FATAL: Error deleting customer ${customerId}: `, error);
+        console.error(`FATAL: Error deleting customer ${customerId} and their transactions: `, error);
         toast({ title: "🔴 فشل حذف العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast]);
@@ -545,13 +549,18 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       return;
     }
 
-    const transactionPayload: Omit<CustomerTransaction, 'id'> = {
+    const transactionPayload: Omit<CustomerTransaction, 'id' | 'createdAt'> & { createdAt: any } = {
       ...transactionData,
       ...calculatedProfits,
       customerId: customerId,
       storeId: activeStore.id,
-      createdAt: serverTimestamp() as unknown as string, 
+      createdAt: serverTimestamp(), 
     };
+
+    if (transactionData.description === undefined) delete transactionPayload.description;
+    if (transactionData.buyerName === undefined) delete transactionPayload.buyerName;
+    if (transactionData.buyerPhone === undefined) delete transactionPayload.buyerPhone;
+    if (transactionData.buyerAddress === undefined) delete transactionPayload.buyerAddress;
     
     try {
       const customerTransactionsRef = collection(db, 'customers', customerId, 'transactions');
@@ -629,7 +638,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             <TabsContent value="inventory">
               <InventoryTabContent 
                 inventoryItems={inventoryItems}
-                customers={customers} // Pass customers to InventoryTabContent
+                customers={customers} 
                 onAddOrder={handleAddOrder}
                 onEditItem={handleEditItem} 
                 onSetStockToZero={handleSetItemStockToZero}

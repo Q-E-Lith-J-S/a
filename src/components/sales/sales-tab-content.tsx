@@ -64,7 +64,7 @@ export default function SalesTabContent({
   const [selectedOrderForEdit, setSelectedOrderForEdit] = useState<Order | null>(null);
   
   // Filter states
-  const [customerNameSearch, setCustomerNameSearch] = useState('');
+  const [recipientNameSearch, setRecipientNameSearch] = useState(''); // Changed from customerNameSearch
   const [phoneNumberSearch, setPhoneNumberSearch] = useState('');
   const [orderIdSearch, setOrderIdSearch] = useState('');
   const [deliveryFilter, setDeliveryFilter] = useState<FilterableOrderStatus>('all');
@@ -95,19 +95,17 @@ export default function SalesTabContent({
     }
   };
   
-  // This function is for SalesDashboardStats cards to quickly apply a primary filter
   const handleStatCardClick = (filterValue: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => {
-    clearAllFilters(false); // Clear other filters but keep popover potentially open if user wants to refine
+    clearAllFilters(false); 
     if (category === 'deliveryStatus') {
       setDeliveryFilter(filterValue as FilterableOrderStatus);
     } else if (category === 'divisionStatus') {
       setDivisionFilter(filterValue as FilterableDivisionStatus);
     }
-    // If 'all' is clicked, clearAllFilters already handled it.
   };
 
   const clearAllFilters = (closePopover = true) => {
-    setCustomerNameSearch('');
+    setRecipientNameSearch('');
     setPhoneNumberSearch('');
     setOrderIdSearch('');
     setDeliveryFilter('all');
@@ -118,7 +116,7 @@ export default function SalesTabContent({
   };
   
   const activeFilterCount = [
-    customerNameSearch,
+    recipientNameSearch,
     phoneNumberSearch,
     orderIdSearch,
     deliveryFilter !== 'all' ? deliveryFilter : '',
@@ -127,7 +125,7 @@ export default function SalesTabContent({
 
   const getActiveFilterDisplayNames = () => {
     const names = [];
-    if (customerNameSearch) names.push(`اسم العميل: ${customerNameSearch}`);
+    if (recipientNameSearch) names.push(`اسم المستلم: ${recipientNameSearch}`);
     if (phoneNumberSearch) names.push(`رقم الهاتف: ${phoneNumberSearch}`);
     if (orderIdSearch) names.push(`معرف الطلب: ${orderIdSearch}`);
     if (deliveryFilter !== 'all') names.push(`التوصيل: ${filterableStatusTextMap[deliveryFilter]}`);
@@ -137,14 +135,14 @@ export default function SalesTabContent({
 
   const displayedOrders = useMemo(() => {
     return orders.filter(order => {
-      const customerMatch = customerNameSearch ? order.customerName.toLowerCase().includes(customerNameSearch.toLowerCase()) : true;
-      const phoneMatch = phoneNumberSearch ? (order.phoneNumber || '').includes(phoneNumberSearch) : true;
+      const recipientMatch = recipientNameSearch ? (order.recipientName || order.customerName || '').toLowerCase().includes(recipientNameSearch.toLowerCase()) : true;
+      const phoneMatch = phoneNumberSearch ? (order.recipientPhone || order.phoneNumber || '').includes(phoneNumberSearch) : true;
       const orderIdMatch = orderIdSearch ? order.id.toLowerCase().includes(orderIdSearch.toLowerCase()) : true;
       const deliveryMatch = deliveryFilter === 'all' || order.deliveryStatus === deliveryFilter;
       const divisionMatch = divisionFilter === 'all' || (order.divisionStatus || 'not_divided') === divisionFilter;
-      return customerMatch && phoneMatch && orderIdMatch && deliveryMatch && divisionMatch;
+      return recipientMatch && phoneMatch && orderIdMatch && deliveryMatch && divisionMatch;
     });
-  }, [orders, customerNameSearch, phoneNumberSearch, orderIdSearch, deliveryFilter, divisionFilter]);
+  }, [orders, recipientNameSearch, phoneNumberSearch, orderIdSearch, deliveryFilter, divisionFilter]);
 
   const getStatusColor = (status: OrderStatus) => {
     switch (status) {
@@ -184,8 +182,8 @@ export default function SalesTabContent({
                 </div>
                 <div className="grid gap-3">
                   <div>
-                    <Label htmlFor="customerNameSearch">اسم العميل</Label>
-                    <Input id="customerNameSearch" value={customerNameSearch} onChange={(e) => setCustomerNameSearch(e.target.value)} placeholder="ابحث باسم العميل..." />
+                    <Label htmlFor="recipientNameSearch">اسم المستلم</Label>
+                    <Input id="recipientNameSearch" value={recipientNameSearch} onChange={(e) => setRecipientNameSearch(e.target.value)} placeholder="ابحث باسم المستلم..." />
                   </div>
                   <div>
                     <Label htmlFor="phoneNumberSearch">رقم الهاتف</Label>
@@ -254,7 +252,7 @@ export default function SalesTabContent({
           <Table>
             <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead>اسم الزبون</TableHead>
+                <TableHead>اسم المستلم</TableHead>
                 <TableHead>جهة البيع</TableHead>
                 <TableHead>السعر الإجمالي</TableHead>
                 <TableHead>الربح</TableHead>
@@ -267,7 +265,7 @@ export default function SalesTabContent({
             <TableBody>
               {displayedOrders.map((order) => (
                 <TableRow key={order.id} className="hover:bg-muted/50">
-                  <TableCell className="font-medium">{order.customerName}</TableCell>
+                  <TableCell className="font-medium">{order.recipientName || order.customerName}</TableCell>
                   <TableCell>{order.saleChannel === 'client' ? 'عميل' : 'زبون'}</TableCell>
                   <TableCell>{order.totalSalePrice.toLocaleString()} د.ع</TableCell>
                   <TableCell className={`font-semibold ${order.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
@@ -365,3 +363,4 @@ export default function SalesTabContent({
     </div>
   );
 }
+

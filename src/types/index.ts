@@ -49,7 +49,8 @@ export interface Order {
   storeId: string;
 
   // Details of who is receiving this order from the store
-  recipientName: string; // Can be a selected customer's name or a manually entered name
+  // recipientName should always be populated, either from selected customer or manual input.
+  recipientName: string; 
   recipientPhone?: string;
   // selectedCustomerId is set if an existing customer from the 'customers' collection is chosen
   selectedCustomerId?: string; 
@@ -74,20 +75,27 @@ export interface Order {
   
   // Details of the intermediary's sale to their final buyer
   finalBuyerName?: string; 
-  finalBuyerPhone?: string;
+  finalBuyerPhone?: string; 
   finalBuyerAddress?: string;
   intermediaryResalePrice?: number; // Total amount intermediary sells for to their final buyer
   intermediaryDeliveryFee?: number; // Delivery fee intermediary charges their final buyer
   intermediaryOrderStatus?: CustomerTransactionStatus; // Status of the intermediary's sale to their final buyer
   // Intermediary's profit for this specific resale could be calculated as:
   // intermediaryResalePrice - totalSalePrice (what they paid the store) - intermediaryDeliveryFee
+  
+  // Kept for backward compatibility if older orders exist with this field.
+  // New orders should use recipientName.
+  customerName?: string; 
+  phoneNumber?: string;
 }
 
 
 // Data structure for editing an order, including potentially modified items
 export interface OrderEditFormData {
-  customerName: string; // This should likely be recipientName if we align
-  phoneNumber?: string;  // This should likely be recipientPhone
+  // customerName: string; // This should likely be recipientName if we align
+  // For editing, we'll stick to original fields as recipient/intermediary logic is complex for edit
+  customerName: string; // Corresponds to Order.recipientName in new orders.
+  phoneNumber?: string;  // Corresponds to Order.recipientPhone in new orders.
   notes?: string;
   discountAmount: number; 
   items: OrderItem[];

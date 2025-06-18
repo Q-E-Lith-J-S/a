@@ -14,19 +14,17 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Checkbox } from "@/components/ui/checkbox";
-import { PlusCircle, Trash2, Check, ChevronsUpDown, UserPlus } from 'lucide-react';
+import { PlusCircle, Trash2, Check, ChevronsUpDown } from 'lucide-react'; // Removed UserPlus, not implementing quick add customer here
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
-// Assume AddQuickCustomerModal is a simplified version or we handle inline.
-// For now, let's just focus on selecting existing customers.
 
 interface AddOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   inventoryItems: Item[];
   customers: Customer[]; // For selecting a customer
-  onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId' | 'recipientName'> & { recipientName?: string }) => void;
+  onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'>) => void;
 }
 
 interface SelectedProductForOrder extends OrderItem {
@@ -50,7 +48,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   
   // Pricing and Notes State
   const [discount, setDiscount] = useState(''); // Store's discount on its sale
-  const [manualTotalSalePrice, setManualTotalSalePrice] = useState(''); // Store's final sale price
+  const [manualTotalSalePrice, setManualTotalSalePrice] = useState(''); // Store's final sale price if manually overridden
   const [notes, setNotes] = useState(''); // Store's notes for this order
   
   // Calculated display values
@@ -69,7 +67,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
 
   // Combobox states
   const [productComboboxOpen, setProductComboboxOpen] = useState(false);
-  const [productComboboxValue, setProductComboboxValue] = useState("");
+  const [productComboboxValue, setProductComboboxValue] = useState(""); // For the input field of product combobox
   const [customerComboboxOpen, setCustomerComboboxOpen] = useState(false);
 
   const resetForm = () => {
@@ -111,14 +109,16 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     const currentPriceAfterDiscount = subtotal - parsedDiscount;
     setPriceAfterDiscount(currentPriceAfterDiscount);
 
-    if (!manualTotalSalePrice || parseFloat(manualTotalSalePrice) === 0 || parseFloat(manualTotalSalePrice) === currentPriceAfterDiscount) {
-      setManualTotalSalePrice(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(0) : '0');
+    // Update manualTotalSalePrice only if it's empty or was auto-calculated
+    // This allows user to manually override it and keep their value
+    if (!manualTotalSalePrice || parseFloat(manualTotalSalePrice) === (subtotal - (parseFloat(discount || '0') || 0) ) ) {
+        setManualTotalSalePrice(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(0) : '0');
     }
-  }, [selectedProducts, discount, manualTotalSalePrice]);
+  }, [selectedProducts, discount]); // Removed manualTotalSalePrice from dependency array to prevent overriding manual input
 
   useEffect(() => {
     if (isIntermediarySale) {
-      const storeSalePriceNum = parseFloat(manualTotalSalePrice || '0');
+      const storeSalePriceNum = parseFloat(manualTotalSalePrice || '0'); // Use the potentially overridden total store sale price
       const resalePriceNum = parseFloat(intermediaryResalePrice || '0');
       const deliveryFeeNum = parseFloat(intermediaryDeliveryFee || '0');
       setCalculatedIntermediaryProfit(resalePriceNum - storeSalePriceNum - deliveryFeeNum);
@@ -170,11 +170,18 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
       setSelectedCustomerId(customer.id);
       setManualRecipientName(customer.name); // Auto-fill recipient name
       setManualRecipientPhone(customer.phone); // Auto-fill recipient phone
+      setIsIntermediarySale(false); // Reset intermediary sale flag when new customer selected
     }
     setCustomerComboboxOpen(false);
   };
 
-  const recipientNameForOrder = selectedCustomerId ? customers.find(c=>c.id === selectedCustomerId)?.name : manualRecipientName.trim();
+  const recipientNameForOrder = selectedCustomerId 
+    ? customers.find(c=>c.id === selectedCustomerId)?.name 
+    : manualRecipientName.trim();
+
+  const recipientPhoneForOrder = selectedCustomerId
+    ? customers.find(c => c.id === selectedCustomerId)?.phone
+    : manualRecipientPhone.trim() || undefined;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -186,6 +193,15 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
       });
       return;
     }
+     if (manualRecipientPhone.trim() && !selectedCustomerId && !/^07[0-9]{9,}$/.test(manualRecipientPhone.trim())) {
+        toast({
+            title: "خطأ في رقم الهاتف",
+            description: "الرجاء إدخال رقم هاتف عراقي صالح (يبدأ بـ 07 ويتكون من 11 رقماً) للمستلم اليدوي.",
+            variant: "destructive"
+        });
+        return;
+    }
+
 
     const finalTotalSalePriceForOrder = parseFloat(manualTotalSalePrice) || priceAfterDiscount;
     const orderDiscountAmount = parseFloat(discount || '0');
@@ -195,15 +211,15 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         return;
     }
 
-    const orderPayload: Parameters<AddOrderModalProps['onAddOrder']>[0] = {
-      recipientName: recipientNameForOrder,
-      recipientPhone: selectedCustomerId ? customers.find(c=>c.id === selectedCustomerId)?.phone : manualRecipientPhone.trim() || undefined,
+    const orderPayload: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> = {
+      recipientName: recipientNameForOrder!,
+      recipientPhone: recipientPhoneForOrder,
       selectedCustomerId: selectedCustomerId || undefined,
       saleChannel,
       items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData),
       totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
       discountAmount: orderDiscountAmount > 0 ? orderDiscountAmount : undefined,
-      deliveryStatus: 'pending', // Default delivery status for new order
+      deliveryStatus: 'pending', 
       divisionStatus: 'not_divided', 
       notes: notes.trim() || undefined,
       isIntermediarySale: isIntermediarySale,
@@ -214,6 +230,14 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         toast({ title: "خطأ في بيانات الوسيط", description: "الرجاء إدخال اسم المشتري النهائي وسعر بيع الوسيط.", variant: "destructive" });
         return;
       }
+       if (finalBuyerPhone.trim() && !/^07[0-9]{9,}$/.test(finalBuyerPhone.trim())) {
+            toast({
+                title: "خطأ في رقم هاتف المشتري النهائي",
+                description: "الرجاء إدخال رقم هاتف عراقي صالح (يبدأ بـ 07 ويتكون من 11 رقماً).",
+                variant: "destructive"
+            });
+            return;
+        }
       orderPayload.finalBuyerName = finalBuyerName.trim();
       orderPayload.finalBuyerPhone = finalBuyerPhone.trim() || undefined;
       orderPayload.finalBuyerAddress = finalBuyerAddress.trim() || undefined;
@@ -251,7 +275,6 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         <ScrollArea className="max-h-[calc(90vh-200px)] p-1">
         <form onSubmit={handleSubmit} className="grid gap-4 py-4">
           
-          {/* Customer Selection / Manual Entry */}
           <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-2">
             <Label htmlFor="customer-combobox">اختيار عميل مسجل (مستلم الطلب)</Label>
             <Popover open={customerComboboxOpen} onOpenChange={setCustomerComboboxOpen}>
@@ -281,7 +304,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
             <div><Label htmlFor="manualRecipientName">اسم مستلم الطلب (إذا لم يتم اختيار عميل) <span className="text-red-500">*</span></Label>
             <Input id="manualRecipientName" value={manualRecipientName} onChange={(e) => setManualRecipientName(e.target.value)} placeholder="اسم الزبون/المستلم" disabled={!!selectedCustomerId} /></div>
             <div><Label htmlFor="manualRecipientPhone">هاتف مستلم الطلب (اختياري)</Label>
-            <Input id="manualRecipientPhone" type="tel" value={manualRecipientPhone} onChange={(e) => setManualRecipientPhone(e.target.value)} placeholder="رقم الهاتف" disabled={!!selectedCustomerId} /></div>
+            <Input id="manualRecipientPhone" type="tel" value={manualRecipientPhone} onChange={(e) => setManualRecipientPhone(e.target.value)} placeholder="رقم الهاتف (مثال: 07xxxxxxxxx)" disabled={!!selectedCustomerId} /></div>
           </div>
 
 
@@ -311,18 +334,20 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
                 <Popover open={productComboboxOpen} onOpenChange={setProductComboboxOpen}>
                     <PopoverTrigger asChild>
                         <Button id="product-combobox" variant="outline" role="combobox" aria-expanded={productComboboxOpen} className="w-full justify-between">
-                        {productComboboxValue ? availableProductsForCombobox.find((product) => product.value === productComboboxValue)?.label : "اختر منتجًا أو ابحث..."}
+                        {productComboboxValue && availableProductsForCombobox.find((product) => product.value === productComboboxValue) 
+                            ? availableProductsForCombobox.find((product) => product.value === productComboboxValue)?.label 
+                            : "اختر منتجًا أو ابحث..."}
                         <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
                         <Command filter={(value, search) => availableProductsForCombobox.find(p => p.value === value)?.label.toLowerCase().includes(search.toLowerCase()) ? 1 : 0}>
-                        <CommandInput placeholder="ابحث عن منتج..." />
+                        <CommandInput placeholder="ابحث عن منتج..." value={productComboboxValue} onValueChange={setProductComboboxValue} />
                         <CommandList><CommandEmpty>لم يتم العثور على منتجات.</CommandEmpty>
                             <CommandGroup>
                             {availableProductsForCombobox.map((product) => (
-                                <CommandItem key={product.value} value={product.value} onSelect={() => { handleAddProductToOrder(product.value); setProductComboboxOpen(false); }}>
-                                <Check className={cn("mr-2 h-4 w-4", productComboboxValue === product.value ? "opacity-100" : "opacity-0")}/>
+                                <CommandItem key={product.value} value={product.value} onSelect={() => { handleAddProductToOrder(product.value); setProductComboboxOpen(false); setProductComboboxValue(''); }}>
+                                <Check className={cn("mr-2 h-4 w-4", selectedProducts.some(sp => sp.itemId === product.value) ? "opacity-100" : "opacity-0")}/>
                                 {product.label}
                                 </CommandItem>
                             ))}
@@ -351,7 +376,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
             <div className="p-4 border rounded-md bg-blue-50 space-y-3 mt-2">
               <h4 className="text-md font-semibold text-blue-700">تفاصيل إعادة بيع الوسيط:</h4>
               <div><Label htmlFor="finalBuyerName">اسم المشتري النهائي <span className="text-red-500">*</span></Label><Input id="finalBuyerName" value={finalBuyerName} onChange={(e) => setFinalBuyerName(e.target.value)} required={isIntermediarySale} /></div>
-              <div><Label htmlFor="finalBuyerPhone">هاتف المشتري النهائي</Label><Input id="finalBuyerPhone" type="tel" value={finalBuyerPhone} onChange={(e) => setFinalBuyerPhone(e.target.value)} /></div>
+              <div><Label htmlFor="finalBuyerPhone">هاتف المشتري النهائي</Label><Input id="finalBuyerPhone" type="tel" value={finalBuyerPhone} onChange={(e) => setFinalBuyerPhone(e.target.value)} placeholder="مثال: 07xxxxxxxxx" /></div>
               <div><Label htmlFor="finalBuyerAddress">عنوان المشتري النهائي</Label><Textarea id="finalBuyerAddress" value={finalBuyerAddress} onChange={(e) => setFinalBuyerAddress(e.target.value)} /></div>
               <div><Label htmlFor="intermediaryResalePrice">إجمالي سعر بيع الوسيط للمشتري النهائي <span className="text-red-500">*</span></Label><Input id="intermediaryResalePrice" type="number" value={intermediaryResalePrice} onChange={(e) => setIntermediaryResalePrice(e.target.value)} required={isIntermediarySale} min="0"/></div>
               <div><Label htmlFor="intermediaryDeliveryFee">رسوم توصيل الوسيط للمشتري النهائي (إن وجدت)</Label><Input id="intermediaryDeliveryFee" type="number" value={intermediaryDeliveryFee} onChange={(e) => setIntermediaryDeliveryFee(e.target.value)} min="0"/></div>

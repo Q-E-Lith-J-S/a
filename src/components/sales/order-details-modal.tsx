@@ -2,11 +2,12 @@
 'use client';
 
 import type React from 'react';
-import type { Order, OrderDivisionStatus } from '@/types';
+import type { Order, OrderDivisionStatus, CustomerTransactionStatus } from '@/types';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import Image from 'next/image';
+import { Separator } from '../ui/separator';
 
 interface OrderDetailsModalProps {
   order: Order | null;
@@ -20,18 +21,23 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
     return placeholder;
   }
   const trimmedUrl = url.trim();
-  // Check if it's a common web protocol or a root-relative path
   if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://') || trimmedUrl.startsWith('/')) {
     try {
-      // For relative paths starting with '/', provide a dummy base to new URL constructor
       new URL(trimmedUrl, trimmedUrl.startsWith('/') ? 'http://dummybase.com' : undefined);
-      return trimmedUrl; // Looks like a valid URL or path
+      return trimmedUrl; 
     } catch (e) {
-      return placeholder; // Invalid URL structure
+      return placeholder; 
     }
   }
-  return placeholder; // Does not start with known schemes or root path
+  return placeholder; 
 };
+
+const endBuyerOrderStatusTextMap: Record<CustomerTransactionStatus, string> = {
+  'قيد المعالجة': 'قيد المعالجة',
+  'تم التوصيل': 'تم التوصيل',
+  'راجع': 'راجع',
+};
+
 
 export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetailsModalProps) {
   if (!order) return null;
@@ -49,37 +55,59 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
 
   const placeholderItemUrl = `https://placehold.co/64x64.png`;
 
+  // Calculate intermediary profit if applicable
+  let intermediaryProfit: number | null = null;
+  if (order.isIntermediarySale && order.intermediaryResalePrice !== undefined) {
+    intermediaryProfit = order.intermediaryResalePrice - order.totalSalePrice - (order.intermediaryDeliveryFee || 0);
+  }
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
       <DialogContent className="sm:max-w-2xl max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">تفاصيل الطلب #{order.id.substring(0, 6)}</DialogTitle>
           <DialogDescription>
-            حالة التوصيل: <span className="font-semibold">{statusTextMap[order.deliveryStatus]}</span> - حالة التقسيم: <span className="font-semibold">{divisionStatusTextMap[order.divisionStatus || 'not_divided']}</span> - تاريخ الطلب: {new Date(order.createdAt).toLocaleString('ar-EG')}
+            حالة توصيل المتجر: <span className="font-semibold">{statusTextMap[order.deliveryStatus]}</span> - حالة التقسيم: <span className="font-semibold">{divisionStatusTextMap[order.divisionStatus || 'not_divided']}</span> - تاريخ الطلب: {new Date(order.createdAt).toLocaleString('ar-EG')}
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="max-h-[calc(90vh-250px)] p-1">
           <div className="space-y-4 text-sm text-foreground p-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 p-4 bg-muted/50 rounded-lg">
-              <p><strong>اسم الزبون:</strong> {order.customerName}</p>
+              <p><strong>اسم المستلم:</strong> {order.recipientName || order.customerName}</p>
               <p><strong>جهة البيع:</strong> {order.saleChannel === 'client' ? 'عميل' : 'زبون'}</p>
-              <p><strong>رقم الهاتف:</strong> {order.phoneNumber || 'غير متوفر'}</p>
-              <p className="md:col-span-2"><strong>ملاحظات:</strong> {order.notes || 'لا يوجد'}</p>
+              <p><strong>رقم هاتف المستلم:</strong> {order.recipientPhone || order.phoneNumber || 'غير متوفر'}</p>
+              {order.selectedCustomerId && <p><strong>معرف العميل المختار:</strong> <span className="text-xs font-mono">{order.selectedCustomerId}</span></p>}
+              <p className="md:col-span-2"><strong>ملاحظات المتجر:</strong> {order.notes || 'لا يوجد'}</p>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 p-4 bg-accent/20 rounded-lg">
-                <p><strong>المجموع قبل الخصم:</strong> {order.calculatedTotalSalePrice.toLocaleString()} د.ع</p>
+                <p><strong>المجموع قبل الخصم:</strong> {order.calculatedTotalItemSalePrice.toLocaleString()} د.ع</p>
                 {order.discountAmount && order.discountAmount > 0 && (
                     <p><strong>الخصم:</strong> {order.discountAmount.toLocaleString()} د.ع</p>
                 )}
             </div>
 
-
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center mt-4">
-              <div className="p-3 bg-red-100 text-red-800 rounded-lg"><strong className="block">إجمالي الشراء</strong>{order.totalPurchaseCost.toLocaleString()} د.ع</div>
-              <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">إجمالي البيع (الصافي)</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
-              <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">إجمالي الربح</strong>{order.totalProfit.toLocaleString()} د.ع</div>
+              <div className="p-3 bg-red-100 text-red-800 rounded-lg"><strong className="block">إجمالي الشراء (للمتجر)</strong>{order.totalPurchaseCost.toLocaleString()} د.ع</div>
+              <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">إجمالي البيع (للمتجر)</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
+              <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">ربح المتجر</strong>{order.totalProfit.toLocaleString()} د.ع</div>
             </div>
+
+            {order.isIntermediarySale && (
+              <div className="mt-6 p-4 border-t border-blue-200 bg-blue-50 rounded-lg space-y-2">
+                <h4 className="text-md font-bold text-blue-700">تفاصيل إعادة بيع الوسيط:</h4>
+                <p><strong>اسم المشتري النهائي:</strong> {order.finalBuyerName || 'غير محدد'}</p>
+                <p><strong>هاتف المشتري النهائي:</strong> {order.finalBuyerPhone || 'غير محدد'}</p>
+                <p><strong>عنوان المشتري النهائي:</strong> {order.finalBuyerAddress || 'غير محدد'}</p>
+                <p><strong>سعر بيع الوسيط للنهائي:</strong> {(order.intermediaryResalePrice || 0).toLocaleString()} د.ع</p>
+                <p><strong>رسوم توصيل الوسيط:</strong> {(order.intermediaryDeliveryFee || 0).toLocaleString()} د.ع</p>
+                <p><strong>حالة طلب الوسيط مع النهائي:</strong> {order.intermediaryOrderStatus ? endBuyerOrderStatusTextMap[order.intermediaryOrderStatus] : 'غير محدد'}</p>
+                {intermediaryProfit !== null && (
+                    <p className="font-semibold text-blue-700">ربح الوسيط من هذه العملية: <span className={intermediaryProfit >= 0 ? 'text-green-700' : 'text-red-700'}>{intermediaryProfit.toLocaleString()} د.ع</span></p>
+                )}
+              </div>
+            )}
+
 
             <h4 className="text-lg font-bold mt-6 mb-2 border-b pb-2 text-foreground">المنتجات في الطلب:</h4>
             <ul className="space-y-3">
@@ -121,3 +149,4 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
     </Dialog>
   );
 }
+
