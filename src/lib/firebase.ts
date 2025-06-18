@@ -3,6 +3,7 @@
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getAuth, type Auth } from 'firebase/auth'; // Added
 
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
@@ -18,6 +19,7 @@ const firebaseConfig = {
 
 let app: FirebaseApp;
 let db: Firestore;
+let auth: Auth; // Added
 
 if (getApps().length === 0) {
   app = initializeApp(firebaseConfig);
@@ -26,5 +28,6 @@ if (getApps().length === 0) {
 }
 
 db = getFirestore(app);
+auth = getAuth(app); // Added
 
-export { db, app };
+export { db, app, auth }; // Added auth
