@@ -149,3 +149,4 @@ export interface CustomerTransaction {
 
 export type CustomerTransactionFormData = Omit<CustomerTransaction, 'id' | 'customerId' | 'storeId' | 'createdAt' | 'traderProfit' | 'customerProfit' | 'totalValueToBuyer'>;
 export type CustomerTransactionPatchData = Partial<CustomerTransactionFormData>;
+
