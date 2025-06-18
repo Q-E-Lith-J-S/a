@@ -135,7 +135,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (itemData.measurements === '' || itemData.measurements === undefined) itemPayload.measurements = deleteField();
     if (itemData.notes === '' || itemData.notes === undefined) itemPayload.notes = deleteField();
     
-    // Clean up any remaining undefined fields explicitly
     Object.keys(itemPayload).forEach(key => {
         if (itemPayload[key] === undefined) {
              itemPayload[key] = deleteField();
@@ -166,7 +165,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (patchPayload.notes === '') patchPayload.notes = deleteField();
     else if (patchPayload.notes === undefined) delete patchPayload.notes;
 
-    // Clean up any remaining undefined fields explicitly
     Object.keys(patchPayload).forEach(key => {
         if (patchPayload[key] === undefined) {
             patchPayload[key] = deleteField();
@@ -189,7 +187,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const itemRef = doc(db, 'items', itemId);
     let itemInOrder = false;
     for (const order of orders) { 
-        if (order.items.some(oi => oi.itemId === itemId)) {
+        if (order.items.some(oi => oi.itemId === itemId && !oi.isCustom)) { // Check for non-custom items
             itemInOrder = true;
             break;
         }
@@ -249,74 +247,84 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
 
     const batch = writeBatch(db);
-    const itemIdsInOrder = orderData.items.map(oi => oi.itemId);
-    if (itemIdsInOrder.length === 0) {
+    const inventoryItemIdsInOrder = orderData.items.filter(oi => !oi.isCustom && oi.itemId).map(oi => oi.itemId as string);
+    
+    if (orderData.items.length === 0) {
         toast({ title: "خطأ في الطلب", description: "لا يمكن إنشاء طلب بدون عناصر.", variant: "destructive", duration: 10000 });
         return;
     }
 
     try {
-        const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', itemIdsInOrder), where('storeId', '==', activeStore.id));
-        const itemSnapshots = await getDocs(itemsQuery);
         const inventoryItemsMap = new Map<string, Item>();
-        itemSnapshots.forEach(docSnap => inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item));
+        if (inventoryItemIdsInOrder.length > 0) {
+            const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', inventoryItemIdsInOrder), where('storeId', '==', activeStore.id));
+            const itemSnapshots = await getDocs(itemsQuery);
+            itemSnapshots.forEach(docSnap => inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item));
+        }
 
         let calculatedTotalItemSalePrice = 0;
         let totalPurchaseCost = 0;
         const updatedOrderItems: OrderItem[] = [];
 
         for (const orderItem of orderData.items) {
-          const inventoryItem = inventoryItemsMap.get(orderItem.itemId);
-          if (!inventoryItem) throw new Error(`المنتج ${orderItem.itemName} غير موجود في مخزون هذا المتجر.`);
-          if (inventoryItem.quantityInStock < orderItem.quantity) throw new Error(`كمية ${orderItem.itemName} المطلوبة (${orderItem.quantity}) تتجاوز المتوفر (${inventoryItem.quantityInStock}).`);
-          
-          calculatedTotalItemSalePrice += orderItem.priceAtSale * orderItem.quantity;
-          totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
-          
-          const itemForFirestore: Partial<OrderItem> & { itemId: string; itemName: string; quantity: number; priceAtSale: number; purchasePriceAtSale: number; } = {
-            itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice,
-          };
-          if (orderItem.imageUrl) itemForFirestore.imageUrl = orderItem.imageUrl;
-          updatedOrderItems.push(itemForFirestore as OrderItem);
+          if (orderItem.isCustom || !orderItem.itemId) { // Custom item
+            calculatedTotalItemSalePrice += orderItem.priceAtSale * orderItem.quantity;
+            totalPurchaseCost += orderItem.purchasePriceAtSale * orderItem.quantity;
+            updatedOrderItems.push({
+                itemName: orderItem.itemName,
+                quantity: orderItem.quantity,
+                priceAtSale: orderItem.priceAtSale,
+                purchasePriceAtSale: orderItem.purchasePriceAtSale,
+                isCustom: true,
+            });
+          } else { // Inventory item
+            const inventoryItem = inventoryItemsMap.get(orderItem.itemId);
+            if (!inventoryItem) throw new Error(`المنتج ${orderItem.itemName} غير موجود في مخزون هذا المتجر.`);
+            if (inventoryItem.quantityInStock < orderItem.quantity) throw new Error(`كمية ${orderItem.itemName} المطلوبة (${orderItem.quantity}) تتجاوز المتوفر (${inventoryItem.quantityInStock}).`);
+            
+            calculatedTotalItemSalePrice += orderItem.priceAtSale * orderItem.quantity;
+            totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
+            
+            const itemForFirestore: OrderItem = {
+              itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice, isCustom: false,
+            };
+            if (orderItem.imageUrl) itemForFirestore.imageUrl = orderItem.imageUrl;
+            updatedOrderItems.push(itemForFirestore);
+          }
         }
         
         const finalTotalSalePrice = orderData.totalSalePrice; 
         const totalProfit = finalTotalSalePrice - totalPurchaseCost; 
 
         const newOrderDocRef = doc(collection(db, 'orders'));
-        const finalOrderDataForFirestore: Partial<Order> & {storeId: string, createdAt: any} = {
+        // Using Record<string, any> for flexibility with deleteField
+        const finalOrderDataForFirestore: Record<string, any> = {
           storeId: activeStore.id,
           recipientName: orderData.recipientName,
-          // recipientPhone handled below by deleteField if undefined
-          // selectedCustomerId handled below by deleteField if undefined
           saleChannel: orderData.saleChannel,
           items: updatedOrderItems,
           calculatedTotalItemSalePrice,
-          // discountAmount handled below by deleteField if undefined
           totalSalePrice: finalTotalSalePrice,
           totalPurchaseCost,
           totalProfit,
           deliveryStatus: orderData.deliveryStatus,
           divisionStatus: orderData.divisionStatus || 'not_divided',
-          // notes handled below by deleteField if undefined
           createdAt: serverTimestamp(), 
-          isIntermediarySale: orderData.isIntermediarySale,
         };
         
-        // Assign optional fields or deleteField if they are undefined/empty
         finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone || deleteField();
         finalOrderDataForFirestore.selectedCustomerId = orderData.selectedCustomerId || deleteField();
         finalOrderDataForFirestore.discountAmount = orderData.discountAmount || deleteField();
         finalOrderDataForFirestore.notes = orderData.notes || deleteField();
+        finalOrderDataForFirestore.isIntermediarySale = orderData.isIntermediarySale || deleteField();
 
-
-        if (orderData.isIntermediarySale) {
+        if (orderData.isIntermediarySale && orderData.saleChannel === 'client') {
             finalOrderDataForFirestore.finalBuyerName = orderData.finalBuyerName || deleteField();
             finalOrderDataForFirestore.finalBuyerPhone = orderData.finalBuyerPhone || deleteField();
             finalOrderDataForFirestore.finalBuyerAddress = orderData.finalBuyerAddress || deleteField();
-            finalOrderDataForFirestore.intermediaryResalePrice = orderData.intermediaryResalePrice; // Keep as is, assuming it's required if isIntermediarySale is true
-            finalOrderDataForFirestore.intermediaryDeliveryFee = orderData.intermediaryDeliveryFee; // Keep as is
-            finalOrderDataForFirestore.intermediaryOrderStatus = orderData.intermediaryOrderStatus; // Keep as is
+            finalOrderDataForFirestore.intermediaryResalePrice = orderData.intermediaryResalePrice; 
+            finalOrderDataForFirestore.intermediaryDeliveryFee = orderData.intermediaryDeliveryFee; 
+            finalOrderDataForFirestore.intermediaryOrderStatus = orderData.intermediaryOrderStatus;
         } else {
              finalOrderDataForFirestore.finalBuyerName = deleteField();
              finalOrderDataForFirestore.finalBuyerPhone = deleteField();
@@ -324,25 +332,24 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
              finalOrderDataForFirestore.intermediaryResalePrice = deleteField();
              finalOrderDataForFirestore.intermediaryDeliveryFee = deleteField();
              finalOrderDataForFirestore.intermediaryOrderStatus = deleteField();
-             finalOrderDataForFirestore.isIntermediarySale = deleteField(); // If not an intermediary sale, remove the flag too
+             if (orderData.saleChannel === 'customer') { // ensure isIntermediarySale is removed if not client sale
+                finalOrderDataForFirestore.isIntermediarySale = deleteField();
+             }
         }
         
-        // Final cleanup for any remaining explicit undefined (should be mostly handled by || deleteField() above)
         Object.keys(finalOrderDataForFirestore).forEach(key => {
-            const typedKey = key as keyof typeof finalOrderDataForFirestore;
-            if (finalOrderDataForFirestore[typedKey] === undefined) {
-                (finalOrderDataForFirestore as Record<string, any>)[typedKey] = deleteField();
+            if (finalOrderDataForFirestore[key] === undefined) {
+                finalOrderDataForFirestore[key] = deleteField();
             }
         });
-
 
         batch.set(newOrderDocRef, finalOrderDataForFirestore); 
         
         updatedOrderItems.forEach(oi => {
-          if (oi.itemId) batch.update(doc(db, 'items', oi.itemId), { quantityInStock: increment(-oi.quantity) });
+          if (!oi.isCustom && oi.itemId) batch.update(doc(db, 'items', oi.itemId), { quantityInStock: increment(-oi.quantity) });
         });
 
-        if (orderData.selectedCustomerId) { // This check is fine, as selectedCustomerId would be undefined if not applicable
+        if (orderData.selectedCustomerId) { 
             const customerRef = doc(db, 'customers', orderData.selectedCustomerId);
             batch.update(customerRef, { 
                 lastTransactionDate: serverTimestamp(),
@@ -375,13 +382,14 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       if (newStatus === 'returned' && originalStatus !== 'returned') { itemsNeedStockAdjustment = true; stockAdjustmentFactor = 1; } 
       else if (newStatus !== 'returned' && originalStatus === 'returned') {
         let canDeductAll = true;
-        const itemIdsInOrder = orderToUpdate.items.map(oi => oi.itemId);
+        const itemIdsInOrder = orderToUpdate.items.filter(oi => !oi.isCustom && oi.itemId).map(oi => oi.itemId as string);
         if (itemIdsInOrder.length > 0) {
             const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', itemIdsInOrder), where('storeId', '==', activeStore.id));
             const itemSnapshots = await getDocs(itemsQuery);
             const inventoryItemsMap = new Map<string, Item>();
             itemSnapshots.forEach(docSnap => inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item));
             for (const orderItem of orderToUpdate.items) {
+                if (orderItem.isCustom || !orderItem.itemId) continue; // Skip custom items
                 const currentItem = inventoryItemsMap.get(orderItem.itemId);
                 if (!currentItem) { canDeductAll = false; break; } 
                 else if (currentItem.quantityInStock < orderItem.quantity) { canDeductAll = false; toast({ title: "كمية غير كافية", description: `مخزون ${orderItem.itemName} (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`, variant: "destructive" }); break; }
@@ -395,7 +403,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     batch.update(doc(db, 'orders', orderId), { deliveryStatus: newStatus });
     if (itemsNeedStockAdjustment) {
       for (const orderItem of orderToUpdate.items) {
-        if (orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity * stockAdjustmentFactor) });
+        if (!orderItem.isCustom && orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity * stockAdjustmentFactor) });
       }
     }
     try {
@@ -416,38 +424,51 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const orderSnapshot = await transaction.get(orderRef);
         if (!orderSnapshot.exists() || orderSnapshot.data()?.storeId !== activeStore.id) throw new Error(`الطلب ${orderId} غير موجود.`);
         const currentOrderData = orderSnapshot.data() as Order;
-        const newStockAdjustments = new Map<string, number>();
-        const allItemIds = new Set([...currentOrderData.items.map(i => i.itemId), ...formData.items.map(i => i.itemId)]);
-        for (const itemId of allItemIds) {
-            const originalItem = currentOrderData.items.find(i => i.itemId === itemId);
-            const updatedItem = formData.items.find(i => i.itemId === itemId);
+        const newStockAdjustments = new Map<string, number>(); // itemId -> quantityChange (positive to add back, negative to deduct)
+        
+        // Calculate stock adjustments based on inventory items only
+        const allInventoryItemIds = new Set([
+            ...currentOrderData.items.filter(i => !i.isCustom && i.itemId).map(i => i.itemId as string),
+            ...formData.items.filter(i => !i.isCustom && i.itemId).map(i => i.itemId as string)
+        ]);
+
+        for (const itemId of allInventoryItemIds) {
+            const originalItem = currentOrderData.items.find(i => i.itemId === itemId && !i.isCustom);
+            const updatedItem = formData.items.find(i => i.itemId === itemId && !i.isCustom);
             const diff = (originalItem?.quantity || 0) - (updatedItem?.quantity || 0);
             if (diff !== 0) newStockAdjustments.set(itemId, diff);
         }
+
         const itemRefsToFetchDetails = Array.from(newStockAdjustments.entries()).filter(([, change]) => change < 0).map(([itemId]) => itemId);
         const itemDetailsMap = new Map<string, Item>();
         if (itemRefsToFetchDetails.length > 0) {
             const itemDocs = await Promise.all(itemRefsToFetchDetails.map(id => transaction.get(doc(db, 'items', id))));
             itemDocs.forEach(itemDoc => { if(itemDoc.exists() && itemDoc.data()?.storeId === activeStore.id) itemDetailsMap.set(itemDoc.id, { id: itemDoc.id, ...itemDoc.data() } as Item); });
         }
+
         for (const [itemId, change] of newStockAdjustments.entries()) {
-          if (change < 0) { 
+          if (change < 0) { // Need to deduct more from stock
             const itemToDeduct = itemDetailsMap.get(itemId) ?? items.find(i => i.id === itemId);
             if (!itemToDeduct || itemToDeduct.storeId !== activeStore.id) throw new Error(`المنتج ${itemId} غير موجود.`);
-            if (itemToDeduct.quantityInStock < Math.abs(change)) throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
+            if (itemToDeduct.quantityInStock < Math.abs(change)) throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب إضافته للطلب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
           }
         }
         
         let newCalculatedTotalItemSalePrice = formData.items.reduce((sum, item) => sum + (item.priceAtSale * item.quantity), 0);
         let newTotalPurchaseCost = formData.items.reduce((sum, item) => {
-            const invItem = items.find(i => i.id === item.itemId) ?? currentOrderData.items.find(coi => coi.itemId === item.itemId); 
-            return sum + ((invItem?.purchasePrice || item.purchasePriceAtSale) * item.quantity);
+            // For custom items, purchasePriceAtSale is directly from item.
+            // For inventory items, find it from existing items list or original order data.
+            const purchasePrice = item.isCustom ? item.purchasePriceAtSale : 
+                                 (items.find(i => i.id === item.itemId)?.purchasePrice || 
+                                  currentOrderData.items.find(coi => coi.itemId === item.itemId)?.purchasePriceAtSale || 
+                                  item.purchasePriceAtSale); // Fallback to item's own purchasePriceAtSale if not found
+            return sum + (purchasePrice * item.quantity);
         },0);
 
         const newTotalSalePrice = newCalculatedTotalItemSalePrice - formData.discountAmount;
         const newTotalProfit = newTotalSalePrice - newTotalPurchaseCost;
 
-        const orderUpdatePayload: Record<string, any> = { // Use Record<string, any> for flexibility with deleteField
+        const orderUpdatePayload: Record<string, any> = { 
           recipientName: formData.customerName, 
           recipientPhone: formData.phoneNumber || deleteField(),
           notes: formData.notes || deleteField(), 
@@ -460,7 +481,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           saleChannel: formData.saleChannel, 
         };
         
-        // Clean up any remaining undefined fields explicitly
         Object.keys(orderUpdatePayload).forEach(key => {
             if (orderUpdatePayload[key] === undefined) {
                 orderUpdatePayload[key] = deleteField();
@@ -509,7 +529,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       const orderData = orderSnapshot.data() as Order;
       if (orderData.deliveryStatus === 'pending' || orderData.deliveryStatus === 'delivered') {
         orderData.items.forEach(orderItem => {
-          if (orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity) });
+          if (!orderItem.isCustom && orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity) });
         });
       }
       batch.delete(orderRef);
@@ -537,7 +557,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (customerPayload.deliveryType === undefined || customerPayload.deliveryType === '') customerPayload.deliveryType = deleteField();
     if (customerPayload.region === undefined || customerPayload.region === '') customerPayload.region = deleteField();
     
-    // Clean up any remaining undefined fields explicitly
     Object.keys(customerPayload).forEach(key => {
         if (customerPayload[key] === undefined) {
              customerPayload[key] = deleteField();
@@ -567,7 +586,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (patchPayload.deliveryType === undefined || patchPayload.deliveryType === '') patchPayload.deliveryType = deleteField();
     if (patchPayload.region === undefined || patchPayload.region === '') patchPayload.region = deleteField();
 
-    // Clean up any remaining undefined fields explicitly
     Object.keys(patchPayload).forEach(key => {
         if (patchPayload[key] === undefined) {
             patchPayload[key] = deleteField();
@@ -591,6 +609,14 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
     const customerRef = doc(db, 'customers', customerId);
     try {
+        // Check for orders associated with this customer before deleting
+        const ordersQuery = query(collection(db, 'orders'), where('selectedCustomerId', '==', customerId), where('storeId', '==', activeStore.id));
+        const ordersSnapshot = await getDocs(ordersQuery);
+        if (!ordersSnapshot.empty) {
+            toast({ title: "لا يمكن حذف العميل", description: "هذا العميل مرتبط بطلب واحد على الأقل في المبيعات. يرجى تعديل أو حذف تلك الطلبات أولاً.", variant: "destructive", duration: 10000 });
+            return;
+        }
+
         const transactionsRef = collection(db, 'customers', customerId, 'transactions');
         const transactionsSnapshot = await getDocs(transactionsRef);
         const deleteBatch = writeBatch(db);
@@ -603,7 +629,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         console.error(`FATAL: Error deleting customer ${customerId} and their transactions: `, error);
         toast({ title: "🔴 فشل حذف العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast]);
+  }, [toast, activeStore.id]);
 
   const handleOpenAddTransactionModal = (customer: Customer) => {
     setSelectedCustomerForTransaction(customer);
@@ -786,3 +812,4 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 }
 
     
+

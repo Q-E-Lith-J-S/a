@@ -72,9 +72,9 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
         <ScrollArea className="max-h-[calc(90vh-250px)] p-1">
           <div className="space-y-4 text-sm text-foreground p-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 p-4 bg-muted/50 rounded-lg">
-              <p><strong>اسم المستلم:</strong> {order.recipientName || order.customerName}</p>
+              <p><strong>اسم المستلم:</strong> {order.recipientName}</p>
               <p><strong>جهة البيع:</strong> {order.saleChannel === 'client' ? 'عميل' : 'زبون'}</p>
-              <p><strong>رقم هاتف المستلم:</strong> {order.recipientPhone || order.phoneNumber || 'غير متوفر'}</p>
+              <p><strong>رقم هاتف المستلم:</strong> {order.recipientPhone || 'غير متوفر'}</p>
               {order.selectedCustomerId && <p><strong>معرف العميل المختار:</strong> <span className="text-xs font-mono">{order.selectedCustomerId}</span></p>}
               <p className="md:col-span-2"><strong>ملاحظات المتجر:</strong> {order.notes || 'لا يوجد'}</p>
             </div>
@@ -92,7 +92,7 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
               <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">ربح المتجر</strong>{order.totalProfit.toLocaleString()} د.ع</div>
             </div>
 
-            {order.isIntermediarySale && (
+            {order.isIntermediarySale && order.saleChannel === 'client' && (
               <div className="mt-6 p-4 border-t border-blue-200 bg-blue-50 rounded-lg space-y-2">
                 <h4 className="text-md font-bold text-blue-700">تفاصيل إعادة بيع الوسيط:</h4>
                 <p><strong>اسم المشتري النهائي:</strong> {order.finalBuyerName || 'غير محدد'}</p>
@@ -111,9 +111,9 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
             <h4 className="text-lg font-bold mt-6 mb-2 border-b pb-2 text-foreground">المنتجات في الطلب:</h4>
             <ul className="space-y-3">
               {order.items.map((item, index) => {
-                const imageUrl = getSafeImageUrl(item.imageUrl, placeholderItemUrl);
+                const imageUrl = item.isCustom ? placeholderItemUrl : getSafeImageUrl(item.imageUrl, placeholderItemUrl);
                 return (
-                  <li key={index} className="flex items-center gap-4 py-2 border-b last:border-0">
+                  <li key={item.itemId || `custom-${index}`} className="flex items-center gap-4 py-2 border-b last:border-0">
                     <div className="relative w-16 h-16">
                       <Image
                         src={imageUrl}
@@ -129,7 +129,7 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
                       />
                     </div>
                     <div className="flex-1">
-                      <p className="font-semibold text-foreground">{item.itemName} (x{item.quantity})</p>
+                      <p className="font-semibold text-foreground">{item.itemName} (x{item.quantity}) {item.isCustom && <span className="text-xs text-blue-500">(منتج مخصص)</span>}</p>
                       <p className="text-xs text-muted-foreground">سعر البيع للوحدة (قبل الخصم الكلي): {item.priceAtSale.toLocaleString()} د.ع</p>
                       <p className="text-xs text-muted-foreground">سعر الشراء للوحدة: {item.purchasePriceAtSale.toLocaleString()} د.ع</p>
                     </div>
@@ -150,3 +150,4 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
 }
 
     
+
