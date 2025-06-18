@@ -23,7 +23,7 @@ interface AddOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   inventoryItems: Item[];
-  customers: Customer[]; 
+  customers: Customer[];
   onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'>) => void;
 }
 
@@ -36,38 +36,38 @@ const endBuyerOrderStatuses: CustomerTransactionStatus[] = ['قيد المعال
 
 export default function AddOrderModal({ isOpen, onClose, inventoryItems, customers, onAddOrder }: AddOrderModalProps) {
   const { toast } = useToast();
-  
+
   // Order Recipient State
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | undefined>(undefined);
-  const [manualRecipientName, setManualRecipientName] = useState(''); 
+  const [manualRecipientName, setManualRecipientName] = useState('');
   const [manualRecipientPhone, setManualRecipientPhone] = useState('');
 
   // Item Selection State
-  const [saleChannel, setSaleChannel] = useState<'client' | 'customer'>('customer'); 
+  const [saleChannel, setSaleChannel] = useState<'client' | 'customer'>('customer');
   const [selectedProducts, setSelectedProducts] = useState<SelectedProductForOrder[]>([]);
-  
+
   // Pricing and Notes State
-  const [discount, setDiscount] = useState(''); 
-  const [manualTotalSalePrice, setManualTotalSalePrice] = useState(''); 
-  const [notes, setNotes] = useState(''); 
-  
+  const [discount, setDiscount] = useState('');
+  const [manualTotalSalePrice, setManualTotalSalePrice] = useState('');
+  const [notes, setNotes] = useState('');
+
   // Calculated display values
-  const [calculatedSubtotal, setCalculatedSubtotal] = useState(0); 
-  const [priceAfterDiscount, setPriceAfterDiscount] = useState(0); 
+  const [calculatedSubtotal, setCalculatedSubtotal] = useState(0);
+  const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
 
   // Intermediary Sale State
   const [isIntermediarySale, setIsIntermediarySale] = useState(false);
   const [finalBuyerName, setFinalBuyerName] = useState('');
   const [finalBuyerPhone, setFinalBuyerPhone] = useState('');
   const [finalBuyerAddress, setFinalBuyerAddress] = useState('');
-  const [intermediaryResalePrice, setIntermediaryResalePrice] = useState(''); 
-  const [intermediaryDeliveryFee, setIntermediaryDeliveryFee] = useState(''); 
+  const [intermediaryResalePrice, setIntermediaryResalePrice] = useState('');
+  const [intermediaryDeliveryFee, setIntermediaryDeliveryFee] = useState('');
   const [intermediaryOrderStatus, setIntermediaryOrderStatus] = useState<CustomerTransactionStatus>('قيد المعالجة');
   const [calculatedIntermediaryProfit, setCalculatedIntermediaryProfit] = useState(0);
 
   // Combobox states
   const [productComboboxOpen, setProductComboboxOpen] = useState(false);
-  const [productComboboxValue, setProductComboboxValue] = useState(""); 
+  const [productComboboxValue, setProductComboboxValue] = useState("");
   const [customerComboboxOpen, setCustomerComboboxOpen] = useState(false);
 
   // Custom Product Input State
@@ -82,7 +82,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     setSelectedCustomerId(undefined);
     setManualRecipientName('');
     setManualRecipientPhone('');
-    setSaleChannel('customer'); 
+    setSaleChannel('customer');
     setSelectedProducts([]);
     setDiscount('');
     setManualTotalSalePrice('');
@@ -110,7 +110,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
       resetForm();
     }
   }, [isOpen]);
-  
+
   useEffect(() => {
     let subtotal = 0;
     selectedProducts.forEach(prod => {
@@ -125,11 +125,11 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     if (!manualTotalSalePrice || parseFloat(manualTotalSalePrice) === (subtotal - (parseFloat(discount || '0') || 0) ) ) {
         setManualTotalSalePrice(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(0) : '0');
     }
-  }, [selectedProducts, discount, manualTotalSalePrice]); 
+  }, [selectedProducts, discount, manualTotalSalePrice]);
 
   useEffect(() => {
     if (saleChannel === 'client' && isIntermediarySale) {
-      const storeSalePriceNum = parseFloat(manualTotalSalePrice || '0'); 
+      const storeSalePriceNum = parseFloat(manualTotalSalePrice || '0');
       const resalePriceNum = parseFloat(intermediaryResalePrice || '0');
       const deliveryFeeNum = parseFloat(intermediaryDeliveryFee || '0');
       setCalculatedIntermediaryProfit(resalePriceNum - storeSalePriceNum - deliveryFeeNum);
@@ -151,11 +151,11 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         maxQuantity: itemToAdd.quantityInStock,
         isCustom: false,
       }]);
-      setProductComboboxValue(""); 
+      setProductComboboxValue("");
       setProductComboboxOpen(false);
     }
   };
-  
+
   const handleAddCustomProductToOrder = () => {
     if (!customProductName.trim() || !customProductPurchasePrice || !customProductSalePrice || !customProductQuantity) {
       toast({ title: "خطأ", description: "يرجى ملء جميع حقول المنتج المخصص.", variant: "destructive" });
@@ -177,7 +177,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
       purchasePriceAtSale: purchasePrice,
       isCustom: true,
     }]);
-    
+
     // Reset custom product form
     setCustomProductName('');
     setCustomProductPurchasePrice('');
@@ -198,9 +198,9 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         return { ...p, quantity: updatedQuantity };
       }
       return p;
-    }).filter(p => p.quantity > 0)); 
+    }).filter(p => p.quantity > 0));
   };
-  
+
   const handleSaleChannelChange = (value: 'client' | 'customer') => {
     setSaleChannel(value);
     setSelectedProducts(prev => prev.map(p => {
@@ -212,10 +212,10 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         return p;
     }));
 
-    if (value === 'customer') { 
-      setSelectedCustomerId(undefined);
+    if (value === 'customer') {
+      setSelectedCustomerId(undefined); // Clear selected customer
       // Do NOT clear manualRecipientName or manualRecipientPhone if they were typed
-      setIsIntermediarySale(false); 
+      setIsIntermediarySale(false); // Hide and reset intermediary sale details
       setFinalBuyerName('');
       setFinalBuyerPhone('');
       setFinalBuyerAddress('');
@@ -229,7 +229,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     const customer = customers.find(c => c.id === customerId);
     if (customer) {
       setSelectedCustomerId(customer.id);
-      setManualRecipientName(customer.name); 
+      setManualRecipientName(customer.name);
       setManualRecipientPhone(customer.phone || '');
     }
     setCustomerComboboxOpen(false);
@@ -271,13 +271,13 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
       items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData), // Remove maxQuantity before saving
       totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
       discountAmount: orderDiscountAmount > 0 ? orderDiscountAmount : undefined,
-      deliveryStatus: 'pending', 
-      divisionStatus: 'not_divided', 
+      deliveryStatus: 'pending',
+      divisionStatus: 'not_divided',
       notes: notes.trim() || undefined,
       isIntermediarySale: saleChannel === 'client' ? isIntermediarySale : false,
     };
 
-    if (orderPayload.isIntermediarySale && saleChannel === 'client') { 
+    if (orderPayload.isIntermediarySale && saleChannel === 'client') {
       if (!finalBuyerName.trim() || !intermediaryResalePrice) {
         toast({ title: "خطأ في بيانات الوسيط", description: "الرجاء إدخال اسم المشتري النهائي وسعر بيع الوسيط.", variant: "destructive" });
         return;
@@ -302,7 +302,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     toast({ title: "تم إنشاء الطلب", description: `تم إنشاء طلب جديد للمستلم ${orderPayload.recipientName}.` });
     onClose();
   };
-  
+
   const availableProductsForCombobox = useMemo(() => {
     return inventoryItems
       .filter(item => !selectedProducts.some(sp => sp.itemId === item.id && !sp.isCustom) && item.quantityInStock > 0)
@@ -326,7 +326,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         </DialogHeader>
         <ScrollArea className="max-h-[calc(90vh-200px)] p-1">
         <form onSubmit={handleSubmit} className="grid gap-4 py-4" id="addOrderForm">
-          
+
           <div>
             <Label htmlFor="saleChannel">جهة البيع (لتسعير المنتجات وتفاصيل المستلم) <span className="text-red-500">*</span></Label>
             <Select dir="rtl" value={saleChannel} onValueChange={handleSaleChannelChange}>
@@ -341,11 +341,11 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
           {/* Customer selection only if saleChannel is 'client' */}
           {saleChannel === 'client' && (
             <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-2">
-              <Label htmlFor="customer-combobox">اختيار عميل مسجل (مستلم الطلب)</Label>
+              <Label htmlFor="customer-combobox">اختيار عميل مسجل (لتعبئة بيانات المستلم)</Label>
               <Popover open={customerComboboxOpen} onOpenChange={setCustomerComboboxOpen}>
                 <PopoverTrigger asChild>
                   <Button id="customer-combobox" variant="outline" role="combobox" aria-expanded={customerComboboxOpen} className="w-full justify-between">
-                    {selectedCustomerId ? availableCustomersForCombobox.find(c => c.value === selectedCustomerId)?.label : "اختر عميلاً أو أدخل بيانات المستلم يدويًا أدناه..."}
+                    {selectedCustomerId ? availableCustomersForCombobox.find(c => c.value === selectedCustomerId)?.label : "اختر عميلاً لتعبئة البيانات أو أدخل يدويًا أدناه..."}
                     <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>
@@ -366,27 +366,35 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
                 </PopoverContent>
               </Popover>
               {selectedCustomerId && <p className="text-xs text-muted-foreground text-center">تم اختيار العميل: {manualRecipientName}. يمكنك تعديل الاسم/الهاتف أدناه إذا لزم الأمر.</p>}
-              {!selectedCustomerId && <p className="text-xs text-muted-foreground text-center">أو أدخل بيانات المستلم يدويًا أدناه.</p>}
             </div>
           )}
-          
-          {/* Recipient details - always visible */}
-          <div><Label htmlFor="manualRecipientName">اسم مستلم الطلب <span className="text-red-500">*</span></Label>
-          <Input 
-            id="manualRecipientName" 
-            value={manualRecipientName} 
-            onChange={(e) => setManualRecipientName(e.target.value)} 
-            placeholder="اسم الزبون/المستلم" 
-          /></div>
-          
-          <div><Label htmlFor="manualRecipientPhone">هاتف مستلم الطلب (اختياري)</Label>
-          <Input 
-            id="manualRecipientPhone" 
-            type="tel" 
-            value={manualRecipientPhone} 
-            onChange={(e) => setManualRecipientPhone(e.target.value)} 
-            placeholder="رقم الهاتف (مثال: 07xxxxxxxxx)" 
-          /></div>
+
+          {/* Recipient details - always visible, label changes based on context */}
+          <div>
+            <Label htmlFor="manualRecipientName">
+              {saleChannel === 'client' ? 'اسم العميل المستلم (محدد أو يدوي)' : 'اسم مستلم الطلب (الزبون)'}
+              <span className="text-red-500"> *</span>
+            </Label>
+            <Input
+              id="manualRecipientName"
+              value={manualRecipientName}
+              onChange={(e) => setManualRecipientName(e.target.value)}
+              placeholder={saleChannel === 'client' ? "اسم العميل (من القائمة أو جديد)" : "اسم الزبون"}
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="manualRecipientPhone">
+              {saleChannel === 'client' ? 'هاتف العميل المستلم (محدد أو يدوي)' : 'هاتف مستلم الطلب (الزبون)'} (اختياري)
+            </Label>
+            <Input
+              id="manualRecipientPhone"
+              type="tel"
+              value={manualRecipientPhone}
+              onChange={(e) => setManualRecipientPhone(e.target.value)}
+              placeholder="رقم الهاتف (مثال: 07xxxxxxxxx)"
+            />
+          </div>
 
 
           {/* Products Section */}
@@ -403,15 +411,15 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
                 <Button variant="ghost" size="icon" onClick={() => handleRemoveProductFromOrder(index)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
               </div>
             ))}
-            
+
             {/* Add Inventory Product */}
             <div className="mt-2">
                  <Label htmlFor="product-combobox">إضافة منتج من المخزون</Label>
                 <Popover open={productComboboxOpen} onOpenChange={setProductComboboxOpen}>
                     <PopoverTrigger asChild>
                         <Button id="product-combobox" variant="outline" role="combobox" aria-expanded={productComboboxOpen} className="w-full justify-between">
-                        {productComboboxValue && availableProductsForCombobox.find((product) => product.value === productComboboxValue) 
-                            ? availableProductsForCombobox.find((product) => product.value === productComboboxValue)?.label 
+                        {productComboboxValue && availableProductsForCombobox.find((product) => product.value === productComboboxValue)
+                            ? availableProductsForCombobox.find((product) => product.value === productComboboxValue)?.label
                             : "اختر منتجًا من المخزون أو ابحث..."}
                         <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
                         </Button>
@@ -454,7 +462,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
                 )}
             </div>
           </div>
-          
+
           <div><Label htmlFor="calculatedSubtotalDisplay">المجموع الفرعي (محسوب للمتجر)</Label><Input id="calculatedSubtotalDisplay" type="text" value={`${calculatedSubtotal.toLocaleString()} د.ع`} readOnly className="bg-muted/30" /></div>
           <div><Label htmlFor="discount">خصم المتجر (اختياري)</Label><Input id="discount" type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="أدخل قيمة الخصم" min="0"/></div>
           <div><Label htmlFor="manualTotalSalePrice">مجموع سعر بيع المتجر النهائي (المحسوب: <span className="font-bold text-primary">{priceAfterDiscount >= 0 ? priceAfterDiscount.toLocaleString() : '0'} د.ع</span>)</Label><Input id="manualTotalSalePrice" type="number" value={manualTotalSalePrice} onChange={(e) => setManualTotalSalePrice(e.target.value)} placeholder="يمكنك تغيير السعر النهائي هنا" min="0"/></div>
@@ -464,11 +472,10 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
           {saleChannel === 'client' && (
             <div className="space-y-2 mt-4 border-t pt-4">
               <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                <Checkbox 
-                    id="isIntermediarySale" 
-                    checked={isIntermediarySale} 
-                    onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))} 
-                    // Consider disabling if no selectedCustomerId to reinforce it's for registered clients
+                <Checkbox
+                    id="isIntermediarySale"
+                    checked={isIntermediarySale}
+                    onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))}
                 />
                 <Label htmlFor="isIntermediarySale" className="text-sm font-medium">هل هذا العميل وسيط وسيقوم بإعادة بيع هذا الطلب؟</Label>
               </div>
@@ -502,6 +509,3 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     </Dialog>
   );
 }
-    
-
-    
