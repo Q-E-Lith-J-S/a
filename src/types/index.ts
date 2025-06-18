@@ -1,4 +1,5 @@
 
+
 // import type { Timestamp } from 'firebase/firestore'; // Not strictly needed if we convert to ISO string
 
 export interface Item {
@@ -49,15 +50,15 @@ export interface Order {
   id: string; // Firestore document ID
   storeId: string;
 
-  // Details of the intermediary client, if applicable (when saleChannel is 'client')
-  recipientName?: string; // Name of the intermediary client for this order
-  recipientPhone?: string; // Phone of the intermediary client for this order
-  selectedCustomerId?: string; // ID of the selected intermediary client
-
-  // Details of the final buyer/recipient (ALWAYS PRESENT)
+  // Details of the FINAL buyer/recipient (ALWAYS PRESENT)
   finalBuyerName: string; // Name of the person ultimately receiving the order
   finalBuyerPhone?: string;
   finalBuyerAddress?: string;
+  
+  // Details of the intermediary client, if applicable (when saleChannel is 'client')
+  selectedCustomerId?: string; // ID of the selected intermediary client
+  recipientName?: string; // Name of the intermediary client for THIS order (could be from selectedCustomerId or entered manually if client not in list)
+  recipientPhone?: string; // Phone of the intermediary client for THIS order
   
   saleChannel: 'client' | 'customer'; 
   items: OrderItem[];
@@ -73,23 +74,22 @@ export interface Order {
   notes?: string; 
   createdAt: string; 
 
-  // Intermediary (Client's) resale details, if applicable (when saleChannel is 'client' and isIntermediarySale is true)
+  // Intermediary (Client's) resale details, if applicable (when saleChannel is 'client' AND isIntermediarySale is true)
   isIntermediarySale?: boolean; 
   intermediaryResalePrice?: number; // Price the client resells at to finalBuyer
   intermediaryDeliveryFee?: number; // Client's delivery fee to finalBuyer
   intermediaryOrderStatus?: CustomerTransactionStatus; 
   
-  // Kept for backward compatibility or specific scenarios, but primary focus is on finalBuyerName for recipient.
-  customerName?: string; // Could be deprecated or used as a fallback for finalBuyerName if it's missing in old data
-  phoneNumber?: string; // Could be deprecated or used as a fallback for finalBuyerPhone if it's missing in old data
+  // Kept for backward compatibility or specific scenarios, might be deprecated if finalBuyerName/Phone are always used.
+  customerName?: string; 
+  phoneNumber?: string; 
 }
 
 
 // Data structure for editing an order
 export interface OrderEditFormData {
-  // Corresponds to Order.finalBuyerName - this is the main recipient of the order
-  customerName: string; // Will be mapped to finalBuyerName
-  phoneNumber?: string;  // Will be mapped to finalBuyerPhone
+  finalBuyerName: string; 
+  finalBuyerPhone?: string;  
   
   notes?: string;
   discountAmount: number; 
@@ -97,9 +97,11 @@ export interface OrderEditFormData {
   saleChannel: 'client' | 'customer'; 
 
   // For editing intermediary client details if the saleChannel is 'client'
-  intermediaryClientName?: string; // Will be mapped to Order.recipientName
-  intermediaryClientPhone?: string; // Will be mapped to Order.recipientPhone
-  // selectedCustomerId is typically not changed during edit in this simple form, but could be added if needed
+  intermediaryClientName?: string; 
+  intermediaryClientPhone?: string; 
+  // selectedCustomerId is usually not part of edit form, handled by main order logic
+  // isIntermediarySale and its related fields (resale price, delivery fee, status) are typically not editable directly
+  // in a simple edit form, but could be if required. For now, this form focuses on core order details.
 }
 
 export type OrderPatchData = {

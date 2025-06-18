@@ -132,9 +132,9 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
     const itemPayload: Record<string, any> = { ...itemData, storeId: activeStore.id, quantityInStock: 0, createdAt: serverTimestamp() };
     
-    itemPayload.imageUrl = itemData.imageUrl?.trim() || deleteField();
-    itemPayload.measurements = itemData.measurements?.trim() || deleteField();
-    itemPayload.notes = itemData.notes?.trim() || deleteField();
+    itemPayload.imageUrl = itemData.imageUrl?.trim() ? itemData.imageUrl.trim() : deleteField();
+    itemPayload.measurements = itemData.measurements?.trim() ? itemData.measurements.trim() : deleteField();
+    itemPayload.notes = itemData.notes?.trim() ? itemData.notes.trim() : deleteField();
     
     Object.keys(itemPayload).forEach(key => { 
         if (itemPayload[key] === undefined) {
@@ -269,9 +269,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const updatedOrderItems: OrderItem[] = [];
 
         for (const orderItem of orderData.items) {
+          calculatedTotalItemSalePrice += orderItem.priceAtSale * orderItem.quantity;
+          totalPurchaseCost += orderItem.purchasePriceAtSale * orderItem.quantity; 
+          
           if (orderItem.isCustom || !orderItem.itemId) { 
-            calculatedTotalItemSalePrice += orderItem.priceAtSale * orderItem.quantity;
-            totalPurchaseCost += orderItem.purchasePriceAtSale * orderItem.quantity; 
             updatedOrderItems.push({
                 itemName: orderItem.itemName,
                 quantity: orderItem.quantity,
@@ -283,9 +284,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             const inventoryItem = inventoryItemsMap.get(orderItem.itemId);
             if (!inventoryItem) throw new Error(`المنتج ${orderItem.itemName} غير موجود في مخزون هذا المتجر.`);
             if (inventoryItem.quantityInStock < orderItem.quantity) throw new Error(`كمية ${orderItem.itemName} المطلوبة (${orderItem.quantity}) تتجاوز المتوفر (${inventoryItem.quantityInStock}).`);
-            
-            calculatedTotalItemSalePrice += orderItem.priceAtSale * orderItem.quantity;
-            totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity; 
             
             const itemForFirestore: OrderItem = {
               itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice, isCustom: false,
@@ -316,13 +314,14 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           divisionStatus: orderData.divisionStatus || 'not_divided',
           createdAt: serverTimestamp(), 
           notes: orderData.notes || deleteField(),
+          discountAmount: orderData.discountAmount && orderData.discountAmount > 0 ? orderData.discountAmount : deleteField(),
         };
         
         if (orderData.saleChannel === 'client') {
+            finalOrderDataForFirestore.selectedCustomerId = orderData.selectedCustomerId || deleteField();
             finalOrderDataForFirestore.recipientName = orderData.recipientName || deleteField();
             finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone || deleteField();
-            finalOrderDataForFirestore.selectedCustomerId = orderData.selectedCustomerId || deleteField();
-            finalOrderDataForFirestore.isIntermediarySale = orderData.isIntermediarySale || false;
+            finalOrderDataForFirestore.isIntermediarySale = orderData.isIntermediarySale || false; // Default to false if undefined
 
             if (orderData.isIntermediarySale) {
                 finalOrderDataForFirestore.intermediaryResalePrice = orderData.intermediaryResalePrice; 
@@ -334,10 +333,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                  finalOrderDataForFirestore.intermediaryOrderStatus = deleteField();
             }
         } else { 
+             finalOrderDataForFirestore.selectedCustomerId = deleteField();
              finalOrderDataForFirestore.recipientName = deleteField();
              finalOrderDataForFirestore.recipientPhone = deleteField();
-             finalOrderDataForFirestore.selectedCustomerId = deleteField();
-             finalOrderDataForFirestore.isIntermediarySale = deleteField();
+             finalOrderDataForFirestore.isIntermediarySale = false; // Explicitly false
              finalOrderDataForFirestore.intermediaryResalePrice = deleteField();
              finalOrderDataForFirestore.intermediaryDeliveryFee = deleteField();
              finalOrderDataForFirestore.intermediaryOrderStatus = deleteField();
@@ -432,10 +431,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const currentOrderData = orderSnapshot.data() as Order;
         const newStockAdjustments = new Map<string, number>(); 
         
-        const allInventoryItemIds = new Set([
-            ...currentOrderData.items.filter(i => !i.isCustom && i.itemId).map(i => i.itemId as string),
-            ...formData.items.filter(i => !i.isCustom && i.itemId).map(i => i.itemId as string)
-        ]);
+        const allInventoryItemIds = new Set<string>();
+        currentOrderData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIds.add(i.itemId); });
+        formData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIds.add(i.itemId); });
+
 
         for (const itemId of allInventoryItemIds) {
             const originalItem = currentOrderData.items.find(i => i.itemId === itemId && !i.isCustom);
@@ -461,10 +460,11 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         
         let newCalculatedTotalItemSalePrice = formData.items.reduce((sum, item) => sum + (item.priceAtSale * item.quantity), 0);
         let newTotalPurchaseCost = formData.items.reduce((sum, item) => {
-            const purchasePrice = item.isCustom ? item.purchasePriceAtSale : 
-                                 (items.find(i => i.id === item.itemId)?.purchasePrice || 
-                                  currentOrderData.items.find(coi => coi.itemId === item.itemId)?.purchasePriceAtSale || 
-                                  item.purchasePriceAtSale); 
+            let purchasePrice = item.purchasePriceAtSale; // Default to priceAtSale if it's custom or item not found
+            if(!item.isCustom && item.itemId) {
+                 const inventoryItem = items.find(i => i.id === item.itemId) || currentOrderData.items.find(coi => coi.itemId === item.itemId);
+                 purchasePrice = inventoryItem?.purchasePrice || item.purchasePriceAtSale;
+            }
             return sum + (purchasePrice * item.quantity);
         },0);
 
@@ -472,8 +472,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const newTotalProfit = newTotalSalePrice - newTotalPurchaseCost;
 
         const orderUpdatePayload: Record<string, any> = { 
-          finalBuyerName: formData.customerName, 
-          finalBuyerPhone: formData.phoneNumber || deleteField(),
+          finalBuyerName: formData.finalBuyerName, 
+          finalBuyerPhone: formData.finalBuyerPhone || deleteField(),
           notes: formData.notes || deleteField(), 
           items: formData.items, 
           discountAmount: formData.discountAmount > 0 ? formData.discountAmount : deleteField(), 
@@ -487,15 +487,38 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         if (formData.saleChannel === 'client') {
             orderUpdatePayload.recipientName = formData.intermediaryClientName || deleteField();
             orderUpdatePayload.recipientPhone = formData.intermediaryClientPhone || deleteField();
-            // selectedCustomerId might need to be preserved or handled from original order if not editable here
-            orderUpdatePayload.selectedCustomerId = currentOrderData.selectedCustomerId || deleteField(); 
-            // Note: isIntermediarySale and its related fields are not part of OrderEditFormData for simplicity,
-            // could be added if these need to be editable too. For now, assume they don't change or are handled by saleChannel.
-        } else {
+            // Retain selectedCustomerId if client details are provided and match an existing client
+            // For simplicity, if intermediaryClientName is provided, we assume it's the intended recipient.
+            // If this client also has an ID in the original order, we might want to keep it.
+            // This part can be complex. For now, let's update recipientName/Phone.
+            // selectedCustomerId should ideally be handled if the combobox for client selection is part of edit.
+            // For now, we'll rely on the `recipientName` and `recipientPhone` from the form.
+            // We will preserve the original selectedCustomerId unless it is explicitly cleared or changed.
+            if (formData.intermediaryClientName) { // If new client info, selectedCustomerId might need update/clearing
+                 orderUpdatePayload.selectedCustomerId = currentOrderData.selectedCustomerId && currentOrderData.recipientName === formData.intermediaryClientName ? currentOrderData.selectedCustomerId : deleteField();
+            } else {
+                 orderUpdatePayload.selectedCustomerId = deleteField(); // Clear if no intermediary client name
+            }
+
+            // Note: isIntermediarySale and its related fields are not part of OrderEditFormData for simplicity.
+            // They are assumed to be either unchanged or not editable through this specific form.
+            // We will preserve them if they existed.
+            orderUpdatePayload.isIntermediarySale = currentOrderData.isIntermediarySale || false;
+            if(currentOrderData.isIntermediarySale){
+                orderUpdatePayload.intermediaryResalePrice = currentOrderData.intermediaryResalePrice;
+                orderUpdatePayload.intermediaryDeliveryFee = currentOrderData.intermediaryDeliveryFee;
+                orderUpdatePayload.intermediaryOrderStatus = currentOrderData.intermediaryOrderStatus;
+            } else {
+                orderUpdatePayload.intermediaryResalePrice = deleteField();
+                orderUpdatePayload.intermediaryDeliveryFee = deleteField();
+                orderUpdatePayload.intermediaryOrderStatus = deleteField();
+            }
+
+        } else { // if saleChannel is 'customer'
             orderUpdatePayload.recipientName = deleteField();
             orderUpdatePayload.recipientPhone = deleteField();
             orderUpdatePayload.selectedCustomerId = deleteField(); 
-            orderUpdatePayload.isIntermediarySale = deleteField(); 
+            orderUpdatePayload.isIntermediarySale = false; 
             orderUpdatePayload.intermediaryResalePrice = deleteField();
             orderUpdatePayload.intermediaryDeliveryFee = deleteField();
             orderUpdatePayload.intermediaryOrderStatus = deleteField();
@@ -510,7 +533,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         transaction.update(orderRef, orderUpdatePayload);
         newStockAdjustments.forEach((change, itemId) => transaction.update(doc(db, 'items', itemId), { quantityInStock: increment(change) }));
 
-        if (currentOrderData.selectedCustomerId && formData.saleChannel === 'client') {
+        if (currentOrderData.selectedCustomerId && formData.saleChannel === 'client' && orderUpdatePayload.selectedCustomerId === currentOrderData.selectedCustomerId) {
             const customerRef = doc(db, 'customers', currentOrderData.selectedCustomerId);
             transaction.update(customerRef, { 
                 lastTransactionDate: serverTimestamp(),
@@ -574,9 +597,9 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       lastTransactionDate: null, 
     };
     
-    customerPayload.address = customerData.address?.trim() || deleteField();
-    customerPayload.deliveryType = customerData.deliveryType?.trim() || deleteField();
-    customerPayload.region = customerData.region?.trim() || deleteField();
+    customerPayload.address = customerData.address?.trim() ? customerData.address.trim() : deleteField();
+    customerPayload.deliveryType = customerData.deliveryType?.trim() ? customerData.deliveryType.trim() : deleteField();
+    customerPayload.region = customerData.region?.trim() ? customerData.region.trim() : deleteField();
     
     Object.keys(customerPayload).forEach(key => {
         if (customerPayload[key] === undefined) {
@@ -614,9 +637,9 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         }
     });
     
-    if (itemData.hasOwnProperty('address') && itemData.address === '') patchPayload.address = deleteField();
-    if (itemData.hasOwnProperty('deliveryType') && itemData.deliveryType === '') patchPayload.deliveryType = deleteField();
-    if (itemData.hasOwnProperty('region') && itemData.region === '') patchPayload.region = deleteField();
+    if (customerData.hasOwnProperty('address') && customerData.address === '') patchPayload.address = deleteField();
+    if (customerData.hasOwnProperty('deliveryType') && customerData.deliveryType === '') patchPayload.deliveryType = deleteField();
+    if (customerData.hasOwnProperty('region') && customerData.region === '') patchPayload.region = deleteField();
 
 
     try {
@@ -682,10 +705,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
     const finalPayload: Record<string, any> = {...transactionPayload};
     
-    finalPayload.description = transactionData.description?.trim() || deleteField();
-    finalPayload.buyerName = transactionData.buyerName?.trim() || deleteField();
-    finalPayload.buyerPhone = transactionData.buyerPhone?.trim() || deleteField();
-    finalPayload.buyerAddress = transactionData.buyerAddress?.trim() || deleteField();
+    finalPayload.description = transactionData.description?.trim() ? transactionData.description.trim() : deleteField();
+    finalPayload.buyerName = transactionData.buyerName?.trim() ? transactionData.buyerName.trim() : deleteField();
+    finalPayload.buyerPhone = transactionData.buyerPhone?.trim() ? transactionData.buyerPhone.trim() : deleteField();
+    finalPayload.buyerAddress = transactionData.buyerAddress?.trim() ? transactionData.buyerAddress.trim() : deleteField();
     
     Object.keys(finalPayload).forEach(key => {
         if (finalPayload[key] === undefined) {
@@ -839,5 +862,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 }
 
     
+
 
 

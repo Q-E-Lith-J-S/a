@@ -56,7 +56,7 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
   const placeholderItemUrl = `https://placehold.co/64x64.png`;
 
   let intermediaryProfit: number | null = null;
-  if (order.isIntermediarySale && typeof order.intermediaryResalePrice === 'number' && typeof order.totalSalePrice === 'number') {
+  if (order.saleChannel === 'client' && order.isIntermediarySale && typeof order.intermediaryResalePrice === 'number' && typeof order.totalSalePrice === 'number') {
     intermediaryProfit = order.intermediaryResalePrice - order.totalSalePrice - (order.intermediaryDeliveryFee || 0);
   }
 
@@ -74,17 +74,17 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
             
             <div className="p-4 bg-muted/30 rounded-lg space-y-2">
                 <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">معلومات مستلم الطلب النهائي:</h4>
-                <p><strong>الاسم:</strong> {order.finalBuyerName || order.customerName}</p> {/* Fallback to customerName for old data */}
-                <p><strong>الهاتف:</strong> {order.finalBuyerPhone || order.phoneNumber || 'غير متوفر'}</p> {/* Fallback for old data */}
+                <p><strong>الاسم:</strong> {order.finalBuyerName}</p>
+                <p><strong>الهاتف:</strong> {order.finalBuyerPhone || 'غير متوفر'}</p>
                 <p><strong>العنوان:</strong> {order.finalBuyerAddress || 'غير متوفر'}</p>
             </div>
             
             {order.saleChannel === 'client' && (
                  <div className="p-4 bg-muted/40 rounded-lg space-y-2">
-                    <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">معلومات العميل الوسيط:</h4>
-                    <p><strong>اسم العميل الوسيط:</strong> {order.recipientName || 'غير محدد'}</p>
+                    <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">معلومات العميل الوسيط (إن وجد):</h4>
+                    <p><strong>اسم العميل الوسيط:</strong> {order.recipientName || 'غير محدد (بيع مباشر لزبون)'}</p>
                     <p><strong>هاتف العميل الوسيط:</strong> {order.recipientPhone || 'غير متوفر'}</p>
-                    {order.selectedCustomerId && <p><strong>معرف العميل المختار:</strong> <span className="text-xs font-mono">{order.selectedCustomerId}</span></p>}
+                    {order.selectedCustomerId && <p><strong>معرف العميل المسجل:</strong> <span className="text-xs font-mono">{order.selectedCustomerId}</span></p>}
                  </div>
             )}
             
@@ -107,10 +107,9 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
               <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">ربح المتجر</strong>{order.totalProfit.toLocaleString()} د.ع</div>
             </div>
 
-            {order.isIntermediarySale && order.saleChannel === 'client' && (
+            {order.saleChannel === 'client' && order.isIntermediarySale && (
               <div className="mt-6 p-4 border-t border-blue-200 bg-blue-50 rounded-lg space-y-2">
-                <h4 className="text-md font-bold text-blue-700">تفاصيل إعادة بيع الوسيط (للزبون النهائي):</h4>
-                {/* finalBuyerName, Phone, Address are already shown above in their own section */}
+                <h4 className="text-md font-bold text-blue-700">تفاصيل إعادة بيع الوسيط (للمستلم النهائي):</h4>
                 <p><strong>سعر بيع الوسيط للنهائي:</strong> {(order.intermediaryResalePrice || 0).toLocaleString()} د.ع</p>
                 <p><strong>رسوم توصيل الوسيط:</strong> {(order.intermediaryDeliveryFee || 0).toLocaleString()} د.ع</p>
                 <p><strong>حالة طلب الوسيط مع النهائي:</strong> {order.intermediaryOrderStatus ? endBuyerOrderStatusTextMap[order.intermediaryOrderStatus] : 'غير محدد'}</p>

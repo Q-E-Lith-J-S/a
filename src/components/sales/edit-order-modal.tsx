@@ -60,13 +60,13 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
   useEffect(() => {
     if (order && isOpen) {
-      setFinalBuyerNameInput(order.finalBuyerName || order.customerName || ''); // Fallback for old data
-      setFinalBuyerPhoneInput(order.finalBuyerPhone || order.phoneNumber || ''); // Fallback for old data
+      setFinalBuyerNameInput(order.finalBuyerName || ''); 
+      setFinalBuyerPhoneInput(order.finalBuyerPhone || ''); 
       
+      setSaleChannel(order.saleChannel);
       setIntermediaryClientNameInput(order.recipientName || ''); 
       setIntermediaryClientPhoneInput(order.recipientPhone || ''); 
 
-      setSaleChannel(order.saleChannel);
       setNotes(order.notes || '');
       setDiscountAmountInput(order.discountAmount?.toString() || '0');
       
@@ -74,8 +74,8 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         const inventoryItem = inventoryItems.find(invItem => invItem.id === item.itemId && !item.isCustom);
         return {
           ...item,
-          originalQuantityForStockCalculation: item.quantity,
-          maxInventoryQuantity: inventoryItem ? inventoryItem.quantityInStock : 0,
+          originalQuantityForStockCalculation: item.quantity, // Used to calculate stock adjustment
+          maxInventoryQuantity: inventoryItem ? (inventoryItem.quantityInStock + item.quantity) : 0, // Max they can set if item from inventory
         };
       });
       setEditedItems(initialEditableItems);
@@ -110,11 +110,12 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     const currentPriceAfterDiscount = subtotal - parsedDiscount;
     setPriceAfterDiscount(currentPriceAfterDiscount);
 
-    if (!manualTotalSalePriceInput || parseFloat(manualTotalSalePriceInput) === 0 || parseFloat(manualTotalSalePriceInput) === currentPriceAfterDiscount) {
+    // Only auto-update manualTotalSalePriceInput if it's currently matching the calculated value or is 0
+    if (!manualTotalSalePriceInput || parseFloat(manualTotalSalePriceInput) === 0 || parseFloat(manualTotalSalePriceInput) === currentPriceAfterDiscount || parseFloat(manualTotalSalePriceInput) === (order?.totalSalePrice || 0) ) {
          setManualTotalSalePriceInput(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(0) : '0');
     }
 
-  }, [editedItems, discountAmountInput, manualTotalSalePriceInput]);
+  }, [editedItems, discountAmountInput, manualTotalSalePriceInput, order?.totalSalePrice]);
 
 
   const handleAddProductToOrderEdit = (itemId: string) => {
@@ -129,7 +130,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         purchasePriceAtSale: itemToAdd.purchasePrice,
         imageUrl: itemToAdd.imageUrl,
         isCustom: false,
-        originalQuantityForStockCalculation: 0, 
+        originalQuantityForStockCalculation: 0, // New item, not in original order
         maxInventoryQuantity: itemToAdd.quantityInStock,
       }]);
       setProductComboboxValueEdit("");
@@ -173,21 +174,22 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
   const handleQuantityChange = (index: number, newQuantityStr: string) => {
     const newQuantity = parseInt(newQuantityStr);
-    if (isNaN(newQuantity) || newQuantity < 0) return; 
+    if (isNaN(newQuantity) || newQuantity < 0) return; // Allow 0 for potential removal logic later
 
     setEditedItems(prev => prev.map((p, i) => {
       if (i === index) {
         let maxAllowed = Infinity;
         if (!p.isCustom && p.itemId) {
+            // Max allowed is current stock + original quantity in this order
             const inventoryItem = inventoryItems.find(inv => inv.id === p.itemId);
-            const originalOrderQty = p.originalQuantityForStockCalculation || 0;
+            const originalOrderQty = p.originalQuantityForStockCalculation || 0; // How much was in this order originally
             maxAllowed = (inventoryItem?.quantityInStock || 0) + originalOrderQty;
         }
         const updatedQuantity = Math.max(0, Math.min(newQuantity, maxAllowed));
         return { ...p, quantity: updatedQuantity };
       }
       return p;
-    }).filter(p => p.quantity > 0 || (p.itemId && editedItems[index]?.itemId === p.itemId) ) 
+    }).filter(p => p.quantity > 0 || (p.itemId && editedItems[index]?.itemId === p.itemId && p.quantity === 0) ) // Keep item if quantity becomes 0, for now
     ); 
   };
   
@@ -198,7 +200,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const handleSaleChannelChangeEdit = (value: 'client' | 'customer') => {
     setSaleChannel(value);
     setEditedItems(prev => prev.map(p => {
-        if (p.isCustom) return p; 
+        if (p.isCustom || !p.itemId) return p; 
         const inventoryItem = inventoryItems.find(item => item.id === p.itemId);
         if (inventoryItem) {
             return { ...p, priceAtSale: value === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice };
@@ -208,6 +210,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     if (value === 'customer') {
       setIntermediaryClientNameInput('');
       setIntermediaryClientPhoneInput('');
+      // Note: selectedCustomerId and isIntermediarySale logic will be handled during submit based on this channel.
     }
   };
 
@@ -230,7 +233,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         toast({ title: "خطأ في رقم هاتف المستلم النهائي", description: "الرجاء إدخال رقم هاتف عراقي صالح.", variant: "destructive"});
         return;
     }
-    if (intermediaryClientPhoneInput.trim() && !/^07[0-9]{9,}$/.test(intermediaryClientPhoneInput.trim())) {
+    if (saleChannel === 'client' && intermediaryClientPhoneInput.trim() && !/^07[0-9]{9,}$/.test(intermediaryClientPhoneInput.trim())) {
         toast({ title: "خطأ في رقم هاتف العميل الوسيط", description: "الرجاء إدخال رقم هاتف عراقي صالح.", variant: "destructive"});
         return;
     }
@@ -242,8 +245,9 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     }
 
     const formData: OrderEditFormData = {
-      customerName: finalBuyerNameInput, 
-      phoneNumber: finalBuyerPhoneInput || undefined, 
+      finalBuyerName: finalBuyerNameInput, 
+      finalBuyerPhone: finalBuyerPhoneInput || undefined, 
+      
       notes: notes || undefined,
       discountAmount: parsedDiscount,
       items: finalItemsForOrder,
@@ -261,7 +265,11 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   
   const availableProductsForSelectEdit = useMemo(() => {
     return inventoryItems
-      .filter(item => !editedItems.some(sp => sp.itemId === item.id && !sp.isCustom) && item.quantityInStock > 0)
+      .filter(item => {
+        const itemInOrder = editedItems.find(sp => sp.itemId === item.id && !sp.isCustom);
+        const availableStock = item.quantityInStock + (itemInOrder?.originalQuantityForStockCalculation || 0);
+        return (!itemInOrder || itemInOrder.quantity === 0) && availableStock > 0;
+      })
       .map(item => ({
           value: item.id,
           label: `${item.name} (متوفر: ${item.quantityInStock}) (سعر ${saleChannel === 'client' ? 'العميل' : 'الزبون'}: ${saleChannel === 'client' ? item.clientSalePrice.toLocaleString() : item.customerSalePrice.toLocaleString()} د.ع)`
@@ -280,13 +288,16 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         <ScrollArea className="max-h-[calc(90vh-250px)] p-1">
             <form onSubmit={handleSubmit} className="grid gap-4 py-4" id="editOrderFormInternal">
             
-            <div>
-                <Label htmlFor="edit-finalBuyerName">اسم مستلم الطلب النهائي <span className="text-red-500">*</span></Label>
-                <Input id="edit-finalBuyerName" value={finalBuyerNameInput} onChange={(e) => setFinalBuyerNameInput(e.target.value)} required />
-            </div>
-            <div>
-                <Label htmlFor="edit-finalBuyerPhone">هاتف مستلم الطلب النهائي (اختياري)</Label>
-                <Input id="edit-finalBuyerPhone" type="tel" value={finalBuyerPhoneInput} onChange={(e) => setFinalBuyerPhoneInput(e.target.value)} placeholder="مثال: 07xxxxxxxxx"/>
+            <div className="p-3 my-2 bg-background rounded-lg border border-primary/50 space-y-3">
+                <h4 className="text-md font-semibold text-primary">تفاصيل مستلم الطلب النهائي:</h4>
+                <div>
+                    <Label htmlFor="edit-finalBuyerName">اسم مستلم الطلب النهائي <span className="text-red-500">*</span></Label>
+                    <Input id="edit-finalBuyerName" value={finalBuyerNameInput} onChange={(e) => setFinalBuyerNameInput(e.target.value)} required />
+                </div>
+                <div>
+                    <Label htmlFor="edit-finalBuyerPhone">هاتف مستلم الطلب النهائي (اختياري)</Label>
+                    <Input id="edit-finalBuyerPhone" type="tel" value={finalBuyerPhoneInput} onChange={(e) => setFinalBuyerPhoneInput(e.target.value)} placeholder="مثال: 07xxxxxxxxx"/>
+                </div>
             </div>
 
              <div>
@@ -301,16 +312,22 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
             </div>
             
             {saleChannel === 'client' && (
-                <>
+                <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-3">
+                    <h4 className="text-md font-semibold">تفاصيل العميل الوسيط (اختياري):</h4>
                     <div>
-                        <Label htmlFor="edit-intermediaryClientName">اسم العميل الوسيط (اختياري)</Label>
+                        <Label htmlFor="edit-intermediaryClientName">اسم العميل الوسيط</Label>
                         <Input id="edit-intermediaryClientName" value={intermediaryClientNameInput} onChange={(e) => setIntermediaryClientNameInput(e.target.value)} />
                     </div>
                     <div>
-                        <Label htmlFor="edit-intermediaryClientPhone">هاتف العميل الوسيط (اختياري)</Label>
+                        <Label htmlFor="edit-intermediaryClientPhone">هاتف العميل الوسيط</Label>
                         <Input id="edit-intermediaryClientPhone" type="tel" value={intermediaryClientPhoneInput} onChange={(e) => setIntermediaryClientPhoneInput(e.target.value)} placeholder="مثال: 07xxxxxxxxx"/>
                     </div>
-                </>
+                     {/* Note: selectedCustomerId and isIntermediarySale details are not directly editable in this simplified form.
+                         They are derived from the original order or the saleChannel.
+                         If isIntermediarySale was true, its details would show in OrderDetailsModal.
+                         This edit form focuses on changing core recipient and items.
+                     */}
+                </div>
             )}
 
 
@@ -324,12 +341,12 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                 <h4 className="text-md font-semibold">المنتجات في الطلب <span className="text-red-500">*</span></h4>
                 {editedItems.length === 0 && <p className="text-sm text-muted-foreground">لا توجد منتجات في الطلب.</p>}
                 {editedItems.map((prod, index) => (
-                <div key={prod.itemId || `custom-${index}`} className="flex items-center justify-between gap-2 p-2 border-b">
+                <div key={prod.itemId || `custom-${index}-${Math.random()}`} className="flex items-center justify-between gap-2 p-2 border-b">
                     <div className="flex-1">
                         <span className="text-sm font-medium">{prod.itemName} {prod.isCustom && <span className="text-xs text-blue-500">(مخصص)</span>}</span>
                         <p className="text-xs text-muted-foreground">
                            سعر البيع: {prod.priceAtSale.toLocaleString()} د.ع - سعر الشراء: {prod.purchasePriceAtSale.toLocaleString()} د.ع
-                           {!prod.isCustom && ` (المخزون الحالي: ${inventoryItems.find(i => i.id === prod.itemId)?.quantityInStock ?? 'N/A'})`}
+                           {!prod.isCustom && ` (المخزون الحالي + كمية الطلب الأصلية: ${prod.maxInventoryQuantity ?? 'N/A'})`}
                         </p>
                     </div>
                     <Input 

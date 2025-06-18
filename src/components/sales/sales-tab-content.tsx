@@ -124,8 +124,8 @@ export default function SalesTabContent({
 
   const getActiveFilterDisplayNames = () => {
     const names = [];
-    if (finalBuyerNameSearch) names.push(`اسم المستلم النهائي: ${finalBuyerNameSearch}`);
-    if (finalBuyerPhoneSearch) names.push(`هاتف المستلم النهائي: ${finalBuyerPhoneSearch}`);
+    if (finalBuyerNameSearch) names.push(`اسم المستلم: ${finalBuyerNameSearch}`);
+    if (finalBuyerPhoneSearch) names.push(`هاتف المستلم: ${finalBuyerPhoneSearch}`);
     if (orderIdSearch) names.push(`معرف الطلب: ${orderIdSearch}`);
     if (deliveryFilter !== 'all') names.push(`التوصيل: ${filterableStatusTextMap[deliveryFilter]}`);
     if (divisionFilter !== 'all') names.push(`التقسيم: ${filterableDivisionStatusTextMap[divisionFilter]}`);
@@ -134,9 +134,8 @@ export default function SalesTabContent({
 
   const displayedOrders = useMemo(() => {
     return orders.filter(order => {
-      // Use finalBuyerName for search, fallback to customerName for older data if finalBuyerName is empty
-      const nameToSearch = order.finalBuyerName || order.customerName || '';
-      const phoneToSearch = order.finalBuyerPhone || order.phoneNumber || '';
+      const nameToSearch = order.finalBuyerName || ''; // Always use finalBuyerName
+      const phoneToSearch = order.finalBuyerPhone || ''; // Always use finalBuyerPhone
 
       const finalBuyerNameMatch = finalBuyerNameSearch ? nameToSearch.toLowerCase().includes(finalBuyerNameSearch.toLowerCase()) : true;
       const finalBuyerPhoneMatch = finalBuyerPhoneSearch ? phoneToSearch.includes(finalBuyerPhoneSearch) : true;
@@ -186,11 +185,11 @@ export default function SalesTabContent({
                 <div className="grid gap-3">
                   <div>
                     <Label htmlFor="finalBuyerNameSearchFilter">اسم مستلم الطلب النهائي</Label>
-                    <Input id="finalBuyerNameSearchFilter" value={finalBuyerNameSearch} onChange={(e) => setFinalBuyerNameSearch(e.target.value)} placeholder="ابحث باسم المستلم النهائي..." />
+                    <Input id="finalBuyerNameSearchFilter" value={finalBuyerNameSearch} onChange={(e) => setFinalBuyerNameSearch(e.target.value)} placeholder="ابحث باسم المستلم..." />
                   </div>
                   <div>
                     <Label htmlFor="finalBuyerPhoneSearchFilter">هاتف مستلم الطلب النهائي</Label>
-                    <Input id="finalBuyerPhoneSearchFilter" type="tel" value={finalBuyerPhoneSearch} onChange={(e) => setFinalBuyerPhoneSearch(e.target.value)} placeholder="ابحث برقم هاتف المستلم النهائي..." />
+                    <Input id="finalBuyerPhoneSearchFilter" type="tel" value={finalBuyerPhoneSearch} onChange={(e) => setFinalBuyerPhoneSearch(e.target.value)} placeholder="ابحث برقم هاتف المستلم..." />
                   </div>
                   <div>
                     <Label htmlFor="orderIdSearchFilter">معرف الطلب</Label>
@@ -268,7 +267,7 @@ export default function SalesTabContent({
             <TableBody>
               {displayedOrders.map((order) => (
                 <TableRow key={order.id} className="hover:bg-muted/50">
-                  <TableCell className="font-medium">{order.finalBuyerName || order.customerName}</TableCell> {/* Fallback for old data */}
+                  <TableCell className="font-medium">{order.finalBuyerName}</TableCell>
                   <TableCell>{order.saleChannel === 'client' ? `عميل وسيط: ${order.recipientName || 'غير محدد'}` : 'زبون مباشر'}</TableCell>
                   <TableCell>{order.totalSalePrice.toLocaleString()} د.ع</TableCell>
                   <TableCell className={`font-semibold ${order.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
@@ -360,7 +359,7 @@ export default function SalesTabContent({
         onClose={() => setIsConfirmDeleteOrderDialogOpen(false)}
         onConfirm={confirmDeleteOrder}
         title={`حذف الطلب: #${orderToDelete?.id.substring(0, 6) || ''}`}
-        description="هل أنت متأكد أنك تريد حذف هذا الطلب؟ إذا كان الطلب قيد التوصيل أو تم توصيله، سيتم إرجاع كميات المنتجات إلى المخزون. لا يمكن التراجع عن هذا الإجراء."
+        description="هل أنت متأكد أنك تريد حذف هذا الطلب؟ إذا كان الطلب قيد التوصيل أو تم توصيله، سيتم إرجاع كميات المنتجات إلى المخزون (باستثناء المنتجات المخصصة). لا يمكن التراجع عن هذا الإجراء."
         confirmButtonText="نعم، قم بالحذف"
       />
     </div>
