@@ -8,10 +8,10 @@ import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
 import CustomersTabContent from '../customers/CustomersTabContent';
-import AddCustomerTransactionModal from '../customers/AddCustomerTransactionModal'; // New
+import AddCustomerTransactionModal from '../customers/AddCustomerTransactionModal';
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/contexts/AuthContext'; // Import useAuth
+import { useAuth } from '@/contexts/AuthContext'; 
 import { db } from '@/lib/firebase'; 
 import {
   collection,
@@ -39,7 +39,7 @@ interface MainDashboardProps {
 }
 
 export default function MainDashboard({ activeStore }: MainDashboardProps) {
-  const { currentUserPermissions } = useAuth(); 
+  const { currentUserPermissions, user } = useAuth(); 
   const [activeTab, setActiveTab] = useState('items');
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -48,24 +48,21 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const { toast } = useToast();
   const orderUpdateLockRef = useRef<Set<string>>(new Set());
 
-  // State for AddCustomerTransactionModal
   const [isAddTransactionModalOpen, setIsAddTransactionModalOpen] = useState(false);
   const [selectedCustomerForTransaction, setSelectedCustomerForTransaction] = useState<Customer | null>(null);
 
 
   useEffect(() => {
     setIsMounted(true);
-    // Set initial active tab based on permissions
     if (currentUserPermissions) {
       if (currentUserPermissions.canViewItems) setActiveTab('items');
       else if (currentUserPermissions.canViewInventory) setActiveTab('inventory');
       else if (currentUserPermissions.canViewSales) setActiveTab('sales');
       else if (currentUserPermissions.canViewCustomers) setActiveTab('customers');
-      else setActiveTab(''); // No accessible tabs
+      else setActiveTab(''); 
     }
   }, [currentUserPermissions]);
 
-  // Firestore listener for items
   useEffect(() => {
     if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewItems || currentUserPermissions?.canViewInventory)) return; 
     const itemsCollectionRef = collection(db, 'items');
@@ -85,7 +82,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     return () => unsubscribeItems();
   }, [isMounted, activeStore.id, toast, currentUserPermissions]);
 
-  // Firestore listener for orders
   useEffect(() => {
     if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewSales) return; 
     const ordersCollectionRef = collection(db, 'orders');
@@ -106,7 +102,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     return () => unsubscribeOrders();
   }, [isMounted, activeStore.id, toast, currentUserPermissions]);
 
-  // Firestore listener for customers
   useEffect(() => {
     if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewCustomers) return; 
     const customersCollectionRef = collection(db, 'customers');
@@ -219,58 +214,103 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
   }, [toast]);
 
-  const handleAddOrder = useCallback(async (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalSalePrice' | 'storeId'>) => {
+  const handleAddOrder = useCallback(async (
+    orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId' | 'recipientName'> & { recipientName?: string }
+  ) => {
     if (!activeStore.id) {
         toast({title: "خطأ", description: "لا يوجد متجر نشط لإضافة الطلب إليه.", variant: "destructive"});
         return;
     }
+    if (!orderData.recipientName && !orderData.selectedCustomerId) {
+        toast({title: "خطأ في الإدخال", description: "يجب تحديد عميل أو إدخال اسم مستلم الطلب.", variant: "destructive"});
+        return;
+    }
+
     const batch = writeBatch(db);
     const itemIdsInOrder = orderData.items.map(oi => oi.itemId);
     if (itemIdsInOrder.length === 0) {
         toast({ title: "خطأ في الطلب", description: "لا يمكن إنشاء طلب بدون عناصر.", variant: "destructive", duration: 10000 });
         return;
     }
+
     try {
         const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', itemIdsInOrder), where('storeId', '==', activeStore.id));
         const itemSnapshots = await getDocs(itemsQuery);
         const inventoryItemsMap = new Map<string, Item>();
         itemSnapshots.forEach(docSnap => inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item));
 
+        let calculatedTotalItemSalePrice = 0;
         let totalPurchaseCost = 0;
         const updatedOrderItems: OrderItem[] = [];
+
         for (const orderItem of orderData.items) {
           const inventoryItem = inventoryItemsMap.get(orderItem.itemId);
           if (!inventoryItem) throw new Error(`المنتج ${orderItem.itemName} غير موجود في مخزون هذا المتجر.`);
           if (inventoryItem.quantityInStock < orderItem.quantity) throw new Error(`كمية ${orderItem.itemName} المطلوبة (${orderItem.quantity}) تتجاوز المتوفر (${inventoryItem.quantityInStock}).`);
+          
+          calculatedTotalItemSalePrice += orderItem.priceAtSale * orderItem.quantity;
           totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
+          
           const itemForFirestore: Partial<OrderItem> & { itemId: string; itemName: string; quantity: number; priceAtSale: number; purchasePriceAtSale: number; } = {
             itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice,
           };
           if (orderItem.imageUrl) itemForFirestore.imageUrl = orderItem.imageUrl;
           updatedOrderItems.push(itemForFirestore as OrderItem);
         }
-        const calculatedTotalSalePrice = updatedOrderItems.reduce((sum, ci) => sum + (ci.priceAtSale * ci.quantity), 0);
-        const finalTotalSalePrice = orderData.totalSalePrice;
-        const totalProfit = finalTotalSalePrice - totalPurchaseCost;
+        
+        const finalTotalSalePrice = orderData.totalSalePrice; // This is already calculated in modal (subtotal - discount)
+        const totalProfit = finalTotalSalePrice - totalPurchaseCost; // Store's profit
+
         const newOrderDocRef = doc(collection(db, 'orders'));
-        const finalOrderDataForFirestore = {
-          storeId: activeStore.id, customerName: orderData.customerName, saleChannel: orderData.saleChannel, items: updatedOrderItems, 
-          totalSalePrice: finalTotalSalePrice, calculatedTotalSalePrice, totalPurchaseCost, totalProfit,
-          deliveryStatus: orderData.deliveryStatus, divisionStatus: orderData.divisionStatus || 'not_divided', createdAt: serverTimestamp(),
-          ...(orderData.discountAmount && orderData.discountAmount > 0 && { discountAmount: orderData.discountAmount }),
-          ...(orderData.phoneNumber && { phoneNumber: orderData.phoneNumber }),
-          ...(orderData.notes && { notes: orderData.notes }),
+        const finalOrderDataForFirestore: Partial<Order> = {
+          storeId: activeStore.id,
+          recipientName: orderData.selectedCustomerId ? customers.find(c=>c.id === orderData.selectedCustomerId)?.name || 'Error: Customer Name' : orderData.recipientName!,
+          recipientPhone: orderData.recipientPhone,
+          selectedCustomerId: orderData.selectedCustomerId,
+          saleChannel: orderData.saleChannel,
+          items: updatedOrderItems,
+          calculatedTotalItemSalePrice,
+          discountAmount: orderData.discountAmount,
+          totalSalePrice: finalTotalSalePrice,
+          totalPurchaseCost,
+          totalProfit,
+          deliveryStatus: orderData.deliveryStatus,
+          divisionStatus: orderData.divisionStatus || 'not_divided',
+          notes: orderData.notes,
+          createdAt: serverTimestamp() as any, // Will be converted by Firestore
+          isIntermediarySale: orderData.isIntermediarySale,
         };
+
+        if (orderData.isIntermediarySale) {
+            finalOrderDataForFirestore.finalBuyerName = orderData.finalBuyerName;
+            finalOrderDataForFirestore.finalBuyerPhone = orderData.finalBuyerPhone;
+            finalOrderDataForFirestore.finalBuyerAddress = orderData.finalBuyerAddress;
+            finalOrderDataForFirestore.intermediaryResalePrice = orderData.intermediaryResalePrice;
+            finalOrderDataForFirestore.intermediaryDeliveryFee = orderData.intermediaryDeliveryFee;
+            finalOrderDataForFirestore.intermediaryOrderStatus = orderData.intermediaryOrderStatus;
+        }
+
         batch.set(newOrderDocRef, finalOrderDataForFirestore); 
+        
         updatedOrderItems.forEach(oi => {
           if (oi.itemId) batch.update(doc(db, 'items', oi.itemId), { quantityInStock: increment(-oi.quantity) });
         });
+
+        // Update customer's lastTransactionDate if a customer was selected
+        if (orderData.selectedCustomerId) {
+            const customerRef = doc(db, 'customers', orderData.selectedCustomerId);
+            batch.update(customerRef, { 
+                lastTransactionDate: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+        }
+
         await batch.commit();
     } catch (error) {
         console.error("FATAL: Error adding order: ", error);
         toast({ title: "🔴 فشل إضافة الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast, activeStore.id]);
+  }, [toast, activeStore.id, customers]);
 
   const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus) => {
     if (!activeStore.id) return;
@@ -315,7 +355,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
     try {
       await batch.commit();
-      // Toast messages for status changes
     } catch (error) {
       console.error(`FATAL: Error updating order status for ${orderId}: `, error);
       toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -353,17 +392,40 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             if (itemToDeduct.quantityInStock < Math.abs(change)) throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
           }
         }
-        let newTotalPurchaseCost = formData.items.reduce((sum, item) => sum + (item.purchasePriceAtSale * item.quantity), 0);
-        let newCalculatedTotalSalePrice = formData.items.reduce((sum, item) => sum + (item.priceAtSale * item.quantity), 0);
-        const newTotalSalePrice = newCalculatedTotalSalePrice - formData.discountAmount;
+        // TODO: Align OrderEditFormData with new Order structure if full editing of intermediary details is needed.
+        // For now, assuming basic edit: recipientName, items, discount.
+        let newCalculatedTotalItemSalePrice = formData.items.reduce((sum, item) => sum + (item.priceAtSale * item.quantity), 0);
+        let newTotalPurchaseCost = formData.items.reduce((sum, item) => {
+            const invItem = items.find(i => i.id === item.itemId);
+            return sum + ((invItem?.purchasePrice || item.purchasePriceAtSale) * item.quantity);
+        },0);
+
+        const newTotalSalePrice = newCalculatedTotalItemSalePrice - formData.discountAmount;
         const newTotalProfit = newTotalSalePrice - newTotalPurchaseCost;
+
+        // Assuming OrderEditFormData needs to be updated to include recipientName etc.
+        // For now, this part is simplified.
         const orderUpdatePayload: Partial<Order> = {
-          customerName: formData.customerName, phoneNumber: formData.phoneNumber, notes: formData.notes, items: formData.items, 
-          discountAmount: formData.discountAmount, totalPurchaseCost: newTotalPurchaseCost,
-          calculatedTotalSalePrice: newCalculatedTotalSalePrice, totalSalePrice: newTotalSalePrice, totalProfit: newTotalProfit,
+          // recipientName: formData.customerName, // This should be formData.recipientName
+          // recipientPhone: formData.phoneNumber, // This should be formData.recipientPhone
+          notes: formData.notes, 
+          items: formData.items, 
+          discountAmount: formData.discountAmount, 
+          calculatedTotalItemSalePrice: newCalculatedTotalItemSalePrice,
+          totalSalePrice: newTotalSalePrice, 
+          totalPurchaseCost: newTotalPurchaseCost, 
+          totalProfit: newTotalProfit,
         };
         transaction.update(orderRef, orderUpdatePayload);
         newStockAdjustments.forEach((change, itemId) => transaction.update(doc(db, 'items', itemId), { quantityInStock: increment(change) }));
+
+        if (currentOrderData.selectedCustomerId) {
+            const customerRef = doc(db, 'customers', currentOrderData.selectedCustomerId);
+            transaction.update(customerRef, { 
+                lastTransactionDate: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+        }
       });
       toast({ title: "تم تعديل الطلب", description: `تم تعديل الطلب #${orderId.substring(0, 6)}.` });
     } catch (error) {
@@ -408,7 +470,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
   }, [toast, activeStore.id]);
 
-  // Customer handlers
   const handleAddCustomer = useCallback(async (customerData: CustomerFormData) => {
     if (!activeStore.id) {
         toast({title: "خطأ", description: "لا يوجد متجر نشط لإضافة العميل إليه.", variant: "destructive"});
@@ -419,7 +480,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       storeId: activeStore.id, 
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(), 
-      lastTransactionDate: null, // Initialize lastTransactionDate
+      lastTransactionDate: null, 
     };
     try {
       await addDoc(collection(db, 'customers'), customerPayload);
@@ -436,11 +497,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         return;
     }
     const customerRef = doc(db, 'customers', customerId);
-    const patchPayload: Record<string, any> = { // Use Record for flexible payload
+    const patchPayload: Record<string, any> = { 
         ...customerData,
         updatedAt: serverTimestamp(), 
     };
-     // Ensure optional fields are explicitly set to undefined if empty, to allow Firestore to remove them if needed
     if ('address' in customerData && customerData.address === '') patchPayload.address = undefined;
     if ('deliveryType' in customerData && customerData.deliveryType === '') patchPayload.deliveryType = undefined;
     if ('region' in customerData && customerData.region === '') patchPayload.region = undefined;
@@ -459,9 +519,9 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({ title: "خطأ في النظام", description: "معرف العميل مفقود.", variant: "destructive" });
         return;
     }
-     // Check for related customer transactions (implementation detail for later - for now, allow delete)
     const customerRef = doc(db, 'customers', customerId);
     try {
+        // TODO: Consider deleting sub-collection 'transactions' for this customer using a batch or Firebase Function
         await deleteDoc(customerRef);
         toast({ title: "تم حذف العميل", description: "تم حذف العميل بنجاح." });
     } catch (error) {
@@ -470,7 +530,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
   }, [toast]);
 
-  // Customer Transaction Handlers
   const handleOpenAddTransactionModal = (customer: Customer) => {
     setSelectedCustomerForTransaction(customer);
     setIsAddTransactionModalOpen(true);
@@ -491,17 +550,16 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       ...calculatedProfits,
       customerId: customerId,
       storeId: activeStore.id,
-      createdAt: serverTimestamp() as unknown as string, // Will be converted by Firestore
+      createdAt: serverTimestamp() as unknown as string, 
     };
     
     try {
       const customerTransactionsRef = collection(db, 'customers', customerId, 'transactions');
       await addDoc(customerTransactionsRef, transactionPayload);
       
-      // Update lastTransactionDate on the customer document
       const customerRef = doc(db, 'customers', customerId);
       await updateDoc(customerRef, {
-        lastTransactionDate: Timestamp.fromDate(new Date(transactionData.date)), // Store as Firestore Timestamp
+        lastTransactionDate: Timestamp.fromDate(new Date(transactionData.date)), 
         updatedAt: serverTimestamp()
       });
 
@@ -515,7 +573,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
   const inventoryItems = items; 
 
-  if (!isMounted || !activeStore || !currentUserPermissions) { 
+  if (!isMounted || !activeStore || !currentUserPermissions || !user) { 
     return (
       <div className="flex justify-center items-center min-h-screen">
         <div className="text-center">
@@ -524,7 +582,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
             <p className="mt-4 text-xl font-semibold text-foreground">
-                { !activeStore ? "الرجاء اختيار أو إنشاء متجر..." : "جاري تحميل لوحة التحكم..." }
+                { !user ? "جاري التحقق..." : !activeStore ? "الرجاء اختيار أو إنشاء متجر..." : "جاري تحميل لوحة التحكم..." }
             </p>
              <p className="text-sm text-muted-foreground">
                 إذا استغرق الأمر وقتًا طويلاً، تأكد من صحة تهيئة Firebase وقواعد الأمان والفهارس.
@@ -571,6 +629,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             <TabsContent value="inventory">
               <InventoryTabContent 
                 inventoryItems={inventoryItems}
+                customers={customers} // Pass customers to InventoryTabContent
                 onAddOrder={handleAddOrder}
                 onEditItem={handleEditItem} 
                 onSetStockToZero={handleSetItemStockToZero}
@@ -596,7 +655,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 onAddCustomer={handleAddCustomer}
                 onEditCustomer={handleEditCustomer}
                 onDeleteCustomer={handleDeleteCustomer}
-                onAddTransaction={handleOpenAddTransactionModal} // New prop
+                onAddTransaction={handleOpenAddTransactionModal} 
               />
             </TabsContent>
           )}
@@ -639,3 +698,4 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   );
 }
 
+    

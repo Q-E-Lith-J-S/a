@@ -3,7 +3,7 @@
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Item, Order, ItemPatchData } from '@/types';
+import type { Item, Order, ItemPatchData, Customer } from '@/types'; // Added Customer
 import InventoryItemCard from './inventory-item-card';
 import AddOrderModal from './add-order-modal';
 import EditItemModal from '../items/edit-item-modal';
@@ -16,13 +16,15 @@ import { PlusCircle, Warehouse, Search, XCircle } from 'lucide-react';
 
 interface InventoryTabContentProps {
   inventoryItems: Item[]; // All items from Firestore
-  onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalSalePrice'>) => void;
+  customers: Customer[]; // Added: list of customers for AddOrderModal
+  onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId' | 'recipientName'> & { recipientName?: string } ) => void;
   onEditItem: (itemId: string, itemData: ItemPatchData) => void;
   onSetStockToZero: (itemId: string) => void; 
 }
 
 export default function InventoryTabContent({ 
-  inventoryItems: allItems, // Renamed for clarity
+  inventoryItems: allItems, 
+  customers, // Destructure customers
   onAddOrder, 
   onEditItem,
   onSetStockToZero 
@@ -83,10 +85,6 @@ export default function InventoryTabContent({
   ].filter(Boolean).length;
 
   const displayedInventoryItems = useMemo(() => {
-    // Inventory tab usually shows items with quantity > 0, but filtering might change this perception.
-    // For now, we filter allItems and the card itself can show "0 in stock" if needed.
-    // Or, we could add an initial filter: item.quantityInStock > 0 if that's the fixed requirement.
-    // Let's filter allItems based on user criteria, and rely on card for 0 stock display.
     return allItems.filter(item => {
       const nameMatch = itemNameSearch ? item.name.toLowerCase().includes(itemNameSearch.toLowerCase()) : true;
       
@@ -227,6 +225,7 @@ export default function InventoryTabContent({
         isOpen={isAddOrderModalOpen}
         onClose={() => setIsAddOrderModalOpen(false)}
         inventoryItems={itemsAvailableForOrder}
+        customers={customers} // Pass customers list
         onAddOrder={onAddOrder}
       />
       <EditItemModal
@@ -246,3 +245,5 @@ export default function InventoryTabContent({
     </div>
   );
 }
+
+    

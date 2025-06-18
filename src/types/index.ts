@@ -40,38 +40,64 @@ export type FilterableDivisionStatus = OrderDivisionStatus | 'all';
 
 export type SalesFilterType = OrderStatus | OrderDivisionStatus | 'all';
 
+// This type is specifically for the status of the intermediary's sale to their final buyer
+export type CustomerTransactionStatus = 'قيد المعالجة' | 'تم التوصيل' | 'راجع';
+
+
 export interface Order {
   id: string; // Firestore document ID
-  storeId: string; // Added: ID of the store this order belongs to
-  customerName: string;
-  saleChannel: 'client' | 'customer';
-  totalSalePrice: number; // Final price after discount
-  calculatedTotalSalePrice: number; // Subtotal of items (priceAtSale * quantity) before overall discount
-  discountAmount?: number;
-  totalPurchaseCost: number; // Sum of (purchasePriceAtSale * quantity) for items
-  totalProfit: number; // totalSalePrice - totalPurchaseCost
-  phoneNumber?: string;
-  notes?: string;
-  deliveryStatus: OrderStatus;
-  divisionStatus: OrderDivisionStatus;
+  storeId: string;
+
+  // Details of who is receiving this order from the store
+  recipientName: string; // Can be a selected customer's name or a manually entered name
+  recipientPhone?: string;
+  // selectedCustomerId is set if an existing customer from the 'customers' collection is chosen
+  selectedCustomerId?: string; 
+
+  saleChannel: 'client' | 'customer'; // Determines pricing for items in THIS order
   items: OrderItem[];
-  createdAt: string; // ISO date string (converted from Firestore Timestamp on read)
+  
+  // Store's financials for this order
+  calculatedTotalItemSalePrice: number; // Sum of (item.priceAtSale * item.quantity) before overall discount
+  discountAmount?: number;
+  totalSalePrice: number; // Final price store charges the recipient (calculatedTotalItemSalePrice - discountAmount)
+  totalPurchaseCost: number; // Store's cost for items in this order
+  totalProfit: number; // Store's profit from this order (totalSalePrice - totalPurchaseCost)
+
+  deliveryStatus: OrderStatus; // Store's delivery status to the recipient
+  divisionStatus: OrderDivisionStatus;
+  notes?: string; // Store's notes for this order
+  createdAt: string; // ISO date string
+
+  // --- Fields for Intermediary Re-Sale (if selectedCustomerId is an intermediary and they resell this order) ---
+  isIntermediarySale?: boolean; // Flag: true if the selectedCustomer is reselling this order's contents
+  
+  // Details of the intermediary's sale to their final buyer
+  finalBuyerName?: string; 
+  finalBuyerPhone?: string;
+  finalBuyerAddress?: string;
+  intermediaryResalePrice?: number; // Total amount intermediary sells for to their final buyer
+  intermediaryDeliveryFee?: number; // Delivery fee intermediary charges their final buyer
+  intermediaryOrderStatus?: CustomerTransactionStatus; // Status of the intermediary's sale to their final buyer
+  // Intermediary's profit for this specific resale could be calculated as:
+  // intermediaryResalePrice - totalSalePrice (what they paid the store) - intermediaryDeliveryFee
 }
+
 
 // Data structure for editing an order, including potentially modified items
 export interface OrderEditFormData {
-  customerName: string;
-  phoneNumber?: string;
+  customerName: string; // This should likely be recipientName if we align
+  phoneNumber?: string;  // This should likely be recipientPhone
   notes?: string;
   discountAmount: number; 
-  items: OrderItem[]; // The new/modified list of items for the order
-  // saleChannel is part of the original order and needed for new item pricing
+  items: OrderItem[];
   saleChannel: 'client' | 'customer'; 
+  // TODO: Add intermediary fields to edit form if needed
 }
 
 export type OrderPatchData = {
-  customerName?: string;
-  phoneNumber?: string;
+  customerName?: string; // Should be recipientName
+  phoneNumber?: string;  // Should be recipientPhone
   notes?: string;
   discountAmount?: number;
 };
@@ -111,38 +137,36 @@ export interface Customer {
   region?: string; 
   createdAt: string; // ISO date string
   updatedAt?: string; // ISO date string
-  lastTransactionDate?: string; // ISO date string for the latest transaction
+  lastTransactionDate?: string; // ISO date string for the latest transaction (Order or CustomerTransaction)
 }
 
 export type CustomerFormData = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId' | 'lastTransactionDate'>;
 export type CustomerPatchData = Partial<Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId' | 'lastTransactionDate'>>;
 
 
-// Customer Transaction Interface (based on old system)
-export type CustomerTransactionStatus = 'قيد المعالجة' | 'تم التوصيل' | 'راجع';
-
+// Customer Transaction Interface (Now primarily for non-order based financial entries)
 export interface CustomerTransaction {
   id: string; // Firestore document ID
   customerId: string; // ID of the parent Customer document
   storeId: string; // ID of the store this transaction belongs to
 
-  itemCost: number; // تكلفة البند على التاجر
-  mySellingPriceToCustomer: number; // سعر بيع التاجر للعميل (الوسيط)
-  customerSellingPriceToBuyer: number; // سعر بيع العميل (الوسيط) للزبون النهائي
-  finalDeliveryFeeToBuyer: number; // رسوم التوصيل النهائية التي يدفعها الزبون النهائي
+  // Fields from the old system, representing direct financial interaction with customer
+  itemCost: number; // e.g. cost of a service provided, or base for a manual entry
+  mySellingPriceToCustomer: number; // Price charged to customer for this transaction
+  customerSellingPriceToBuyer: number; // Only if this transaction itself represents an intermediary sale (less common now)
+  finalDeliveryFeeToBuyer: number; // Only if this transaction itself represents an intermediary sale
 
   date: string; // ISO date string
   description?: string;
   
-  buyerName?: string; // اسم الزبون النهائي
-  buyerPhone?: string; // هاتف الزبون النهائي
-  buyerAddress?: string; // عنوان الزبون النهائي
-  orderStatus: CustomerTransactionStatus; // حالة الطلب مع الزبون النهائي
+  buyerName?: string; 
+  buyerPhone?: string; 
+  buyerAddress?: string; 
+  orderStatus: CustomerTransactionStatus; // Status if this transaction is an "order"
 
-  // Calculated fields (can be stored or calculated on the fly)
-  traderProfit: number; // ربح التاجر: mySellingPriceToCustomer - itemCost
-  customerProfit: number; // ربح العميل: customerSellingPriceToBuyer - mySellingPriceToCustomer - finalDeliveryFeeToBuyer
-  totalValueToBuyer: number; // القيمة الإجمالية على الزبون النهائي: customerSellingPriceToBuyer + finalDeliveryFeeToBuyer
+  traderProfit: number; 
+  customerProfit: number; 
+  totalValueToBuyer: number; 
   
   createdAt: string; // ISO date string for Firestore timestamp
 }
@@ -150,3 +174,4 @@ export interface CustomerTransaction {
 export type CustomerTransactionFormData = Omit<CustomerTransaction, 'id' | 'customerId' | 'storeId' | 'createdAt' | 'traderProfit' | 'customerProfit' | 'totalValueToBuyer'>;
 export type CustomerTransactionPatchData = Partial<CustomerTransactionFormData>;
 
+    
