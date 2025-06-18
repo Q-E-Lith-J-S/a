@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, Users, Search, XCircle, Pencil, Trash2, FilePlus2 } from 'lucide-react'; // Added FilePlus2
+import { Plus, Users, Search, XCircle, Pencil, Trash2, FilePlus2, Eye } from 'lucide-react'; // Added Eye
 import { Label } from '@/components/ui/label';
 
 interface CustomersTabContentProps {
@@ -20,7 +20,8 @@ interface CustomersTabContentProps {
   onAddCustomer: (customerData: CustomerFormData) => void;
   onEditCustomer: (customerId: string, customerData: CustomerPatchData) => void;
   onDeleteCustomer: (customerId: string) => void;
-  onAddTransaction: (customer: Customer) => void; // New prop for adding transaction
+  onAddTransaction: (customer: Customer) => void; 
+  onViewCustomerDetails: (customer: Customer) => void; // New prop for viewing details
 }
 
 export default function CustomersTabContent({
@@ -28,7 +29,8 @@ export default function CustomersTabContent({
   onAddCustomer,
   onEditCustomer,
   onDeleteCustomer,
-  onAddTransaction, // Destructure new prop
+  onAddTransaction, 
+  onViewCustomerDetails, // Destructure new prop
 }: CustomersTabContentProps) {
   const [isAddCustomerModalOpen, setIsAddCustomerModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
@@ -197,6 +199,9 @@ export default function CustomersTabContent({
                   </TableCell>
                   <TableCell>{customer.lastTransactionDate ? new Date(customer.lastTransactionDate).toLocaleDateString('ar-EG') : 'لا يوجد'}</TableCell>
                   <TableCell className="text-center whitespace-nowrap">
+                     <Button variant="ghost" size="icon" onClick={() => onViewCustomerDetails(customer)} title="عرض تفاصيل العميل" className="mr-1">
+                        <Eye className="h-5 w-5 text-purple-600" />
+                     </Button>
                      <Button variant="ghost" size="icon" onClick={() => onAddTransaction(customer)} title="إضافة معاملة للعميل" className="mr-1">
                       <FilePlus2 className="h-5 w-5 text-green-600" />
                     </Button>

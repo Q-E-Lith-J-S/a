@@ -91,9 +91,8 @@ export interface OrderEditFormData {
   notes?: string;
   discountAmount: number; 
   items: OrderItem[]; 
+  
   saleChannel: 'client' | 'customer'; 
-
-  // For editing intermediary client details if the saleChannel is 'client'
   selectedCustomerId?: string; 
   intermediaryClientName?: string; 
   intermediaryClientPhone?: string; 

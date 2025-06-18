@@ -9,6 +9,7 @@ import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
 import CustomersTabContent from '../customers/CustomersTabContent';
 import AddCustomerTransactionModal from '../customers/AddCustomerTransactionModal';
+import CustomerDetailsModal from '../customers/CustomerDetailsModal'; // Added
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext'; 
@@ -51,6 +52,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
   const [isAddTransactionModalOpen, setIsAddTransactionModalOpen] = useState(false);
   const [selectedCustomerForTransaction, setSelectedCustomerForTransaction] = useState<Customer | null>(null);
+
+  // State for CustomerDetailsModal
+  const [isCustomerDetailsModalOpen, setIsCustomerDetailsModalOpen] = useState(false);
+  const [selectedCustomerForDetails, setSelectedCustomerForDetails] = useState<Customer | null>(null);
+  const [customerTransactionsList, setCustomerTransactionsList] = useState<CustomerTransaction[]>([]);
+  const [customerOrdersAsClientList, setCustomerOrdersAsClientList] = useState<Order[]>([]);
+  const [isLoadingCustomerDetails, setIsLoadingCustomerDetails] = useState(false);
 
 
   useEffect(() => {
@@ -270,10 +278,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
         for (const orderItem of orderData.items) {
           calculatedTotalItemSalePrice += orderItem.priceAtSale * orderItem.quantity;
-          totalPurchaseCost += orderItem.purchasePriceAtSale * orderItem.quantity; 
           
           if (orderItem.isCustom || !orderItem.itemId) { 
-            updatedOrderItems.push({
+             totalPurchaseCost += orderItem.purchasePriceAtSale * orderItem.quantity;
+             updatedOrderItems.push({
                 itemName: orderItem.itemName,
                 quantity: orderItem.quantity,
                 priceAtSale: orderItem.priceAtSale,
@@ -285,6 +293,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             if (!inventoryItem) throw new Error(`المنتج ${orderItem.itemName} غير موجود في مخزون هذا المتجر.`);
             if (inventoryItem.quantityInStock < orderItem.quantity) throw new Error(`كمية ${orderItem.itemName} المطلوبة (${orderItem.quantity}) تتجاوز المتوفر (${inventoryItem.quantityInStock}).`);
             
+            totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
             const itemForFirestore: OrderItem = {
               itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice, isCustom: false,
             };
@@ -431,27 +440,27 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const currentOrderData = orderSnapshot.data() as Order;
         
         const newStockAdjustments = new Map<string, number>(); 
-        const allInventoryItemIds = new Set<string>();
-        currentOrderData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIds.add(i.itemId); });
-        formData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIds.add(i.itemId); });
+        const allInventoryItemIdsInEdit = new Set<string>();
+        currentOrderData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIdsInEdit.add(i.itemId); });
+        formData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIdsInEdit.add(i.itemId); });
 
-        for (const itemId of allInventoryItemIds) {
+        for (const itemId of allInventoryItemIdsInEdit) {
             const originalItem = currentOrderData.items.find(i => i.itemId === itemId && !i.isCustom);
             const updatedItem = formData.items.find(i => i.itemId === itemId && !i.isCustom);
             const diff = (originalItem?.quantity || 0) - (updatedItem?.quantity || 0);
             if (diff !== 0) newStockAdjustments.set(itemId, diff);
         }
 
-        const itemRefsToFetchDetails = Array.from(newStockAdjustments.entries()).filter(([, change]) => change < 0).map(([itemId]) => itemId);
-        const itemDetailsMap = new Map<string, Item>();
-        if (itemRefsToFetchDetails.length > 0) {
-            const itemDocs = await Promise.all(itemRefsToFetchDetails.map(id => transaction.get(doc(db, 'items', id))));
-            itemDocs.forEach(itemDoc => { if(itemDoc.exists() && itemDoc.data()?.storeId === activeStore.id) itemDetailsMap.set(itemDoc.id, { id: itemDoc.id, ...itemDoc.data() } as Item); });
+        const itemRefsToFetchDetailsForDeduction = Array.from(newStockAdjustments.entries()).filter(([, change]) => change < 0).map(([itemId]) => itemId);
+        const itemDetailsMapForDeduction = new Map<string, Item>();
+        if (itemRefsToFetchDetailsForDeduction.length > 0) {
+            const itemDocs = await Promise.all(itemRefsToFetchDetailsForDeduction.map(id => transaction.get(doc(db, 'items', id))));
+            itemDocs.forEach(itemDoc => { if(itemDoc.exists() && itemDoc.data()?.storeId === activeStore.id) itemDetailsMapForDeduction.set(itemDoc.id, { id: itemDoc.id, ...itemDoc.data() } as Item); });
         }
 
         for (const [itemId, change] of newStockAdjustments.entries()) {
           if (change < 0) { 
-            const itemToDeduct = itemDetailsMap.get(itemId) ?? items.find(i => i.id === itemId);
+            const itemToDeduct = itemDetailsMapForDeduction.get(itemId) ?? items.find(i => i.id === itemId);
             if (!itemToDeduct || itemToDeduct.storeId !== activeStore.id) throw new Error(`المنتج ${itemId} غير موجود أو لا يتبع لهذا المتجر.`);
             if (itemToDeduct.quantityInStock < Math.abs(change)) throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب إضافته للطلب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
           }
@@ -518,27 +527,19 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         transaction.update(orderRef, orderUpdatePayload);
         newStockAdjustments.forEach((change, itemId) => transaction.update(doc(db, 'items', itemId), { quantityInStock: increment(change) }));
 
-        // Update lastTransactionDate for the newly selected/confirmed client, or original if unchanged
-        const clientToUpdateId = formData.saleChannel === 'client' ? formData.selectedCustomerId : null;
-        const originalClientId = currentOrderData.saleChannel === 'client' ? currentOrderData.selectedCustomerId : null;
+        const newSelectedClientId = formData.saleChannel === 'client' ? formData.selectedCustomerId : null;
+        const originalSelectedClientId = currentOrderData.saleChannel === 'client' ? currentOrderData.selectedCustomerId : null;
 
-        if (clientToUpdateId && clientToUpdateId !== originalClientId) {
-             // New client selected or client added where there was none
-            const customerRef = doc(db, 'customers', clientToUpdateId);
-            transaction.update(customerRef, { 
-                lastTransactionDate: serverTimestamp(),
-                updatedAt: serverTimestamp()
-            });
-             // If there was an original client and it's different, we might need to re-evaluate its lastTransactionDate (complex, skip for now)
-        } else if (clientToUpdateId && clientToUpdateId === originalClientId) {
-            // Client remained the same, still update their lastTransactionDate if order date implies it's the latest
-             const customerRef = doc(db, 'customers', clientToUpdateId);
-             transaction.update(customerRef, { 
-                lastTransactionDate: serverTimestamp(), // Or use order's creation date if more appropriate
-                updatedAt: serverTimestamp()
-            });
+        if (newSelectedClientId && newSelectedClientId !== originalSelectedClientId) {
+            const newCustomerRef = doc(db, 'customers', newSelectedClientId);
+            transaction.update(newCustomerRef, { lastTransactionDate: serverTimestamp(), updatedAt: serverTimestamp() });
+            // If original client existed and is different, its lastTransactionDate is not re-evaluated here to find previous transaction.
+        } else if (newSelectedClientId && newSelectedClientId === originalSelectedClientId) {
+             const customerRef = doc(db, 'customers', newSelectedClientId);
+             transaction.update(customerRef, { lastTransactionDate: serverTimestamp(), updatedAt: serverTimestamp() });
         }
-        // If client was removed (switched from client to customer channel), no specific update to old client's lastTransactionDate here
+        // If a client was removed (switched from client to direct customer), no update to old client here.
+        // If a client was added where there was none before, handled by the first `if` case.
 
       });
       toast({ title: "تم تعديل الطلب", description: `تم تعديل الطلب #${orderId.substring(0, 6)}.` });
@@ -733,6 +734,49 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
   }, [toast, activeStore.id]);
 
+  const handleViewCustomerDetails = useCallback(async (customer: Customer) => {
+    if (!activeStore.id) return;
+    setSelectedCustomerForDetails(customer);
+    setIsCustomerDetailsModalOpen(true);
+    setIsLoadingCustomerDetails(true);
+    setCustomerTransactionsList([]);
+    setCustomerOrdersAsClientList([]);
+
+    try {
+      // Fetch standalone transactions
+      const transactionsRef = collection(db, 'customers', customer.id, 'transactions');
+      const transactionsQuery = query(transactionsRef, where('storeId', '==', activeStore.id), orderBy('date', 'desc'));
+      const transactionsSnapshot = await getDocs(transactionsQuery);
+      const fetchedTransactions = transactionsSnapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data(),
+        createdAt: (docSnap.data().createdAt as Timestamp)?.toDate().toISOString(),
+      } as CustomerTransaction));
+      setCustomerTransactionsList(fetchedTransactions);
+
+      // Fetch orders where this customer was the selectedCustomerId
+      const ordersRef = collection(db, 'orders');
+      const ordersQuery = query(ordersRef, 
+        where('storeId', '==', activeStore.id), 
+        where('selectedCustomerId', '==', customer.id),
+        orderBy('createdAt', 'desc')
+      );
+      const ordersSnapshot = await getDocs(ordersQuery);
+      const fetchedOrders = ordersSnapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data(),
+        createdAt: (docSnap.data().createdAt as Timestamp)?.toDate().toISOString(),
+      } as Order));
+      setCustomerOrdersAsClientList(fetchedOrders);
+
+    } catch (error) {
+      console.error("Error fetching customer details:", error);
+      toast({ title: "خطأ في جلب تفاصيل العميل", description: (error as Error).message, variant: "destructive" });
+    } finally {
+      setIsLoadingCustomerDetails(false);
+    }
+  }, [activeStore.id, toast]);
+
 
   const inventoryItems = items; 
 
@@ -820,6 +864,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 onEditCustomer={handleEditCustomer}
                 onDeleteCustomer={handleDeleteCustomer}
                 onAddTransaction={handleOpenAddTransactionModal} 
+                onViewCustomerDetails={handleViewCustomerDetails} // Pass handler
               />
             </TabsContent>
           )}
@@ -858,6 +903,22 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             onAddTransaction={handleAddCustomerTransaction}
         />
        )}
+       {isCustomerDetailsModalOpen && ( // Render CustomerDetailsModal
+        <CustomerDetailsModal
+          isOpen={isCustomerDetailsModalOpen}
+          onClose={() => {
+            setIsCustomerDetailsModalOpen(false);
+            setSelectedCustomerForDetails(null);
+            setCustomerTransactionsList([]);
+            setCustomerOrdersAsClientList([]);
+          }}
+          customer={selectedCustomerForDetails}
+          transactions={customerTransactionsList}
+          ordersAsClient={customerOrdersAsClientList}
+          isLoading={isLoadingCustomerDetails}
+        />
+       )}
     </div>
   );
 }
+
