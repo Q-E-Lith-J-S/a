@@ -30,7 +30,7 @@ import {
   deleteDoc,
   getDoc,
   runTransaction,
-  deleteField // Import deleteField
+  deleteField 
 } from 'firebase/firestore';
 import { AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
@@ -131,9 +131,17 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         return;
     }
     const itemPayload: Record<string, any> = { ...itemData, storeId: activeStore.id, quantityInStock: 0, createdAt: serverTimestamp() };
-    if (itemData.imageUrl === '') delete itemPayload.imageUrl;
-    if (itemData.measurements === '') delete itemPayload.measurements;
-    if (itemData.notes === '') delete itemPayload.notes;
+    if (itemData.imageUrl === '' || itemData.imageUrl === undefined) itemPayload.imageUrl = deleteField();
+    if (itemData.measurements === '' || itemData.measurements === undefined) itemPayload.measurements = deleteField();
+    if (itemData.notes === '' || itemData.notes === undefined) itemPayload.notes = deleteField();
+    
+    // Clean up any remaining undefined fields explicitly
+    Object.keys(itemPayload).forEach(key => {
+        if (itemPayload[key] === undefined) {
+             itemPayload[key] = deleteField();
+        }
+    });
+
     try {
       await addDoc(collection(db, 'items'), itemPayload);
     } catch (error) {
@@ -157,6 +165,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     
     if (patchPayload.notes === '') patchPayload.notes = deleteField();
     else if (patchPayload.notes === undefined) delete patchPayload.notes;
+
+    // Clean up any remaining undefined fields explicitly
+    Object.keys(patchPayload).forEach(key => {
+        if (patchPayload[key] === undefined) {
+            patchPayload[key] = deleteField();
+        }
+    });
 
     try {
         await updateDoc(itemRef, patchPayload);
@@ -272,29 +287,36 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const finalOrderDataForFirestore: Partial<Order> & {storeId: string, createdAt: any} = {
           storeId: activeStore.id,
           recipientName: orderData.recipientName,
-          recipientPhone: orderData.recipientPhone || undefined,
-          selectedCustomerId: orderData.selectedCustomerId || undefined,
+          // recipientPhone handled below by deleteField if undefined
+          // selectedCustomerId handled below by deleteField if undefined
           saleChannel: orderData.saleChannel,
           items: updatedOrderItems,
           calculatedTotalItemSalePrice,
-          discountAmount: orderData.discountAmount || undefined,
+          // discountAmount handled below by deleteField if undefined
           totalSalePrice: finalTotalSalePrice,
           totalPurchaseCost,
           totalProfit,
           deliveryStatus: orderData.deliveryStatus,
           divisionStatus: orderData.divisionStatus || 'not_divided',
-          notes: orderData.notes || undefined,
+          // notes handled below by deleteField if undefined
           createdAt: serverTimestamp(), 
           isIntermediarySale: orderData.isIntermediarySale,
         };
+        
+        // Assign optional fields or deleteField if they are undefined/empty
+        finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone || deleteField();
+        finalOrderDataForFirestore.selectedCustomerId = orderData.selectedCustomerId || deleteField();
+        finalOrderDataForFirestore.discountAmount = orderData.discountAmount || deleteField();
+        finalOrderDataForFirestore.notes = orderData.notes || deleteField();
+
 
         if (orderData.isIntermediarySale) {
-            finalOrderDataForFirestore.finalBuyerName = orderData.finalBuyerName || undefined;
-            finalOrderDataForFirestore.finalBuyerPhone = orderData.finalBuyerPhone || undefined;
-            finalOrderDataForFirestore.finalBuyerAddress = orderData.finalBuyerAddress || undefined;
-            finalOrderDataForFirestore.intermediaryResalePrice = orderData.intermediaryResalePrice;
-            finalOrderDataForFirestore.intermediaryDeliveryFee = orderData.intermediaryDeliveryFee;
-            finalOrderDataForFirestore.intermediaryOrderStatus = orderData.intermediaryOrderStatus;
+            finalOrderDataForFirestore.finalBuyerName = orderData.finalBuyerName || deleteField();
+            finalOrderDataForFirestore.finalBuyerPhone = orderData.finalBuyerPhone || deleteField();
+            finalOrderDataForFirestore.finalBuyerAddress = orderData.finalBuyerAddress || deleteField();
+            finalOrderDataForFirestore.intermediaryResalePrice = orderData.intermediaryResalePrice; // Keep as is, assuming it's required if isIntermediarySale is true
+            finalOrderDataForFirestore.intermediaryDeliveryFee = orderData.intermediaryDeliveryFee; // Keep as is
+            finalOrderDataForFirestore.intermediaryOrderStatus = orderData.intermediaryOrderStatus; // Keep as is
         } else {
              finalOrderDataForFirestore.finalBuyerName = deleteField();
              finalOrderDataForFirestore.finalBuyerPhone = deleteField();
@@ -302,12 +324,14 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
              finalOrderDataForFirestore.intermediaryResalePrice = deleteField();
              finalOrderDataForFirestore.intermediaryDeliveryFee = deleteField();
              finalOrderDataForFirestore.intermediaryOrderStatus = deleteField();
+             finalOrderDataForFirestore.isIntermediarySale = deleteField(); // If not an intermediary sale, remove the flag too
         }
-        // Remove undefined fields before saving
+        
+        // Final cleanup for any remaining explicit undefined (should be mostly handled by || deleteField() above)
         Object.keys(finalOrderDataForFirestore).forEach(key => {
             const typedKey = key as keyof typeof finalOrderDataForFirestore;
             if (finalOrderDataForFirestore[typedKey] === undefined) {
-                delete finalOrderDataForFirestore[typedKey];
+                (finalOrderDataForFirestore as Record<string, any>)[typedKey] = deleteField();
             }
         });
 
@@ -318,7 +342,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           if (oi.itemId) batch.update(doc(db, 'items', oi.itemId), { quantityInStock: increment(-oi.quantity) });
         });
 
-        if (orderData.selectedCustomerId) {
+        if (orderData.selectedCustomerId) { // This check is fine, as selectedCustomerId would be undefined if not applicable
             const customerRef = doc(db, 'customers', orderData.selectedCustomerId);
             batch.update(customerRef, { 
                 lastTransactionDate: serverTimestamp(),
@@ -423,24 +447,23 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const newTotalSalePrice = newCalculatedTotalItemSalePrice - formData.discountAmount;
         const newTotalProfit = newTotalSalePrice - newTotalPurchaseCost;
 
-        const orderUpdatePayload: Partial<Order> = {
+        const orderUpdatePayload: Record<string, any> = { // Use Record<string, any> for flexibility with deleteField
           recipientName: formData.customerName, 
-          recipientPhone: formData.phoneNumber || undefined,
-          notes: formData.notes || undefined, 
+          recipientPhone: formData.phoneNumber || deleteField(),
+          notes: formData.notes || deleteField(), 
           items: formData.items, 
-          discountAmount: formData.discountAmount || undefined, 
+          discountAmount: formData.discountAmount > 0 ? formData.discountAmount : deleteField(), 
           calculatedTotalItemSalePrice: newCalculatedTotalItemSalePrice,
           totalSalePrice: newTotalSalePrice, 
           totalPurchaseCost: newTotalPurchaseCost, 
           totalProfit: newTotalProfit,
-          saleChannel: formData.saleChannel, // Persist edited sale channel
+          saleChannel: formData.saleChannel, 
         };
         
-        // Remove undefined fields before saving
+        // Clean up any remaining undefined fields explicitly
         Object.keys(orderUpdatePayload).forEach(key => {
-            const typedKey = key as keyof typeof orderUpdatePayload;
-            if (orderUpdatePayload[typedKey] === undefined) {
-                delete orderUpdatePayload[typedKey];
+            if (orderUpdatePayload[key] === undefined) {
+                orderUpdatePayload[key] = deleteField();
             }
         });
 
@@ -513,6 +536,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (customerPayload.address === undefined || customerPayload.address === '') customerPayload.address = deleteField();
     if (customerPayload.deliveryType === undefined || customerPayload.deliveryType === '') customerPayload.deliveryType = deleteField();
     if (customerPayload.region === undefined || customerPayload.region === '') customerPayload.region = deleteField();
+    
+    // Clean up any remaining undefined fields explicitly
+    Object.keys(customerPayload).forEach(key => {
+        if (customerPayload[key] === undefined) {
+             customerPayload[key] = deleteField();
+        }
+    });
 
     try {
       await addDoc(collection(db, 'customers'), customerPayload);
@@ -598,7 +628,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       createdAt: serverTimestamp(), 
     };
 
-    // Ensure optional fields are removed if empty/undefined before saving
     const finalPayload: Record<string, any> = {...transactionPayload};
     if (finalPayload.description === undefined || finalPayload.description === '') finalPayload.description = deleteField();
     if (finalPayload.buyerName === undefined || finalPayload.buyerName === '') finalPayload.buyerName = deleteField();
