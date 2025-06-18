@@ -3,7 +3,7 @@
 
 import type React from 'react';
 import { useState, type FormEvent, useEffect, useCallback, useMemo } from 'react';
-import type { Order, OrderItem, Item, OrderEditFormData } from '@/types';
+import type { Order, OrderItem, Item, OrderEditFormData, Customer } from '@/types'; 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -27,14 +27,20 @@ interface EditOrderModalProps {
 }
 
 interface EditableOrderItem extends OrderItem {
-  originalQuantityForStockCalculation?: number; // Qty of this item in the order when modal opened
-  maxInventoryQuantity?: number; // Current stock of this item in inventory
+  originalQuantityForStockCalculation?: number; 
+  maxInventoryQuantity?: number; 
 }
 
 export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, inventoryItems }: EditOrderModalProps) {
   const { toast } = useToast();
-  const [recipientName, setRecipientName] = useState(''); 
-  const [recipientPhone, setRecipientPhone] = useState(''); 
+  
+  const [finalBuyerNameInput, setFinalBuyerNameInput] = useState(''); 
+  const [finalBuyerPhoneInput, setFinalBuyerPhoneInput] = useState(''); 
+  
+  const [intermediaryClientNameInput, setIntermediaryClientNameInput] = useState('');
+  const [intermediaryClientPhoneInput, setIntermediaryClientPhoneInput] = useState('');
+
+
   const [notes, setNotes] = useState('');
   const [discountAmountInput, setDiscountAmountInput] = useState('0');
   const [editedItems, setEditedItems] = useState<EditableOrderItem[]>([]);
@@ -44,7 +50,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
   const [manualTotalSalePriceInput, setManualTotalSalePriceInput] = useState('');
 
-  // Custom Product Input State for Edit Modal
   const [showCustomProductFormEdit, setShowCustomProductFormEdit] = useState(false);
   const [customProductNameEdit, setCustomProductNameEdit] = useState('');
   const [customProductPurchasePriceEdit, setCustomProductPurchasePriceEdit] = useState('');
@@ -55,8 +60,12 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
   useEffect(() => {
     if (order && isOpen) {
-      setRecipientName(order.recipientName || ''); 
-      setRecipientPhone(order.recipientPhone || ''); 
+      setFinalBuyerNameInput(order.finalBuyerName || order.customerName || ''); // Fallback for old data
+      setFinalBuyerPhoneInput(order.finalBuyerPhone || order.phoneNumber || ''); // Fallback for old data
+      
+      setIntermediaryClientNameInput(order.recipientName || ''); 
+      setIntermediaryClientPhoneInput(order.recipientPhone || ''); 
+
       setSaleChannel(order.saleChannel);
       setNotes(order.notes || '');
       setDiscountAmountInput(order.discountAmount?.toString() || '0');
@@ -72,8 +81,10 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
       setEditedItems(initialEditableItems);
       
     } else if (!isOpen) {
-      setRecipientName('');
-      setRecipientPhone('');
+      setFinalBuyerNameInput('');
+      setFinalBuyerPhoneInput('');
+      setIntermediaryClientNameInput('');
+      setIntermediaryClientPhoneInput('');
       setNotes('');
       setDiscountAmountInput('0');
       setEditedItems([]);
@@ -118,7 +129,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         purchasePriceAtSale: itemToAdd.purchasePrice,
         imageUrl: itemToAdd.imageUrl,
         isCustom: false,
-        originalQuantityForStockCalculation: 0, // New item, was not in order before
+        originalQuantityForStockCalculation: 0, 
         maxInventoryQuantity: itemToAdd.quantityInStock,
       }]);
       setProductComboboxValueEdit("");
@@ -146,7 +157,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
       priceAtSale: salePrice,
       purchasePriceAtSale: purchasePrice,
       isCustom: true,
-      originalQuantityForStockCalculation: 0, // New custom item
+      originalQuantityForStockCalculation: 0, 
     }]);
     
     setCustomProductNameEdit('');
@@ -162,7 +173,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
   const handleQuantityChange = (index: number, newQuantityStr: string) => {
     const newQuantity = parseInt(newQuantityStr);
-    if (isNaN(newQuantity) || newQuantity < 0) return; // Prevent invalid input
+    if (isNaN(newQuantity) || newQuantity < 0) return; 
 
     setEditedItems(prev => prev.map((p, i) => {
       if (i === index) {
@@ -176,7 +187,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         return { ...p, quantity: updatedQuantity };
       }
       return p;
-    }).filter(p => p.quantity > 0 || (p.itemId && editedItems[index]?.itemId === p.itemId) ) // Keep item if quantity is being edited to 0 for now
+    }).filter(p => p.quantity > 0 || (p.itemId && editedItems[index]?.itemId === p.itemId) ) 
     ); 
   };
   
@@ -184,16 +195,20 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     return items.filter(p => p.quantity > 0);
   }
 
-  const handleSaleChannelChange = (value: 'client' | 'customer') => {
+  const handleSaleChannelChangeEdit = (value: 'client' | 'customer') => {
     setSaleChannel(value);
     setEditedItems(prev => prev.map(p => {
-        if (p.isCustom) return p; // Don't change price of custom items
+        if (p.isCustom) return p; 
         const inventoryItem = inventoryItems.find(item => item.id === p.itemId);
         if (inventoryItem) {
             return { ...p, priceAtSale: value === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice };
         }
         return p;
     }));
+    if (value === 'customer') {
+      setIntermediaryClientNameInput('');
+      setIntermediaryClientPhoneInput('');
+    }
   };
 
 
@@ -203,20 +218,20 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
     const finalItemsForOrder = finalQuantityCleanup(editedItems).map(({maxInventoryQuantity, originalQuantityForStockCalculation, ...itemData}) => itemData);
 
-    if (!recipientName || finalItemsForOrder.length === 0) {
+    if (!finalBuyerNameInput || finalItemsForOrder.length === 0) {
       toast({
         title: "خطأ في الإدخال",
-        description: "اسم المستلم مطلوب ويجب أن يحتوي الطلب على منتج واحد على الأقل.",
+        description: "اسم مستلم الطلب النهائي مطلوب ويجب أن يحتوي الطلب على منتج واحد على الأقل.",
         variant: "destructive",
       });
       return;
     }
-     if (recipientPhone.trim() && !/^07[0-9]{9,}$/.test(recipientPhone.trim())) {
-        toast({
-            title: "خطأ في رقم الهاتف",
-            description: "الرجاء إدخال رقم هاتف عراقي صالح (يبدأ بـ 07 ويتكون من 11 رقماً).",
-            variant: "destructive"
-        });
+     if (finalBuyerPhoneInput.trim() && !/^07[0-9]{9,}$/.test(finalBuyerPhoneInput.trim())) {
+        toast({ title: "خطأ في رقم هاتف المستلم النهائي", description: "الرجاء إدخال رقم هاتف عراقي صالح.", variant: "destructive"});
+        return;
+    }
+    if (intermediaryClientPhoneInput.trim() && !/^07[0-9]{9,}$/.test(intermediaryClientPhoneInput.trim())) {
+        toast({ title: "خطأ في رقم هاتف العميل الوسيط", description: "الرجاء إدخال رقم هاتف عراقي صالح.", variant: "destructive"});
         return;
     }
     
@@ -227,13 +242,18 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     }
 
     const formData: OrderEditFormData = {
-      customerName: recipientName, 
-      phoneNumber: recipientPhone || undefined, 
+      customerName: finalBuyerNameInput, 
+      phoneNumber: finalBuyerPhoneInput || undefined, 
       notes: notes || undefined,
       discountAmount: parsedDiscount,
       items: finalItemsForOrder,
       saleChannel: saleChannel, 
     };
+    
+    if(saleChannel === 'client') {
+        formData.intermediaryClientName = intermediaryClientNameInput || undefined;
+        formData.intermediaryClientPhone = intermediaryClientPhoneInput || undefined;
+    }
 
     onEditOrder(order.id, formData);
     onClose(); 
@@ -259,25 +279,39 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         </DialogHeader>
         <ScrollArea className="max-h-[calc(90vh-250px)] p-1">
             <form onSubmit={handleSubmit} className="grid gap-4 py-4" id="editOrderFormInternal">
+            
             <div>
-                <Label htmlFor="edit-recipientName">اسم المستلم <span className="text-red-500">*</span></Label>
-                <Input id="edit-recipientName" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} required />
+                <Label htmlFor="edit-finalBuyerName">اسم مستلم الطلب النهائي <span className="text-red-500">*</span></Label>
+                <Input id="edit-finalBuyerName" value={finalBuyerNameInput} onChange={(e) => setFinalBuyerNameInput(e.target.value)} required />
+            </div>
+            <div>
+                <Label htmlFor="edit-finalBuyerPhone">هاتف مستلم الطلب النهائي (اختياري)</Label>
+                <Input id="edit-finalBuyerPhone" type="tel" value={finalBuyerPhoneInput} onChange={(e) => setFinalBuyerPhoneInput(e.target.value)} placeholder="مثال: 07xxxxxxxxx"/>
             </div>
 
-            <div>
-                <Label htmlFor="edit-recipientPhone">رقم الهاتف (اختياري)</Label>
-                <Input id="edit-recipientPhone" type="tel" value={recipientPhone} onChange={(e) => setRecipientPhone(e.target.value)} placeholder="مثال: 07xxxxxxxxx"/>
-            </div>
              <div>
                 <Label htmlFor="edit-saleChannel">جهة البيع (لتسعير المنتجات) <span className="text-red-500">*</span></Label>
-                <Select dir="rtl" value={saleChannel} onValueChange={handleSaleChannelChange}>
+                <Select dir="rtl" value={saleChannel} onValueChange={handleSaleChannelChangeEdit}>
                 <SelectTrigger id="edit-saleChannel"><SelectValue placeholder="اختر جهة البيع" /></SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="customer">زبون (سعر الزبون)</SelectItem>
-                    <SelectItem value="client">عميل (سعر العميل)</SelectItem>
+                    <SelectItem value="customer">زبون مباشر (سعر الزبون)</SelectItem>
+                    <SelectItem value="client">عميل وسيط (سعر العميل)</SelectItem>
                 </SelectContent>
                 </Select>
             </div>
+            
+            {saleChannel === 'client' && (
+                <>
+                    <div>
+                        <Label htmlFor="edit-intermediaryClientName">اسم العميل الوسيط (اختياري)</Label>
+                        <Input id="edit-intermediaryClientName" value={intermediaryClientNameInput} onChange={(e) => setIntermediaryClientNameInput(e.target.value)} />
+                    </div>
+                    <div>
+                        <Label htmlFor="edit-intermediaryClientPhone">هاتف العميل الوسيط (اختياري)</Label>
+                        <Input id="edit-intermediaryClientPhone" type="tel" value={intermediaryClientPhoneInput} onChange={(e) => setIntermediaryClientPhoneInput(e.target.value)} placeholder="مثال: 07xxxxxxxxx"/>
+                    </div>
+                </>
+            )}
 
 
             <div>
@@ -285,7 +319,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                 <Textarea id="edit-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
             
-            {/* Products Section */}
+            
             <div className="border border-border rounded-lg p-4 bg-muted/50 space-y-3 mt-2">
                 <h4 className="text-md font-semibold">المنتجات في الطلب <span className="text-red-500">*</span></h4>
                 {editedItems.length === 0 && <p className="text-sm text-muted-foreground">لا توجد منتجات في الطلب.</p>}
@@ -311,7 +345,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                 </div>
                 ))}
                 
-                {/* Add Inventory Product */}
+                
                 <div className="mt-2">
                     <Label htmlFor="product-combobox-edit">إضافة منتج من المخزون</Label>
                     <Popover open={productComboboxOpenEdit} onOpenChange={setProductComboboxOpenEdit}>
@@ -341,7 +375,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                     </Popover>
                 </div>
 
-                {/* Add Custom Product */}
+                
                 <div className="mt-3">
                     <Button type="button" variant="outline" onClick={() => setShowCustomProductFormEdit(!showCustomProductFormEdit)} className="w-full">
                         <PackagePlus className="ms-2 h-4 w-4" />
@@ -409,4 +443,5 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 }
 
     
+
 

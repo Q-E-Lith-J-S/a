@@ -71,12 +71,27 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
         </DialogHeader>
         <ScrollArea className="max-h-[calc(90vh-250px)] p-1">
           <div className="space-y-4 text-sm text-foreground p-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 p-4 bg-muted/50 rounded-lg">
-              <p><strong>اسم المستلم:</strong> {order.recipientName}</p>
-              <p><strong>جهة البيع:</strong> {order.saleChannel === 'client' ? 'عميل' : 'زبون'}</p>
-              <p><strong>رقم هاتف المستلم:</strong> {order.recipientPhone || 'غير متوفر'}</p>
-              {order.selectedCustomerId && <p><strong>معرف العميل المختار:</strong> <span className="text-xs font-mono">{order.selectedCustomerId}</span></p>}
-              <p className="md:col-span-2"><strong>ملاحظات المتجر:</strong> {order.notes || 'لا يوجد'}</p>
+            
+            <div className="p-4 bg-muted/30 rounded-lg space-y-2">
+                <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">معلومات مستلم الطلب النهائي:</h4>
+                <p><strong>الاسم:</strong> {order.finalBuyerName || order.customerName}</p> {/* Fallback to customerName for old data */}
+                <p><strong>الهاتف:</strong> {order.finalBuyerPhone || order.phoneNumber || 'غير متوفر'}</p> {/* Fallback for old data */}
+                <p><strong>العنوان:</strong> {order.finalBuyerAddress || 'غير متوفر'}</p>
+            </div>
+            
+            {order.saleChannel === 'client' && (
+                 <div className="p-4 bg-muted/40 rounded-lg space-y-2">
+                    <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">معلومات العميل الوسيط:</h4>
+                    <p><strong>اسم العميل الوسيط:</strong> {order.recipientName || 'غير محدد'}</p>
+                    <p><strong>هاتف العميل الوسيط:</strong> {order.recipientPhone || 'غير متوفر'}</p>
+                    {order.selectedCustomerId && <p><strong>معرف العميل المختار:</strong> <span className="text-xs font-mono">{order.selectedCustomerId}</span></p>}
+                 </div>
+            )}
+            
+            <div className="p-4 bg-muted/50 rounded-lg space-y-2">
+                <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">معلومات الطلب العامة:</h4>
+                <p><strong>جهة البيع الأصلية:</strong> {order.saleChannel === 'client' ? 'عميل وسيط' : 'زبون مباشر'}</p>
+                 <p className="md:col-span-2"><strong>ملاحظات المتجر:</strong> {order.notes || 'لا يوجد'}</p>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 p-4 bg-accent/20 rounded-lg">
@@ -94,10 +109,8 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
 
             {order.isIntermediarySale && order.saleChannel === 'client' && (
               <div className="mt-6 p-4 border-t border-blue-200 bg-blue-50 rounded-lg space-y-2">
-                <h4 className="text-md font-bold text-blue-700">تفاصيل إعادة بيع الوسيط:</h4>
-                <p><strong>اسم المشتري النهائي:</strong> {order.finalBuyerName || 'غير محدد'}</p>
-                <p><strong>هاتف المشتري النهائي:</strong> {order.finalBuyerPhone || 'غير محدد'}</p>
-                <p><strong>عنوان المشتري النهائي:</strong> {order.finalBuyerAddress || 'غير محدد'}</p>
+                <h4 className="text-md font-bold text-blue-700">تفاصيل إعادة بيع الوسيط (للزبون النهائي):</h4>
+                {/* finalBuyerName, Phone, Address are already shown above in their own section */}
                 <p><strong>سعر بيع الوسيط للنهائي:</strong> {(order.intermediaryResalePrice || 0).toLocaleString()} د.ع</p>
                 <p><strong>رسوم توصيل الوسيط:</strong> {(order.intermediaryDeliveryFee || 0).toLocaleString()} د.ع</p>
                 <p><strong>حالة طلب الوسيط مع النهائي:</strong> {order.intermediaryOrderStatus ? endBuyerOrderStatusTextMap[order.intermediaryOrderStatus] : 'غير محدد'}</p>
@@ -150,4 +163,5 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
 }
 
     
+
 
