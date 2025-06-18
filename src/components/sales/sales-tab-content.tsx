@@ -3,7 +3,7 @@
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, Item, OrderEditFormData } from '@/types';
+import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, Item, OrderEditFormData, Customer } from '@/types'; // Added Customer
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
 import EditOrderModal from './edit-order-modal'; 
@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 interface SalesTabContentProps {
   orders: Order[];
   inventoryItems: Item[]; 
+  customers: Customer[]; // Added for EditOrderModal client selection
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
   onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
   onDeleteOrder: (orderId: string) => void;
@@ -53,6 +54,7 @@ const filterableDivisionStatusTextMap: Record<FilterableDivisionStatus, string> 
 export default function SalesTabContent({ 
   orders, 
   inventoryItems,
+  customers, // Destructure customers
   onUpdateOrderStatus, 
   onUpdateOrderDivisionStatus,
   onDeleteOrder,
@@ -124,8 +126,8 @@ export default function SalesTabContent({
 
   const getActiveFilterDisplayNames = () => {
     const names = [];
-    if (finalBuyerNameSearch) names.push(`اسم المستلم: ${finalBuyerNameSearch}`);
-    if (finalBuyerPhoneSearch) names.push(`هاتف المستلم: ${finalBuyerPhoneSearch}`);
+    if (finalBuyerNameSearch) names.push(`اسم المستلم النهائي: ${finalBuyerNameSearch}`);
+    if (finalBuyerPhoneSearch) names.push(`هاتف المستلم النهائي: ${finalBuyerPhoneSearch}`);
     if (orderIdSearch) names.push(`معرف الطلب: ${orderIdSearch}`);
     if (deliveryFilter !== 'all') names.push(`التوصيل: ${filterableStatusTextMap[deliveryFilter]}`);
     if (divisionFilter !== 'all') names.push(`التقسيم: ${filterableDivisionStatusTextMap[divisionFilter]}`);
@@ -134,8 +136,8 @@ export default function SalesTabContent({
 
   const displayedOrders = useMemo(() => {
     return orders.filter(order => {
-      const nameToSearch = order.finalBuyerName || ''; // Always use finalBuyerName
-      const phoneToSearch = order.finalBuyerPhone || ''; // Always use finalBuyerPhone
+      const nameToSearch = order.finalBuyerName || ''; 
+      const phoneToSearch = order.finalBuyerPhone || ''; 
 
       const finalBuyerNameMatch = finalBuyerNameSearch ? nameToSearch.toLowerCase().includes(finalBuyerNameSearch.toLowerCase()) : true;
       const finalBuyerPhoneMatch = finalBuyerPhoneSearch ? phoneToSearch.includes(finalBuyerPhoneSearch) : true;
@@ -185,11 +187,11 @@ export default function SalesTabContent({
                 <div className="grid gap-3">
                   <div>
                     <Label htmlFor="finalBuyerNameSearchFilter">اسم مستلم الطلب النهائي</Label>
-                    <Input id="finalBuyerNameSearchFilter" value={finalBuyerNameSearch} onChange={(e) => setFinalBuyerNameSearch(e.target.value)} placeholder="ابحث باسم المستلم..." />
+                    <Input id="finalBuyerNameSearchFilter" value={finalBuyerNameSearch} onChange={(e) => setFinalBuyerNameSearch(e.target.value)} placeholder="ابحث باسم المستلم النهائي..." />
                   </div>
                   <div>
                     <Label htmlFor="finalBuyerPhoneSearchFilter">هاتف مستلم الطلب النهائي</Label>
-                    <Input id="finalBuyerPhoneSearchFilter" type="tel" value={finalBuyerPhoneSearch} onChange={(e) => setFinalBuyerPhoneSearch(e.target.value)} placeholder="ابحث برقم هاتف المستلم..." />
+                    <Input id="finalBuyerPhoneSearchFilter" type="tel" value={finalBuyerPhoneSearch} onChange={(e) => setFinalBuyerPhoneSearch(e.target.value)} placeholder="ابحث برقم هاتف المستلم النهائي..." />
                   </div>
                   <div>
                     <Label htmlFor="orderIdSearchFilter">معرف الطلب</Label>
@@ -353,18 +355,16 @@ export default function SalesTabContent({
         onClose={() => setIsEditOrderModalOpen(false)}
         onEditOrder={onEditOrder}
         inventoryItems={inventoryItems}
+        customers={customers} // Pass customers
       />
       <ConfirmDeleteDialog
         isOpen={isConfirmDeleteOrderDialogOpen}
         onClose={() => setIsConfirmDeleteOrderDialogOpen(false)}
         onConfirm={confirmDeleteOrder}
         title={`حذف الطلب: #${orderToDelete?.id.substring(0, 6) || ''}`}
-        description="هل أنت متأكد أنك تريد حذف هذا الطلب؟ إذا كان الطلب قيد التوصيل أو تم توصيله، سيتم إرجاع كميات المنتجات إلى المخزون (باستثناء المنتجات المخصصة). لا يمكن التراجع عن هذا الإجراء."
+        description="هل أنت متأكد أنك تريد حذف هذا الطلب؟ إذا كان الطلب قيد التوصيل أو تم توصيله ولم يكن راجعًا، سيتم إرجاع كميات المنتجات (غير المخصصة) إلى المخزون. لا يمكن التراجع عن هذا الإجراء."
         confirmButtonText="نعم، قم بالحذف"
       />
     </div>
   );
 }
-
-    
-

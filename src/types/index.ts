@@ -51,7 +51,7 @@ export interface Order {
   storeId: string;
 
   // Details of the FINAL buyer/recipient (ALWAYS PRESENT)
-  finalBuyerName: string; // Name of the person ultimately receiving the order
+  finalBuyerName: string; 
   finalBuyerPhone?: string;
   finalBuyerAddress?: string;
   
@@ -79,10 +79,6 @@ export interface Order {
   intermediaryResalePrice?: number; // Price the client resells at to finalBuyer
   intermediaryDeliveryFee?: number; // Client's delivery fee to finalBuyer
   intermediaryOrderStatus?: CustomerTransactionStatus; 
-  
-  // Kept for backward compatibility or specific scenarios, might be deprecated if finalBuyerName/Phone are always used.
-  customerName?: string; 
-  phoneNumber?: string; 
 }
 
 
@@ -90,6 +86,7 @@ export interface Order {
 export interface OrderEditFormData {
   finalBuyerName: string; 
   finalBuyerPhone?: string;  
+  finalBuyerAddress?: string; // Added
   
   notes?: string;
   discountAmount: number; 
@@ -97,20 +94,16 @@ export interface OrderEditFormData {
   saleChannel: 'client' | 'customer'; 
 
   // For editing intermediary client details if the saleChannel is 'client'
-  intermediaryClientName?: string; 
-  intermediaryClientPhone?: string; 
-  // selectedCustomerId is usually not part of edit form, handled by main order logic
-  // isIntermediarySale and its related fields (resale price, delivery fee, status) are typically not editable directly
-  // in a simple edit form, but could be if required. For now, this form focuses on core order details.
+  selectedCustomerId?: string; // Added: ID of the selected intermediary client
+  intermediaryClientName?: string; // Corresponds to Order.recipientName (for intermediary client)
+  intermediaryClientPhone?: string; // Corresponds to Order.recipientPhone (for intermediary client)
+  
+  isIntermediarySale?: boolean; // Added
+  intermediaryResalePrice?: number; // Added
+  intermediaryDeliveryFee?: number; // Added
+  intermediaryOrderStatus?: CustomerTransactionStatus; // Added
 }
 
-export type OrderPatchData = {
-  customerName?: string; // This would map to finalBuyerName in practice
-  phoneNumber?: string;  // This would map to finalBuyerPhone
-  notes?: string;
-  discountAmount?: number;
-  // Potentially add client details here if they are editable separately
-};
 
 // Store Interface
 export type TabKey = 'items' | 'inventory' | 'sales' | 'customers';

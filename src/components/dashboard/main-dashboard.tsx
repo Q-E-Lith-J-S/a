@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem } from '@/types';
+import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, CustomerTransactionStatus } from '@/types';
 import DashboardHeader from './dashboard-header';
 import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
@@ -189,7 +189,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const itemRef = doc(db, 'items', itemId);
     let itemInOrder = false;
     for (const order of orders) { 
-        if (order.items.some(oi => oi.itemId === itemId && !oi.isCustom)) { 
+        if (order.items.some(oi => !oi.isCustom && oi.itemId === itemId)) { 
             itemInOrder = true;
             break;
         }
@@ -288,7 +288,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             const itemForFirestore: OrderItem = {
               itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice, isCustom: false,
             };
-            if (orderItem.imageUrl) itemForFirestore.imageUrl = orderItem.imageUrl;
+            if (inventoryItem.imageUrl) itemForFirestore.imageUrl = inventoryItem.imageUrl; // Use imageUrl from inventory item
             updatedOrderItems.push(itemForFirestore);
           }
         }
@@ -319,9 +319,9 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         
         if (orderData.saleChannel === 'client') {
             finalOrderDataForFirestore.selectedCustomerId = orderData.selectedCustomerId || deleteField();
-            finalOrderDataForFirestore.recipientName = orderData.recipientName || deleteField();
-            finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone || deleteField();
-            finalOrderDataForFirestore.isIntermediarySale = orderData.isIntermediarySale || false; // Default to false if undefined
+            finalOrderDataForFirestore.recipientName = orderData.recipientName || deleteField(); // Intermediary client name
+            finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone || deleteField(); // Intermediary client phone
+            finalOrderDataForFirestore.isIntermediarySale = orderData.isIntermediarySale || false; 
 
             if (orderData.isIntermediarySale) {
                 finalOrderDataForFirestore.intermediaryResalePrice = orderData.intermediaryResalePrice; 
@@ -336,7 +336,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
              finalOrderDataForFirestore.selectedCustomerId = deleteField();
              finalOrderDataForFirestore.recipientName = deleteField();
              finalOrderDataForFirestore.recipientPhone = deleteField();
-             finalOrderDataForFirestore.isIntermediarySale = false; // Explicitly false
+             finalOrderDataForFirestore.isIntermediarySale = false; 
              finalOrderDataForFirestore.intermediaryResalePrice = deleteField();
              finalOrderDataForFirestore.intermediaryDeliveryFee = deleteField();
              finalOrderDataForFirestore.intermediaryOrderStatus = deleteField();
@@ -354,8 +354,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           if (!oi.isCustom && oi.itemId) batch.update(doc(db, 'items', oi.itemId), { quantityInStock: increment(-oi.quantity) });
         });
 
-        if (orderData.selectedCustomerId && orderData.saleChannel === 'client') { 
-            const customerRef = doc(db, 'customers', orderData.selectedCustomerId);
+        if (finalOrderDataForFirestore.selectedCustomerId && finalOrderDataForFirestore.saleChannel === 'client') { 
+            const customerRef = doc(db, 'customers', finalOrderDataForFirestore.selectedCustomerId);
             batch.update(customerRef, { 
                 lastTransactionDate: serverTimestamp(),
                 updatedAt: serverTimestamp()
@@ -429,12 +429,11 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const orderSnapshot = await transaction.get(orderRef);
         if (!orderSnapshot.exists() || orderSnapshot.data()?.storeId !== activeStore.id) throw new Error(`الطلب ${orderId} غير موجود.`);
         const currentOrderData = orderSnapshot.data() as Order;
-        const newStockAdjustments = new Map<string, number>(); 
         
+        const newStockAdjustments = new Map<string, number>(); 
         const allInventoryItemIds = new Set<string>();
         currentOrderData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIds.add(i.itemId); });
         formData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIds.add(i.itemId); });
-
 
         for (const itemId of allInventoryItemIds) {
             const originalItem = currentOrderData.items.find(i => i.itemId === itemId && !i.isCustom);
@@ -453,17 +452,17 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         for (const [itemId, change] of newStockAdjustments.entries()) {
           if (change < 0) { 
             const itemToDeduct = itemDetailsMap.get(itemId) ?? items.find(i => i.id === itemId);
-            if (!itemToDeduct || itemToDeduct.storeId !== activeStore.id) throw new Error(`المنتج ${itemId} غير موجود.`);
+            if (!itemToDeduct || itemToDeduct.storeId !== activeStore.id) throw new Error(`المنتج ${itemId} غير موجود أو لا يتبع لهذا المتجر.`);
             if (itemToDeduct.quantityInStock < Math.abs(change)) throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب إضافته للطلب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
           }
         }
         
         let newCalculatedTotalItemSalePrice = formData.items.reduce((sum, item) => sum + (item.priceAtSale * item.quantity), 0);
         let newTotalPurchaseCost = formData.items.reduce((sum, item) => {
-            let purchasePrice = item.purchasePriceAtSale; // Default to priceAtSale if it's custom or item not found
+            let purchasePrice = item.purchasePriceAtSale; 
             if(!item.isCustom && item.itemId) {
-                 const inventoryItem = items.find(i => i.id === item.itemId) || currentOrderData.items.find(coi => coi.itemId === item.itemId);
-                 purchasePrice = inventoryItem?.purchasePrice || item.purchasePriceAtSale;
+                 const inventoryItem = items.find(i => i.id === item.itemId) || currentOrderData.items.find(coi => coi.itemId === item.itemId && !coi.isCustom);
+                 if (inventoryItem && !inventoryItem.isCustom) purchasePrice = inventoryItem.purchasePrice;
             }
             return sum + (purchasePrice * item.quantity);
         },0);
@@ -474,6 +473,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         const orderUpdatePayload: Record<string, any> = { 
           finalBuyerName: formData.finalBuyerName, 
           finalBuyerPhone: formData.finalBuyerPhone || deleteField(),
+          finalBuyerAddress: formData.finalBuyerAddress || deleteField(),
           notes: formData.notes || deleteField(), 
           items: formData.items, 
           discountAmount: formData.discountAmount > 0 ? formData.discountAmount : deleteField(), 
@@ -485,39 +485,24 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         };
         
         if (formData.saleChannel === 'client') {
-            orderUpdatePayload.recipientName = formData.intermediaryClientName || deleteField();
-            orderUpdatePayload.recipientPhone = formData.intermediaryClientPhone || deleteField();
-            // Retain selectedCustomerId if client details are provided and match an existing client
-            // For simplicity, if intermediaryClientName is provided, we assume it's the intended recipient.
-            // If this client also has an ID in the original order, we might want to keep it.
-            // This part can be complex. For now, let's update recipientName/Phone.
-            // selectedCustomerId should ideally be handled if the combobox for client selection is part of edit.
-            // For now, we'll rely on the `recipientName` and `recipientPhone` from the form.
-            // We will preserve the original selectedCustomerId unless it is explicitly cleared or changed.
-            if (formData.intermediaryClientName) { // If new client info, selectedCustomerId might need update/clearing
-                 orderUpdatePayload.selectedCustomerId = currentOrderData.selectedCustomerId && currentOrderData.recipientName === formData.intermediaryClientName ? currentOrderData.selectedCustomerId : deleteField();
-            } else {
-                 orderUpdatePayload.selectedCustomerId = deleteField(); // Clear if no intermediary client name
-            }
+            orderUpdatePayload.selectedCustomerId = formData.selectedCustomerId || deleteField();
+            orderUpdatePayload.recipientName = formData.intermediaryClientName || deleteField(); // Intermediary client name
+            orderUpdatePayload.recipientPhone = formData.intermediaryClientPhone || deleteField(); // Intermediary client phone
+            orderUpdatePayload.isIntermediarySale = formData.isIntermediarySale || false;
 
-            // Note: isIntermediarySale and its related fields are not part of OrderEditFormData for simplicity.
-            // They are assumed to be either unchanged or not editable through this specific form.
-            // We will preserve them if they existed.
-            orderUpdatePayload.isIntermediarySale = currentOrderData.isIntermediarySale || false;
-            if(currentOrderData.isIntermediarySale){
-                orderUpdatePayload.intermediaryResalePrice = currentOrderData.intermediaryResalePrice;
-                orderUpdatePayload.intermediaryDeliveryFee = currentOrderData.intermediaryDeliveryFee;
-                orderUpdatePayload.intermediaryOrderStatus = currentOrderData.intermediaryOrderStatus;
+            if (formData.isIntermediarySale) {
+                orderUpdatePayload.intermediaryResalePrice = formData.intermediaryResalePrice;
+                orderUpdatePayload.intermediaryDeliveryFee = formData.intermediaryDeliveryFee || 0;
+                orderUpdatePayload.intermediaryOrderStatus = formData.intermediaryOrderStatus;
             } else {
                 orderUpdatePayload.intermediaryResalePrice = deleteField();
                 orderUpdatePayload.intermediaryDeliveryFee = deleteField();
                 orderUpdatePayload.intermediaryOrderStatus = deleteField();
             }
-
-        } else { // if saleChannel is 'customer'
+        } else { 
+            orderUpdatePayload.selectedCustomerId = deleteField();
             orderUpdatePayload.recipientName = deleteField();
             orderUpdatePayload.recipientPhone = deleteField();
-            orderUpdatePayload.selectedCustomerId = deleteField(); 
             orderUpdatePayload.isIntermediarySale = false; 
             orderUpdatePayload.intermediaryResalePrice = deleteField();
             orderUpdatePayload.intermediaryDeliveryFee = deleteField();
@@ -533,13 +518,19 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         transaction.update(orderRef, orderUpdatePayload);
         newStockAdjustments.forEach((change, itemId) => transaction.update(doc(db, 'items', itemId), { quantityInStock: increment(change) }));
 
-        if (currentOrderData.selectedCustomerId && formData.saleChannel === 'client' && orderUpdatePayload.selectedCustomerId === currentOrderData.selectedCustomerId) {
-            const customerRef = doc(db, 'customers', currentOrderData.selectedCustomerId);
+        // Update lastTransactionDate for the newly selected/confirmed client, or original if unchanged
+        const clientToUpdate = formData.selectedCustomerId || (formData.saleChannel === 'client' ? currentOrderData.selectedCustomerId : null);
+        if (clientToUpdate) {
+            const customerRef = doc(db, 'customers', clientToUpdate);
             transaction.update(customerRef, { 
                 lastTransactionDate: serverTimestamp(),
                 updatedAt: serverTimestamp()
             });
+        } else if (currentOrderData.saleChannel === 'client' && currentOrderData.selectedCustomerId && formData.saleChannel !== 'client') {
+           // If order was previously for a client and now is not, we might want to "clear" this order's impact from that client's lastTransactionDate.
+           // This is complex. For now, we only update if a client is actively associated.
         }
+
       });
       toast({ title: "تم تعديل الطلب", description: `تم تعديل الطلب #${orderId.substring(0, 6)}.` });
     } catch (error) {
@@ -570,6 +561,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return;
       }
       const orderData = orderSnapshot.data() as Order;
+      // Only return stock if order was not returned (as returned already did that)
       if (orderData.deliveryStatus === 'pending' || orderData.deliveryStatus === 'delivered') {
         orderData.items.forEach(orderItem => {
           if (!orderItem.isCustom && orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity) });
@@ -804,6 +796,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
               <SalesTabContent 
                 orders={orders}
                 inventoryItems={inventoryItems}
+                customers={customers} // Pass customers to SalesTabContent
                 onUpdateOrderStatus={handleUpdateOrderStatus}
                 onUpdateOrderDivisionStatus={handleUpdateOrderDivisionStatus}
                 onDeleteOrder={handleDeleteOrder}
@@ -860,8 +853,3 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     </div>
   );
 }
-
-    
-
-
-

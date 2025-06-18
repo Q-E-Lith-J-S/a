@@ -3,7 +3,7 @@
 
 import type React from 'react';
 import { useState, type FormEvent, useEffect, useCallback, useMemo } from 'react';
-import type { Order, OrderItem, Item, OrderEditFormData, Customer } from '@/types'; 
+import type { Order, OrderItem, Item, OrderEditFormData, Customer, CustomerTransactionStatus } from '@/types'; 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { Trash2, PackagePlus, Check, ChevronsUpDown } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from '@/lib/utils';
 
 
@@ -24,6 +25,7 @@ interface EditOrderModalProps {
   onClose: () => void;
   onEditOrder: (orderId: string, formData: OrderEditFormData) => void;
   inventoryItems: Item[]; 
+  customers: Customer[]; // Added for client selection
 }
 
 interface EditableOrderItem extends OrderItem {
@@ -31,25 +33,40 @@ interface EditableOrderItem extends OrderItem {
   maxInventoryQuantity?: number; 
 }
 
-export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, inventoryItems }: EditOrderModalProps) {
+const endBuyerOrderStatuses: CustomerTransactionStatus[] = ['قيد المعالجة', 'تم التوصيل', 'راجع'];
+
+
+export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, inventoryItems, customers }: EditOrderModalProps) {
   const { toast } = useToast();
   
+  // Final Buyer State
   const [finalBuyerNameInput, setFinalBuyerNameInput] = useState(''); 
   const [finalBuyerPhoneInput, setFinalBuyerPhoneInput] = useState(''); 
-  
+  const [finalBuyerAddressInput, setFinalBuyerAddressInput] = useState('');
+
+  // Sale Channel and Intermediary Client State
+  const [saleChannel, setSaleChannel] = useState<'client' | 'customer'>('customer');
+  const [selectedClientId, setSelectedClientId] = useState<string | undefined>(undefined);
   const [intermediaryClientNameInput, setIntermediaryClientNameInput] = useState('');
   const [intermediaryClientPhoneInput, setIntermediaryClientPhoneInput] = useState('');
+  
+  // Intermediary Resale State
+  const [isIntermediarySale, setIsIntermediarySale] = useState(false);
+  const [intermediaryResalePriceInput, setIntermediaryResalePriceInput] = useState('');
+  const [intermediaryDeliveryFeeInput, setIntermediaryDeliveryFeeInput] = useState('');
+  const [intermediaryOrderStatusInput, setIntermediaryOrderStatusInput] = useState<CustomerTransactionStatus>('قيد المعالجة');
+  const [calculatedIntermediaryProfit, setCalculatedIntermediaryProfit] = useState(0);
 
 
+  // Order Items and Pricing State
   const [notes, setNotes] = useState('');
   const [discountAmountInput, setDiscountAmountInput] = useState('0');
   const [editedItems, setEditedItems] = useState<EditableOrderItem[]>([]);
-  const [saleChannel, setSaleChannel] = useState<'client' | 'customer'>('customer');
-  
   const [calculatedSubtotal, setCalculatedSubtotal] = useState(0);
   const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
-  const [manualTotalSalePriceInput, setManualTotalSalePriceInput] = useState('');
+  const [manualTotalSalePriceInput, setManualTotalSalePriceInput] = useState(''); // Store's sale price
 
+  // Combobox and Custom Product States
   const [showCustomProductFormEdit, setShowCustomProductFormEdit] = useState(false);
   const [customProductNameEdit, setCustomProductNameEdit] = useState('');
   const [customProductPurchasePriceEdit, setCustomProductPurchasePriceEdit] = useState('');
@@ -57,15 +74,49 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const [customProductQuantityEdit, setCustomProductQuantityEdit] = useState('1');
   const [productComboboxOpenEdit, setProductComboboxOpenEdit] = useState(false);
   const [productComboboxValueEdit, setProductComboboxValueEdit] = useState("");
+  const [clientComboboxOpenEdit, setClientComboboxOpenEdit] = useState(false); // For client selection
+
+  const resetFormStates = () => {
+    setFinalBuyerNameInput('');
+    setFinalBuyerPhoneInput('');
+    setFinalBuyerAddressInput('');
+    setSaleChannel('customer');
+    setSelectedClientId(undefined);
+    setIntermediaryClientNameInput('');
+    setIntermediaryClientPhoneInput('');
+    setIsIntermediarySale(false);
+    setIntermediaryResalePriceInput('');
+    setIntermediaryDeliveryFeeInput('');
+    setIntermediaryOrderStatusInput('قيد المعالجة');
+    setNotes('');
+    setDiscountAmountInput('0');
+    setEditedItems([]);
+    setManualTotalSalePriceInput('');
+    setShowCustomProductFormEdit(false);
+    setCustomProductNameEdit('');
+    setCustomProductPurchasePriceEdit('');
+    setCustomProductSalePriceEdit('');
+    setCustomProductQuantityEdit('1');
+    setProductComboboxValueEdit("");
+    setClientComboboxOpenEdit(false);
+    setCalculatedIntermediaryProfit(0);
+  };
 
   useEffect(() => {
     if (order && isOpen) {
       setFinalBuyerNameInput(order.finalBuyerName || ''); 
       setFinalBuyerPhoneInput(order.finalBuyerPhone || ''); 
+      setFinalBuyerAddressInput(order.finalBuyerAddress || '');
       
       setSaleChannel(order.saleChannel);
-      setIntermediaryClientNameInput(order.recipientName || ''); 
-      setIntermediaryClientPhoneInput(order.recipientPhone || ''); 
+      setSelectedClientId(order.selectedCustomerId);
+      setIntermediaryClientNameInput(order.recipientName || ''); // Intermediary's name
+      setIntermediaryClientPhoneInput(order.recipientPhone || ''); // Intermediary's phone
+
+      setIsIntermediarySale(order.isIntermediarySale || false);
+      setIntermediaryResalePriceInput(order.intermediaryResalePrice?.toString() || '');
+      setIntermediaryDeliveryFeeInput(order.intermediaryDeliveryFee?.toString() || '');
+      setIntermediaryOrderStatusInput(order.intermediaryOrderStatus || 'قيد المعالجة');
 
       setNotes(order.notes || '');
       setDiscountAmountInput(order.discountAmount?.toString() || '0');
@@ -74,28 +125,16 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         const inventoryItem = inventoryItems.find(invItem => invItem.id === item.itemId && !item.isCustom);
         return {
           ...item,
-          originalQuantityForStockCalculation: item.quantity, // Used to calculate stock adjustment
-          maxInventoryQuantity: inventoryItem ? (inventoryItem.quantityInStock + item.quantity) : 0, // Max they can set if item from inventory
+          originalQuantityForStockCalculation: item.quantity, 
+          maxInventoryQuantity: inventoryItem ? (inventoryItem.quantityInStock + item.quantity) : (item.isCustom ? Infinity : 0), 
         };
       });
       setEditedItems(initialEditableItems);
+      // Initial total sale price (store's sale price)
+      setManualTotalSalePriceInput(order.totalSalePrice.toString());
       
     } else if (!isOpen) {
-      setFinalBuyerNameInput('');
-      setFinalBuyerPhoneInput('');
-      setIntermediaryClientNameInput('');
-      setIntermediaryClientPhoneInput('');
-      setNotes('');
-      setDiscountAmountInput('0');
-      setEditedItems([]);
-      setManualTotalSalePriceInput('');
-      setSaleChannel('customer');
-      setShowCustomProductFormEdit(false);
-      setCustomProductNameEdit('');
-      setCustomProductPurchasePriceEdit('');
-      setCustomProductSalePriceEdit('');
-      setCustomProductQuantityEdit('1');
-      setProductComboboxValueEdit("");
+      resetFormStates();
     }
   }, [order, isOpen, inventoryItems]);
 
@@ -110,16 +149,30 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     const currentPriceAfterDiscount = subtotal - parsedDiscount;
     setPriceAfterDiscount(currentPriceAfterDiscount);
 
-    // Only auto-update manualTotalSalePriceInput if it's currently matching the calculated value or is 0
-    if (!manualTotalSalePriceInput || parseFloat(manualTotalSalePriceInput) === 0 || parseFloat(manualTotalSalePriceInput) === currentPriceAfterDiscount || parseFloat(manualTotalSalePriceInput) === (order?.totalSalePrice || 0) ) {
-         setManualTotalSalePriceInput(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(0) : '0');
+    // Auto-update manualTotalSalePriceInput only if it's "un-touched" or matches calculation
+     if ( manualTotalSalePriceInput === '' || parseFloat(manualTotalSalePriceInput) === (order?.totalSalePrice || 0) || parseFloat(manualTotalSalePriceInput) === priceAfterDiscount ) {
+        setManualTotalSalePriceInput(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(0) : '0');
     }
+  }, [editedItems, discountAmountInput, order?.totalSalePrice]); // Removed manualTotalSalePriceInput from deps to avoid loop
 
-  }, [editedItems, discountAmountInput, manualTotalSalePriceInput, order?.totalSalePrice]);
+ useEffect(() => {
+    if (saleChannel === 'client' && isIntermediarySale) {
+      const storeSalePriceToClientNum = parseFloat(manualTotalSalePriceInput || '0'); 
+      const clientResaleToFinalBuyerNum = parseFloat(intermediaryResalePriceInput || '0');
+      const clientDeliveryFeeToFinalBuyerNum = parseFloat(intermediaryDeliveryFeeInput || '0');
+      
+      if (!isNaN(storeSalePriceToClientNum) && !isNaN(clientResaleToFinalBuyerNum) && !isNaN(clientDeliveryFeeToFinalBuyerNum)) {
+        setCalculatedIntermediaryProfit(clientResaleToFinalBuyerNum - storeSalePriceToClientNum - clientDeliveryFeeToFinalBuyerNum);
+      } else {
+        setCalculatedIntermediaryProfit(0);
+      }
+    } else {
+      setCalculatedIntermediaryProfit(0);
+    }
+  }, [saleChannel, isIntermediarySale, manualTotalSalePriceInput, intermediaryResalePriceInput, intermediaryDeliveryFeeInput]);
 
 
   const handleAddProductToOrderEdit = (itemId: string) => {
-    if (!order) return;
     const itemToAdd = inventoryItems.find(item => item.id === itemId);
     if (itemToAdd && !editedItems.some(p => p.itemId === itemId && !p.isCustom) && itemToAdd.quantityInStock > 0) {
       setEditedItems(prev => [...prev, {
@@ -130,7 +183,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         purchasePriceAtSale: itemToAdd.purchasePrice,
         imageUrl: itemToAdd.imageUrl,
         isCustom: false,
-        originalQuantityForStockCalculation: 0, // New item, not in original order
+        originalQuantityForStockCalculation: 0, 
         maxInventoryQuantity: itemToAdd.quantityInStock,
       }]);
       setProductComboboxValueEdit("");
@@ -174,22 +227,16 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
   const handleQuantityChange = (index: number, newQuantityStr: string) => {
     const newQuantity = parseInt(newQuantityStr);
-    if (isNaN(newQuantity) || newQuantity < 0) return; // Allow 0 for potential removal logic later
+    if (isNaN(newQuantity) || newQuantity < 0) return; 
 
     setEditedItems(prev => prev.map((p, i) => {
       if (i === index) {
-        let maxAllowed = Infinity;
-        if (!p.isCustom && p.itemId) {
-            // Max allowed is current stock + original quantity in this order
-            const inventoryItem = inventoryItems.find(inv => inv.id === p.itemId);
-            const originalOrderQty = p.originalQuantityForStockCalculation || 0; // How much was in this order originally
-            maxAllowed = (inventoryItem?.quantityInStock || 0) + originalOrderQty;
-        }
+        let maxAllowed = p.isCustom ? Infinity : (p.maxInventoryQuantity || 0);
         const updatedQuantity = Math.max(0, Math.min(newQuantity, maxAllowed));
         return { ...p, quantity: updatedQuantity };
       }
       return p;
-    }).filter(p => p.quantity > 0 || (p.itemId && editedItems[index]?.itemId === p.itemId && p.quantity === 0) ) // Keep item if quantity becomes 0, for now
+    }).filter(p => p.quantity > 0 || (p.itemId && editedItems[index]?.itemId === p.itemId && p.quantity === 0) ) 
     ); 
   };
   
@@ -208,10 +255,24 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         return p;
     }));
     if (value === 'customer') {
+      setSelectedClientId(undefined);
       setIntermediaryClientNameInput('');
       setIntermediaryClientPhoneInput('');
-      // Note: selectedCustomerId and isIntermediarySale logic will be handled during submit based on this channel.
+      setIsIntermediarySale(false);
+      setIntermediaryResalePriceInput('');
+      setIntermediaryDeliveryFeeInput('');
+      setIntermediaryOrderStatusInput('قيد المعالجة');
     }
+  };
+
+  const handleClientSelectionEdit = (clientId: string) => {
+    const client = customers.find(c => c.id === clientId);
+    if (client) {
+      setSelectedClientId(client.id);
+      setIntermediaryClientNameInput(client.name); 
+      setIntermediaryClientPhoneInput(client.phone || ''); 
+    }
+    setClientComboboxOpenEdit(false);
   };
 
 
@@ -246,17 +307,29 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
     const formData: OrderEditFormData = {
       finalBuyerName: finalBuyerNameInput, 
-      finalBuyerPhone: finalBuyerPhoneInput || undefined, 
+      finalBuyerPhone: finalBuyerPhoneInput.trim() || undefined, 
+      finalBuyerAddress: finalBuyerAddressInput.trim() || undefined,
       
-      notes: notes || undefined,
+      notes: notes.trim() || undefined,
       discountAmount: parsedDiscount,
       items: finalItemsForOrder,
       saleChannel: saleChannel, 
     };
     
     if(saleChannel === 'client') {
-        formData.intermediaryClientName = intermediaryClientNameInput || undefined;
-        formData.intermediaryClientPhone = intermediaryClientPhoneInput || undefined;
+        formData.selectedCustomerId = selectedClientId;
+        formData.intermediaryClientName = intermediaryClientNameInput.trim() || undefined;
+        formData.intermediaryClientPhone = intermediaryClientPhoneInput.trim() || undefined;
+        formData.isIntermediarySale = isIntermediarySale;
+        if (isIntermediarySale) {
+            if (!intermediaryResalePriceInput) {
+                toast({ title: "خطأ في بيانات الوسيط", description: "الرجاء إدخال سعر بيع الوسيط للمشتري النهائي.", variant: "destructive" });
+                return;
+            }
+            formData.intermediaryResalePrice = parseFloat(intermediaryResalePriceInput);
+            formData.intermediaryDeliveryFee = parseFloat(intermediaryDeliveryFeeInput || '0');
+            formData.intermediaryOrderStatus = intermediaryOrderStatusInput;
+        }
     }
 
     onEditOrder(order.id, formData);
@@ -267,14 +340,20 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     return inventoryItems
       .filter(item => {
         const itemInOrder = editedItems.find(sp => sp.itemId === item.id && !sp.isCustom);
-        const availableStock = item.quantityInStock + (itemInOrder?.originalQuantityForStockCalculation || 0);
-        return (!itemInOrder || itemInOrder.quantity === 0) && availableStock > 0;
+        // available stock should consider original quantity of item in this order if it's being edited
+        const currentOrderQtyForItem = itemInOrder?.originalQuantityForStockCalculation || 0;
+        const stockAvailableForAdding = item.quantityInStock + currentOrderQtyForItem - (itemInOrder?.quantity || 0);
+        return (!itemInOrder || itemInOrder.quantity === 0 || stockAvailableForAdding > 0) && item.quantityInStock > 0 ;
       })
       .map(item => ({
           value: item.id,
           label: `${item.name} (متوفر: ${item.quantityInStock}) (سعر ${saleChannel === 'client' ? 'العميل' : 'الزبون'}: ${saleChannel === 'client' ? item.clientSalePrice.toLocaleString() : item.customerSalePrice.toLocaleString()} د.ع)`
       }));
   }, [inventoryItems, editedItems, saleChannel]);
+
+  const availableClientsForComboboxEdit = useMemo(() => { 
+    return customers.map(cust => ({ value: cust.id, label: `${cust.name} (${cust.phone})` }));
+  }, [customers]);
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
@@ -298,6 +377,10 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                     <Label htmlFor="edit-finalBuyerPhone">هاتف مستلم الطلب النهائي (اختياري)</Label>
                     <Input id="edit-finalBuyerPhone" type="tel" value={finalBuyerPhoneInput} onChange={(e) => setFinalBuyerPhoneInput(e.target.value)} placeholder="مثال: 07xxxxxxxxx"/>
                 </div>
+                <div>
+                    <Label htmlFor="edit-finalBuyerAddress">عنوان مستلم الطلب النهائي (اختياري)</Label>
+                    <Textarea id="edit-finalBuyerAddress" value={finalBuyerAddressInput} onChange={(e) => setFinalBuyerAddressInput(e.target.value)} placeholder="العنوان التفصيلي للمستلم النهائي"/>
+                </div>
             </div>
 
              <div>
@@ -314,28 +397,73 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
             {saleChannel === 'client' && (
                 <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-3">
                     <h4 className="text-md font-semibold">تفاصيل العميل الوسيط (اختياري):</h4>
+                     <div>
+                        <Label htmlFor="client-combobox-edit">اختيار عميل وسيط مسجل</Label>
+                        <Popover open={clientComboboxOpenEdit} onOpenChange={setClientComboboxOpenEdit}>
+                        <PopoverTrigger asChild>
+                            <Button id="client-combobox-edit" variant="outline" role="combobox" aria-expanded={clientComboboxOpenEdit} className="w-full justify-between">
+                            {selectedClientId && availableClientsForComboboxEdit.find(c => c.value === selectedClientId)
+                                ? availableClientsForComboboxEdit.find(c => c.value === selectedClientId)?.label 
+                                : (intermediaryClientNameInput ? `${intermediaryClientNameInput} (مدخل يدويًا)` : "اختر عميلاً وسيطًا أو أدخل بياناته أدناه...")}
+                            <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                            <Command filter={(value, search) => availableClientsForComboboxEdit.find(c => c.value === value)?.label.toLowerCase().includes(search.toLowerCase()) ? 1 : 0}>
+                            <CommandInput placeholder="ابحث عن عميل وسيط..." />
+                            <CommandList><CommandEmpty>لم يتم العثور على عملاء وسطاء.</CommandEmpty>
+                                <CommandGroup>
+                                {availableClientsForComboboxEdit.map(cust => (
+                                    <CommandItem key={cust.value} value={cust.value} onSelect={() => handleClientSelectionEdit(cust.value)}>
+                                    <Check className={cn("mr-2 h-4 w-4", selectedClientId === cust.value ? "opacity-100" : "opacity-0")} />
+                                    {cust.label}
+                                    </CommandItem>
+                                ))}
+                                </CommandGroup>
+                            </CommandList>
+                            </Command>
+                        </PopoverContent>
+                        </Popover>
+                    </div>
                     <div>
-                        <Label htmlFor="edit-intermediaryClientName">اسم العميل الوسيط</Label>
-                        <Input id="edit-intermediaryClientName" value={intermediaryClientNameInput} onChange={(e) => setIntermediaryClientNameInput(e.target.value)} />
+                        <Label htmlFor="edit-intermediaryClientName">اسم العميل الوسيط (محدد أو يدوي)</Label>
+                        <Input id="edit-intermediaryClientName" value={intermediaryClientNameInput} onChange={(e) => { setIntermediaryClientNameInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} />
                     </div>
                     <div>
                         <Label htmlFor="edit-intermediaryClientPhone">هاتف العميل الوسيط</Label>
-                        <Input id="edit-intermediaryClientPhone" type="tel" value={intermediaryClientPhoneInput} onChange={(e) => setIntermediaryClientPhoneInput(e.target.value)} placeholder="مثال: 07xxxxxxxxx"/>
+                        <Input id="edit-intermediaryClientPhone" type="tel" value={intermediaryClientPhoneInput} onChange={(e) => { setIntermediaryClientPhoneInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} placeholder="مثال: 07xxxxxxxxx"/>
                     </div>
-                     {/* Note: selectedCustomerId and isIntermediarySale details are not directly editable in this simplified form.
-                         They are derived from the original order or the saleChannel.
-                         If isIntermediarySale was true, its details would show in OrderDetailsModal.
-                         This edit form focuses on changing core recipient and items.
-                     */}
+                    <div className="flex items-center space-x-2 rtl:space-x-reverse pt-2">
+                        <Checkbox
+                            id="edit-isIntermediarySale"
+                            checked={isIntermediarySale}
+                            onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))}
+                        />
+                        <Label htmlFor="edit-isIntermediarySale" className="text-sm font-medium">
+                            هل هذا العميل الوسيط سيقوم بإعادة بيع هذا الطلب للمستلم النهائي؟
+                        </Label>
+                    </div>
+                    {isIntermediarySale && (
+                        <div className="p-3 mt-2 border rounded-md bg-blue-50 space-y-2">
+                            <h5 className="text-sm font-semibold text-blue-700">تفاصيل إعادة بيع الوسيط:</h5>
+                            <div><Label htmlFor="edit-intermediaryResalePrice">إجمالي سعر بيع الوسيط للنهائي <span className="text-red-500">*</span></Label><Input id="edit-intermediaryResalePrice" type="number" value={intermediaryResalePriceInput} onChange={(e) => setIntermediaryResalePriceInput(e.target.value)} required={isIntermediarySale} min="0"/></div>
+                            <div><Label htmlFor="edit-intermediaryDeliveryFee">رسوم توصيل الوسيط للنهائي (إن وجدت)</Label><Input id="edit-intermediaryDeliveryFee" type="number" value={intermediaryDeliveryFeeInput} onChange={(e) => setIntermediaryDeliveryFeeInput(e.target.value)} min="0"/></div>
+                            <div><Label htmlFor="edit-intermediaryOrderStatus">حالة طلب الوسيط مع النهائي</Label>
+                                <Select dir="rtl" value={intermediaryOrderStatusInput} onValueChange={(value: CustomerTransactionStatus) => setIntermediaryOrderStatusInput(value)} required={isIntermediarySale}>
+                                <SelectTrigger><SelectValue placeholder="اختر الحالة" /></SelectTrigger>
+                                <SelectContent>{endBuyerOrderStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                                </Select>
+                            </div>
+                             <div className="font-semibold text-blue-700">ربح الوسيط المتوقع: {calculatedIntermediaryProfit.toLocaleString()} د.ع</div>
+                        </div>
+                    )}
                 </div>
             )}
-
 
             <div>
                 <Label htmlFor="edit-notes">الملاحظات (اختياري)</Label>
                 <Textarea id="edit-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
-            
             
             <div className="border border-border rounded-lg p-4 bg-muted/50 space-y-3 mt-2">
                 <h4 className="text-md font-semibold">المنتجات في الطلب <span className="text-red-500">*</span></h4>
@@ -346,7 +474,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                         <span className="text-sm font-medium">{prod.itemName} {prod.isCustom && <span className="text-xs text-blue-500">(مخصص)</span>}</span>
                         <p className="text-xs text-muted-foreground">
                            سعر البيع: {prod.priceAtSale.toLocaleString()} د.ع - سعر الشراء: {prod.purchasePriceAtSale.toLocaleString()} د.ع
-                           {!prod.isCustom && ` (المخزون الحالي + كمية الطلب الأصلية: ${prod.maxInventoryQuantity ?? 'N/A'})`}
+                           {!prod.isCustom && prod.itemId && ` (المخزون الكلي المتاح لهذا المنتج: ${prod.maxInventoryQuantity ?? 'N/A'})`}
                         </p>
                     </div>
                     <Input 
@@ -361,7 +489,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                     </Button>
                 </div>
                 ))}
-                
                 
                 <div className="mt-2">
                     <Label htmlFor="product-combobox-edit">إضافة منتج من المخزون</Label>
@@ -391,7 +518,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                         </PopoverContent>
                     </Popover>
                 </div>
-
                 
                 <div className="mt-3">
                     <Button type="button" variant="outline" onClick={() => setShowCustomProductFormEdit(!showCustomProductFormEdit)} className="w-full">
@@ -433,7 +559,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
             
             <div>
                 <Label htmlFor="edit-finalPriceDisplay">
-                السعر الإجمالي النهائي (المحسوب بعد الخصم: <span className="font-bold text-primary">{priceAfterDiscount >= 0 ? priceAfterDiscount.toLocaleString() : '0'} د.ع</span>)
+                السعر الإجمالي النهائي للمتجر (المحسوب بعد الخصم: <span className="font-bold text-primary">{priceAfterDiscount >= 0 ? priceAfterDiscount.toLocaleString() : '0'} د.ع</span>)
                 </Label>
                 <Input 
                     id="edit-manualTotalSalePriceInput" 
@@ -458,7 +584,3 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     </Dialog>
   );
 }
-
-    
-
-
