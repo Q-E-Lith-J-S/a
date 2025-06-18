@@ -15,8 +15,10 @@ interface AuthFormProps {
   mode: 'login' | 'signup';
 }
 
+const DUMMY_DOMAIN = "ledger.app"; // Domain for constructing dummy emails
+
 export default function AuthForm({ mode }: AuthFormProps) {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState(''); // Changed from email
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -25,16 +27,18 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
+    const dummyEmail = `${username}@${DUMMY_DOMAIN}`;
+
     if (mode === 'login') {
-      await loginWithEmail(email, password);
+      await loginWithEmail(dummyEmail, password);
     } else {
       if (password !== confirmPassword) {
-        // Ideally use toast for this error
         alert("كلمتا المرور غير متطابقتين!");
         setIsLoading(false);
         return;
       }
-      await signupWithEmail(email, password);
+      // Pass the original username as well for potential future storage
+      await signupWithEmail(dummyEmail, password, username); 
     }
     setIsLoading(false);
   };
@@ -53,15 +57,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
-              <Label htmlFor="email">البريد الإلكتروني</Label>
+              <Label htmlFor="username">اسم المستخدم</Label> {/* Changed from email */}
               <Input
-                id="email"
-                type="email"
-                placeholder="example@mail.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                id="username"
+                type="text" // Changed from email
+                placeholder="مثال: laith_ali" 
+                value={username}
+                onChange={(e) => setUsername(e.target.value.trim())} // Trim whitespace
                 required
                 className="text-lg"
+                autoCapitalize="none"
               />
             </div>
             <div className="space-y-2">
@@ -90,7 +95,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 />
               </div>
             )}
-            <Button type="submit" className="w-full text-lg py-3" disabled={isLoading}>
+            <Button type="submit" className="w-full text-lg py-3" disabled={isLoading || (mode === 'signup' && !username)}>
               {isLoading && <Loader2 className="me-2 h-5 w-5 animate-spin" />}
               {mode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب'}
             </Button>
