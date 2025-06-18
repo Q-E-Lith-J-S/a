@@ -54,7 +54,13 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       router.push('/');
     } catch (error: any) {
       console.error("Login error", error);
-      toast({ title: "خطأ في تسجيل الدخول", description: error.message, variant: "destructive" });
+      let description = error.message;
+      if (error.code === 'auth/configuration-not-found') {
+        description = "فشلت عملية المصادقة. يرجى التأكد من تمكين 'Email/Password' كطريقة تسجيل دخول في لوحة تحكم Firebase الخاصة بمشروعك (Authentication -> Sign-in method).";
+      } else if (error.code === 'auth/invalid-credential') {
+        description = "البريد الإلكتروني أو كلمة المرور غير صحيحة. يرجى التحقق والمحاولة مرة أخرى."
+      }
+      toast({ title: "خطأ في تسجيل الدخول", description, variant: "destructive" });
     }
   };
 
@@ -64,7 +70,13 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       router.push('/');
     } catch (error: any) {
       console.error("Signup error", error);
-      toast({ title: "خطأ في إنشاء الحساب", description: error.message, variant: "destructive" });
+      let description = error.message;
+      if (error.code === 'auth/configuration-not-found') {
+        description = "فشلت عملية المصادقة. يرجى التأكد من تمكين 'Email/Password' كطريقة تسجيل دخول في لوحة تحكم Firebase الخاصة بمشروعك (Authentication -> Sign-in method).";
+      } else if (error.code === 'auth/email-already-in-use') {
+        description = "هذا البريد الإلكتروني مستخدم بالفعل. جرب تسجيل الدخول أو استخدم بريدًا إلكترونيًا آخر."
+      }
+      toast({ title: "خطأ في إنشاء الحساب", description, variant: "destructive" });
     }
   };
 
