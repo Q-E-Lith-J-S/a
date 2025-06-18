@@ -2,14 +2,15 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData } from '@/types'; // Added Customer types
+import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions } from '@/types';
 import DashboardHeader from './dashboard-header';
 import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
-import CustomersTabContent from '../customers/CustomersTabContent'; // Added
+import CustomersTabContent from '../customers/CustomersTabContent';
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/AuthContext'; // Import useAuth
 import { db } from '@/lib/firebase'; 
 import {
   collection,
@@ -29,27 +30,38 @@ import {
   getDoc,
   runTransaction
 } from 'firebase/firestore';
+import { AlertCircle } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
 
 interface MainDashboardProps {
   activeStore: Store; 
 }
 
 export default function MainDashboard({ activeStore }: MainDashboardProps) {
+  const { currentUserPermissions } = useAuth(); // Get permissions from context
   const [activeTab, setActiveTab] = useState('items');
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]); // Added customers state
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [isMounted, setIsMounted] = useState(false);
   const { toast } = useToast();
   const orderUpdateLockRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setIsMounted(true);
-  }, []);
+    // Set initial active tab based on permissions
+    if (currentUserPermissions) {
+      if (currentUserPermissions.canViewItems) setActiveTab('items');
+      else if (currentUserPermissions.canViewInventory) setActiveTab('inventory');
+      else if (currentUserPermissions.canViewSales) setActiveTab('sales');
+      else if (currentUserPermissions.canViewCustomers) setActiveTab('customers');
+      else setActiveTab(''); // No accessible tabs
+    }
+  }, [currentUserPermissions]);
 
   // Firestore listener for items
   useEffect(() => {
-    if (!isMounted || !activeStore.id) return;
+    if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewItems || currentUserPermissions?.canViewInventory)) return; // Check item or inventory view permission
     const itemsCollectionRef = collection(db, 'items');
     const q = query(itemsCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeItems = onSnapshot(q, (snapshot) => {
@@ -65,11 +77,11 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       toast({ title: "🔴 فشل فادح في تحميل العناصر!", description: `خطأ Firestore: ${(error as Error).message}. تحقق من قواعد الأمان واتصالك.`, variant: "destructive", duration: 60000 });
     });
     return () => unsubscribeItems();
-  }, [isMounted, activeStore.id, toast]);
+  }, [isMounted, activeStore.id, toast, currentUserPermissions]);
 
   // Firestore listener for orders
   useEffect(() => {
-    if (!isMounted || !activeStore.id) return;
+    if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewSales) return; // Check sales view permission
     const ordersCollectionRef = collection(db, 'orders');
     const q = query(ordersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeOrders = onSnapshot(q, (snapshot) => {
@@ -86,14 +98,12 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       toast({ title: "🔴 فشل فادح في تحميل الطلبات!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     });
     return () => unsubscribeOrders();
-  }, [isMounted, activeStore.id, toast]);
+  }, [isMounted, activeStore.id, toast, currentUserPermissions]);
 
   // Firestore listener for customers
   useEffect(() => {
-    if (!isMounted || !activeStore.id) return;
+    if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewCustomers) return; // Check customers view permission
     const customersCollectionRef = collection(db, 'customers');
-    // Firestore will suggest creating this index if it doesn't exist.
-    // storeId (asc), createdAt (desc)
     const q = query(customersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeCustomers = onSnapshot(q, (snapshot) => {
       const customersData = snapshot.docs.map(docSnapshot => ({
@@ -109,7 +119,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       toast({ title: "🔴 فشل فادح في تحميل العملاء!", description: `خطأ Firestore: ${(error as Error).message}. تحقق من قواعد الأمان والفهارس.`, variant: "destructive", duration: 60000 });
     });
     return () => unsubscribeCustomers();
-  }, [isMounted, activeStore.id, toast]);
+  }, [isMounted, activeStore.id, toast, currentUserPermissions]);
 
 
   const handleAddItem = useCallback(async (itemData: ItemFormData) => {
@@ -401,7 +411,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       ...customerData, 
       storeId: activeStore.id, 
       createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(), // Also set updatedAt on creation
+      updatedAt: serverTimestamp(), 
     };
     try {
       await addDoc(collection(db, 'customers'), customerPayload);
@@ -420,7 +430,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const customerRef = doc(db, 'customers', customerId);
     const patchPayload = {
         ...customerData,
-        updatedAt: serverTimestamp(), // Update the updatedAt timestamp
+        updatedAt: serverTimestamp(), 
     };
     try {
         await updateDoc(customerRef, patchPayload);
@@ -436,8 +446,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({ title: "خطأ في النظام", description: "معرف العميل مفقود.", variant: "destructive" });
         return;
     }
-    // Future consideration: Check if customer has transactions and handle accordingly (e.g., prevent deletion or archive)
-    // For now, simple delete.
     const customerRef = doc(db, 'customers', customerId);
     try {
         await deleteDoc(customerRef);
@@ -451,7 +459,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
   const inventoryItems = items; 
 
-  if (!isMounted || !activeStore) { 
+  if (!isMounted || !activeStore || !currentUserPermissions) { 
     return (
       <div className="flex justify-center items-center min-h-screen">
         <div className="text-center">
@@ -469,67 +477,96 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       </div>
     );
   }
+  
+  const noAccessibleTabs = !currentUserPermissions.canViewItems && !currentUserPermissions.canViewInventory && !currentUserPermissions.canViewSales && !currentUserPermissions.canViewCustomers;
+
 
   return (
     <div className="container mx-auto p-4 sm:p-6">
-      <DashboardHeader activeTab={activeTab} onTabChange={setActiveTab} activeStore={activeStore} />
+      <DashboardHeader 
+        activeTab={activeTab} 
+        onTabChange={setActiveTab} 
+        activeStore={activeStore} 
+        currentUserPermissions={currentUserPermissions}
+      />
       <main>
+        {noAccessibleTabs && isMounted && (
+             <Alert variant="destructive" className="mt-6">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>لا توجد صلاحيات وصول</AlertTitle>
+                <AlertDescription>
+                    ليس لديك صلاحية للوصول إلى أي من تبويبات هذا المتجر. يرجى التواصل مع مالك المتجر.
+                </AlertDescription>
+            </Alert>
+        )}
         <Tabs value={activeTab} dir="rtl">
-          <TabsContent value="items">
-            <ItemsTabContent 
-              items={items} 
-              onAddItem={handleAddItem} 
-              onPurchaseItem={handlePurchaseItem}
-              onEditItem={handleEditItem}
-              onDeleteItem={handleDeleteItem}
-            />
-          </TabsContent>
-          <TabsContent value="inventory">
-            <InventoryTabContent 
-              inventoryItems={inventoryItems}
-              onAddOrder={handleAddOrder}
-              onEditItem={handleEditItem} 
-              onSetStockToZero={handleSetItemStockToZero}
-            />
-          </TabsContent>
-          <TabsContent value="sales">
-            <SalesTabContent 
-              orders={orders}
-              inventoryItems={inventoryItems}
-              onUpdateOrderStatus={handleUpdateOrderStatus}
-              onUpdateOrderDivisionStatus={handleUpdateOrderDivisionStatus}
-              onDeleteOrder={handleDeleteOrder}
-              onEditOrder={handleEditOrder}
-            />
-          </TabsContent>
-          <TabsContent value="customers"> {/* New Tab Content */}
-            <CustomersTabContent
-              customers={customers}
-              onAddCustomer={handleAddCustomer}
-              onEditCustomer={handleEditCustomer}
-              onDeleteCustomer={handleDeleteCustomer}
-            />
-          </TabsContent>
+          {currentUserPermissions.canViewItems && (
+            <TabsContent value="items">
+              <ItemsTabContent 
+                items={items} 
+                onAddItem={handleAddItem} 
+                onPurchaseItem={handlePurchaseItem}
+                onEditItem={handleEditItem}
+                onDeleteItem={handleDeleteItem}
+              />
+            </TabsContent>
+          )}
+          {currentUserPermissions.canViewInventory && (
+            <TabsContent value="inventory">
+              <InventoryTabContent 
+                inventoryItems={inventoryItems}
+                onAddOrder={handleAddOrder}
+                onEditItem={handleEditItem} 
+                onSetStockToZero={handleSetItemStockToZero}
+              />
+            </TabsContent>
+          )}
+          {currentUserPermissions.canViewSales && (
+            <TabsContent value="sales">
+              <SalesTabContent 
+                orders={orders}
+                inventoryItems={inventoryItems}
+                onUpdateOrderStatus={handleUpdateOrderStatus}
+                onUpdateOrderDivisionStatus={handleUpdateOrderDivisionStatus}
+                onDeleteOrder={handleDeleteOrder}
+                onEditOrder={handleEditOrder}
+              />
+            </TabsContent>
+          )}
+          {currentUserPermissions.canViewCustomers && (
+            <TabsContent value="customers">
+              <CustomersTabContent
+                customers={customers}
+                onAddCustomer={handleAddCustomer}
+                onEditCustomer={handleEditCustomer}
+                onDeleteCustomer={handleDeleteCustomer}
+              />
+            </TabsContent>
+          )}
         </Tabs>
       </main>
-       {items.length === 0 && activeTab === 'items' && isMounted && (
-          <div className="text-center py-10 text-muted-foreground">
-            <p className="text-lg">لا توجد عناصر في هذا المتجر بعد.</p>
-            <p>قم بإضافة عناصر جديدة لتبدأ.</p>
-          </div>
-        )}
-        {orders.length === 0 && activeTab === 'sales' && isMounted && (
-          <div className="text-center py-10 text-muted-foreground">
-            <p className="text-lg">لا توجد طلبات مبيعات في هذا المتجر بعد.</p>
-            <p>قم بإنشاء طلبات من تبويب المخزون.</p>
-          </div>
-        )}
-        {customers.length === 0 && activeTab === 'customers' && isMounted && (
-          <div className="text-center py-10 text-muted-foreground">
-            <p className="text-lg">لا يوجد عملاء مضافون في هذا المتجر بعد.</p>
-            <p>ابدأ بإضافة عملائك لإدارتهم هنا.</p>
-          </div>
-        )}
+       {isMounted && !noAccessibleTabs && (
+           <>
+            {currentUserPermissions.canViewItems && items.length === 0 && activeTab === 'items' && (
+              <div className="text-center py-10 text-muted-foreground">
+                <p className="text-lg">لا توجد عناصر في هذا المتجر بعد.</p>
+                <p>قم بإضافة عناصر جديدة لتبدأ.</p>
+              </div>
+            )}
+            {currentUserPermissions.canViewSales && orders.length === 0 && activeTab === 'sales' && (
+              <div className="text-center py-10 text-muted-foreground">
+                <p className="text-lg">لا توجد طلبات مبيعات في هذا المتجر بعد.</p>
+                <p>قم بإنشاء طلبات من تبويب المخزون.</p>
+              </div>
+            )}
+            {currentUserPermissions.canViewCustomers && customers.length === 0 && activeTab === 'customers' && (
+              <div className="text-center py-10 text-muted-foreground">
+                <p className="text-lg">لا يوجد عملاء مضافون في هذا المتجر بعد.</p>
+                <p>ابدأ بإضافة عملائك لإدارتهم هنا.</p>
+              </div>
+            )}
+           </>
+       )}
     </div>
   );
 }

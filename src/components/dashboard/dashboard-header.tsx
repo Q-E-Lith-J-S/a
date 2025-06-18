@@ -4,18 +4,29 @@ import React from 'react';
 import Link from 'next/link';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Edit3, Users } from 'lucide-react'; // Added Users
+import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Edit3, Users } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import type { Store } from '@/types';
+import type { Store, TabKey, StoreMemberPermissions } from '@/types'; // Added TabKey and StoreMemberPermissions
 
 interface DashboardHeaderProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
-  activeStore: Store | null; // Pass the active store
+  activeStore: Store | null; 
+  currentUserPermissions: StoreMemberPermissions | null; // Added
 }
 
-const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChange, activeStore }) => {
+const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, permissionKey: keyof StoreMemberPermissions }[] = [
+  { value: 'items', label: 'العناصر', icon: PackageOpen, permissionKey: 'canViewItems' },
+  { value: 'inventory', label: 'المخزون', icon: Warehouse, permissionKey: 'canViewInventory' },
+  { value: 'sales', label: 'المبيعات', icon: LineChart, permissionKey: 'canViewSales' },
+  { value: 'customers', label: 'العملاء', icon: Users, permissionKey: 'canViewCustomers' },
+];
+
+
+const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChange, activeStore, currentUserPermissions }) => {
   const { user, logoutUser } = useAuth();
+
+  const visibleTabs = TABS_CONFIG.filter(tab => currentUserPermissions?.[tab.permissionKey] ?? true);
 
   return (
     <header className="bg-gradient-to-r from-primary to-purple-800 text-primary-foreground p-5 rounded-xl shadow-lg mb-8">
@@ -46,22 +57,21 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
           </Button>
         </div>
       </div>
-      <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-        <TabsList className="grid w-full grid-cols-4 bg-black bg-opacity-20 p-2 rounded-lg"> {/* Changed grid-cols-3 to grid-cols-4 */}
-          <TabsTrigger value="items" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground">
-            <PackageOpen className="ms-2 h-4 w-4" /> العناصر
-          </TabsTrigger>
-          <TabsTrigger value="inventory" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground">
-            <Warehouse className="ms-2 h-4 w-4" /> المخزون
-          </TabsTrigger>
-          <TabsTrigger value="sales" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground">
-            <LineChart className="ms-2 h-4 w-4" /> المبيعات
-          </TabsTrigger>
-          <TabsTrigger value="customers" className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"> {/* New Tab */}
-            <Users className="ms-2 h-4 w-4" /> العملاء
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {visibleTabs.length > 0 && (
+        <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
+          <TabsList className={`grid w-full grid-cols-${visibleTabs.length} bg-black bg-opacity-20 p-2 rounded-lg`}>
+            {visibleTabs.map(tab => (
+              <TabsTrigger 
+                key={tab.value} 
+                value={tab.value} 
+                className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
+              >
+                <tab.icon className="ms-2 h-4 w-4" /> {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
     </header>
   );
 };

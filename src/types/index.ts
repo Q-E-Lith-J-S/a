@@ -76,12 +76,25 @@ export type OrderPatchData = {
   discountAmount?: number;
 };
 
-// New Store Interface
+// Store Interface
+export type TabKey = 'items' | 'inventory' | 'sales' | 'customers';
+
+export interface StoreMemberPermissions {
+  canViewItems: boolean;
+  canViewInventory: boolean;
+  canViewSales: boolean;
+  canViewCustomers: boolean;
+}
+
 export interface Store {
   id: string;
   name: string;
   ownerId: string;
-  memberIds: string[];
+  memberIds: string[]; // Array of user UIDs
+  memberUsernames?: { [userId: string]: string }; // Optional: map UID to username for display
+  memberPermissions?: {
+    [userId: string]: Partial<StoreMemberPermissions>; // Permissions per member
+  };
   createdAt: string; // ISO date string
   joinCode?: string; // For allowing others to join the store
 }
@@ -102,4 +115,3 @@ export interface Customer {
 
 export type CustomerFormData = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId'>;
 export type CustomerPatchData = Partial<Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId'>>;
-

@@ -11,14 +11,17 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { PlusCircle, Trash2, Search } from 'lucide-react';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { PlusCircle, Trash2, Check, ChevronsUpDown } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
 interface AddOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   inventoryItems: Item[]; // Items with quantityInStock > 0
-  onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalSalePrice'>) => void;
+  onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalSalePrice' | 'storeId'>) => void;
 }
 
 interface SelectedProductForOrder extends OrderItem {
@@ -36,7 +39,9 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
   const [notes, setNotes] = useState('');
   const [calculatedSubtotal, setCalculatedSubtotal] = useState(0);
   const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
-  const [productSearchTerm, setProductSearchTerm] = useState('');
+  
+  const [comboboxOpen, setComboboxOpen] = useState(false);
+  const [comboboxValue, setComboboxValue] = useState("");
 
 
   useEffect(() => {
@@ -50,7 +55,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
       setNotes('');
       setCalculatedSubtotal(0);
       setPriceAfterDiscount(0);
-      setProductSearchTerm('');
+      setComboboxValue("");
     }
   }, [isOpen]);
   
@@ -59,8 +64,8 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
     selectedProducts.forEach(prod => {
       const inventoryItem = inventoryItems.find(item => item.id === prod.itemId);
       if (inventoryItem) {
-        const price = saleChannel === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
-        subtotal += price * prod.quantity;
+        // Use priceAtSale which is set when product is added to order
+        subtotal += prod.priceAtSale * prod.quantity;
       }
     });
     setCalculatedSubtotal(subtotal);
@@ -69,7 +74,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
     const currentPriceAfterDiscount = subtotal - parsedDiscount;
     setPriceAfterDiscount(currentPriceAfterDiscount);
 
-    if (!manualTotalSalePrice || parseFloat(manualTotalSalePrice) === 0) {
+    if (!manualTotalSalePrice || parseFloat(manualTotalSalePrice) === 0 || parseFloat(manualTotalSalePrice) === priceAfterDiscount) {
       setManualTotalSalePrice(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(2) : '0');
     }
   }, [selectedProducts, saleChannel, inventoryItems, discount, manualTotalSalePrice]);
@@ -87,6 +92,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
         imageUrl: itemToAdd.imageUrl,
         maxQuantity: itemToAdd.quantityInStock,
       }]);
+      setComboboxValue(""); // Reset combobox after selection
     }
   };
 
@@ -99,10 +105,25 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
       p.itemId === itemId ? { ...p, quantity: Math.max(0, Math.min(newQuantity, p.maxQuantity)) } : p
     ).filter(p => p.quantity > 0)); 
   };
+  
+  const handleSaleChannelChange = (value: 'client' | 'customer') => {
+    setSaleChannel(value);
+    // Update prices of already selected products if sale channel changes
+    setSelectedProducts(prev => prev.map(p => {
+        const inventoryItem = inventoryItems.find(item => item.id === p.itemId);
+        if (inventoryItem) {
+            return {
+                ...p,
+                priceAtSale: value === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice
+            };
+        }
+        return p;
+    }));
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!customerName || selectedProducts.length === 0) {
+    if (!customerName.trim() || selectedProducts.length === 0) {
       toast({
         title: "خطأ في الإدخال",
         description: "الرجاء إدخال اسم العميل واختيار منتج واحد على الأقل.",
@@ -114,16 +135,21 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
     const finalTotalSalePriceForOrder = parseFloat(manualTotalSalePrice) || priceAfterDiscount;
     const orderDiscountAmount = parseFloat(discount || '0');
 
+    if (isNaN(finalTotalSalePriceForOrder) || isNaN(orderDiscountAmount)) {
+        toast({ title: "خطأ", description: "قيم السعر أو الخصم غير صالحة.", variant: "destructive" });
+        return;
+    }
+
     onAddOrder({
-      customerName,
+      customerName: customerName.trim(),
       saleChannel,
-      items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData),
+      items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData), // Remove maxQuantity before saving
       totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
       discountAmount: orderDiscountAmount,
       deliveryStatus: 'pending',
       divisionStatus: 'not_divided', 
-      phoneNumber: phoneNumber || undefined,
-      notes: notes || undefined,
+      phoneNumber: phoneNumber.trim() || undefined,
+      notes: notes.trim() || undefined,
     });
 
     toast({
@@ -133,15 +159,18 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
     onClose();
   };
   
-  const availableProductsForSelect = useMemo(() => {
+  const availableProductsForCombobox = useMemo(() => {
     return inventoryItems
       .filter(item => !selectedProducts.some(sp => sp.itemId === item.id) && item.quantityInStock > 0)
-      .filter(item => productSearchTerm ? item.name.toLowerCase().includes(productSearchTerm.toLowerCase()) : true);
-  }, [inventoryItems, selectedProducts, productSearchTerm]);
+      .map(item => ({
+          value: item.id,
+          label: `${item.name} (متوفر: ${item.quantityInStock}) (سعر ${saleChannel === 'client' ? 'العميل' : 'الزبون'}: ${saleChannel === 'client' ? item.clientSalePrice.toLocaleString() : item.customerSalePrice.toLocaleString()} د.ع)`
+      }));
+  }, [inventoryItems, selectedProducts, saleChannel]);
 
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); setComboboxOpen(false); }} dir="rtl">
       <DialogContent className="sm:max-w-[700px] max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">إضافة طلب جديد</DialogTitle>
@@ -156,7 +185,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
 
           <div>
             <Label htmlFor="saleChannel">جهة البيع <span className="text-red-500">*</span></Label>
-            <Select dir="rtl" value={saleChannel} onValueChange={(value: 'client' | 'customer') => setSaleChannel(value)}>
+            <Select dir="rtl" value={saleChannel} onValueChange={handleSaleChannelChange}>
               <SelectTrigger id="saleChannel">
                 <SelectValue placeholder="اختر جهة البيع" />
               </SelectTrigger>
@@ -172,7 +201,10 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
             {selectedProducts.length === 0 && <p className="text-sm text-muted-foreground">لم يتم اختيار أي منتجات بعد.</p>}
             {selectedProducts.map(prod => (
               <div key={prod.itemId} className="flex items-center justify-between gap-2 p-2 border-b">
-                <span className="text-sm flex-1">{prod.itemName}</span>
+                <div className="flex-1">
+                    <span className="text-sm font-medium">{prod.itemName}</span>
+                    <p className="text-xs text-muted-foreground">سعر البيع: {prod.priceAtSale.toLocaleString()} د.ع</p>
+                </div>
                 <Input 
                   type="number" 
                   value={prod.quantity} 
@@ -187,35 +219,59 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
               </div>
             ))}
             <div className="mt-2">
-                <Label htmlFor="productSearchInput" className="sr-only">بحث عن منتج</Label>
-                <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input 
-                        id="productSearchInput"
-                        type="text"
-                        placeholder="ابحث عن منتج لإضافته..."
-                        value={productSearchTerm}
-                        onChange={(e) => setProductSearchTerm(e.target.value)}
-                        className="ps-10"
-                    />
-                </div>
+                 <Label htmlFor="product-combobox">إضافة منتج للطلب</Label>
+                <Popover open={comboboxOpen} onOpenChange={setComboboxOpen}>
+                    <PopoverTrigger asChild>
+                        <Button
+                        id="product-combobox"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={comboboxOpen}
+                        className="w-full justify-between"
+                        >
+                        {comboboxValue
+                            ? availableProductsForCombobox.find((product) => product.value === comboboxValue)?.label
+                            : "اختر منتجًا أو ابحث..."}
+                        <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                        <Command
+                          filter={(value, search) => {
+                            // Custom filter to search in product label (which includes name, stock, price)
+                            const product = availableProductsForCombobox.find(p => p.value === value);
+                            if (product && product.label.toLowerCase().includes(search.toLowerCase())) return 1;
+                            return 0;
+                          }}
+                        >
+                        <CommandInput placeholder="ابحث عن منتج..." />
+                        <CommandList>
+                            <CommandEmpty>لم يتم العثور على منتجات.</CommandEmpty>
+                            <CommandGroup>
+                            {availableProductsForCombobox.map((product) => (
+                                <CommandItem
+                                key={product.value}
+                                value={product.value}
+                                onSelect={(currentValue) => {
+                                    handleAddProductToOrder(currentValue);
+                                    setComboboxOpen(false);
+                                }}
+                                >
+                                <Check
+                                    className={cn(
+                                    "mr-2 h-4 w-4",
+                                    comboboxValue === product.value ? "opacity-100" : "opacity-0"
+                                    )}
+                                />
+                                {product.label}
+                                </CommandItem>
+                            ))}
+                            </CommandGroup>
+                        </CommandList>
+                        </Command>
+                    </PopoverContent>
+                </Popover>
             </div>
-            {availableProductsForSelect.length > 0 ? (
-                <Select dir="rtl" onValueChange={(itemId) => itemId && handleAddProductToOrder(itemId)} value="">
-                    <SelectTrigger>
-                        <SelectValue placeholder="أو اختر منتجًا من القائمة..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {availableProductsForSelect.map(item => (
-                        <SelectItem key={item.id} value={item.id}>
-                            {item.name} ({item.quantityInStock} متوفر)
-                        </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            ) : (
-                productSearchTerm && <p className="text-sm text-muted-foreground text-center">لا توجد منتجات تطابق بحثك.</p>
-            )}
           </div>
           
           <div>
@@ -231,6 +287,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
               value={discount} 
               onChange={(e) => setDiscount(e.target.value)} 
               placeholder="أدخل قيمة الخصم"
+              min="0"
             />
           </div>
           
@@ -244,6 +301,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
               value={manualTotalSalePrice} 
               onChange={(e) => setManualTotalSalePrice(e.target.value)} 
               placeholder="يمكنك تغيير السعر النهائي هنا إذا أردت"
+              min="0"
             />
           </div>
 
@@ -268,4 +326,3 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, onAddOr
     </Dialog>
   );
 }
-

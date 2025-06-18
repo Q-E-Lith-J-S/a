@@ -8,12 +8,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRouter } from 'next/navigation';
-import { Loader2, Store as StoreIcon, PlusCircle, CheckCircle, LogIn, Copy, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Store as StoreIcon, PlusCircle, CheckCircle, LogIn, Copy, Eye, EyeOff, Edit, Trash2, Settings2, UserMinus } from 'lucide-react';
 import type { Store } from '@/types';
 import { Separator } from '@/components/ui/separator';
+import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
+import EditStoreNameModal from './EditStoreNameModal';
+import ManageStoreMembersModal from './ManageStoreMembersModal'; // New modal
 
 export default function StoreManager() {
-  const { user, stores, loadingStores, activeStore, setActiveStore, createStore, refreshStores, joinStoreByCode } = useAuth();
+  const { 
+    user, stores, loadingStores, activeStore, setActiveStore, 
+    createStore, refreshStores, joinStoreByCode, 
+    deleteStore, updateStoreName,
+    removeUserFromStore, updateMemberPermissions, fetchUsernameByUid
+  } = useAuth();
   const [newStoreName, setNewStoreName] = useState('');
   const [isCreatingStore, setIsCreatingStore] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState('');
@@ -21,11 +29,19 @@ export default function StoreManager() {
   const [visibleJoinCodes, setVisibleJoinCodes] = useState<Record<string, boolean>>({});
   const router = useRouter();
 
+  const [storeToDelete, setStoreToDelete] = useState<Store | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+
+  const [storeToEdit, setStoreToEdit] = useState<Store | null>(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+  const [storeToManageMembers, setStoreToManageMembers] = useState<Store | null>(null);
+  const [isManageMembersModalOpen, setIsManageMembersModalOpen] = useState(false);
+
+
   useEffect(() => {
     if (activeStore && router.pathname === '/stores' && stores.length > 0) {
-      // If user is on /stores page but already has an active store,
-      // it means they navigated here intentionally, so no redirect needed immediately.
-      // Redirect logic from page.tsx handles initial app load.
+      // User is on /stores but has active store, no immediate redirect
     }
   }, [activeStore, router, stores.length]);
   
@@ -48,7 +64,7 @@ export default function StoreManager() {
     const success = await joinStoreByCode(joinCodeInput);
     if (success) {
       setJoinCodeInput('');
-      // Navigation is handled within joinStoreByCode on success
+      // Navigation handled by joinStoreByCode
     }
     setIsJoiningStore(false);
   };
@@ -68,12 +84,43 @@ export default function StoreManager() {
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text).then(() => {
-      // Maybe show a toast? For now, just console log or nothing.
+      // TODO: Add toast notification for copy
       console.log("Join code copied to clipboard");
     }).catch(err => {
       console.error("Failed to copy join code: ", err);
     });
   };
+
+  const openDeleteConfirm = (store: Store) => {
+    setStoreToDelete(store);
+    setIsDeleteConfirmOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (storeToDelete) {
+      await deleteStore(storeToDelete.id);
+      setStoreToDelete(null);
+    }
+    setIsDeleteConfirmOpen(false);
+  };
+
+  const openEditModal = (store: Store) => {
+    setStoreToEdit(store);
+    setIsEditModalOpen(true);
+  };
+
+  const handleUpdateStoreName = async (newName: string) => {
+    if (storeToEdit) {
+      const success = await updateStoreName(storeToEdit.id, newName);
+      if (success) setIsEditModalOpen(false);
+    }
+  };
+
+  const openManageMembersModal = (store: Store) => {
+    setStoreToManageMembers(store);
+    setIsManageMembersModalOpen(true);
+  };
+
 
   if (loadingStores && !stores.length) { 
     return (
@@ -102,38 +149,57 @@ export default function StoreManager() {
               {stores.length > 0 && (
                 <div className="space-y-3">
                   <h3 className="text-lg font-semibold text-center text-foreground mb-2">متاجرك الحالية:</h3>
-                  <div className="max-h-60 overflow-y-auto space-y-2 p-2 rounded-md border bg-muted/20">
+                  <div className="max-h-72 overflow-y-auto space-y-3 p-2 rounded-md border bg-muted/20">
                   {stores.map((store) => (
-                    <div key={store.id} className="p-2 border rounded-md bg-card">
-                        <Button
-                        variant={activeStore?.id === store.id ? "default" : "outline"}
-                        className="w-full justify-between py-3 text-base h-auto mb-2"
-                        onClick={() => handleSetStoreActive(store)}
-                        disabled={activeStore?.id === store.id}
-                        >
-                        <span className="flex items-center">
-                            <StoreIcon className="ms-2 h-5 w-5 opacity-80"/> {store.name}
-                        </span>
-                        {activeStore?.id === store.id && <CheckCircle className="h-5 w-5 text-green-400" />}
-                        </Button>
-                        {store.ownerId === user.uid && store.joinCode && (
-                             <div className="text-xs text-muted-foreground mt-1 flex items-center justify-between">
-                                <span>رمز الانضمام: 
-                                    <span className="font-mono text-foreground mr-1">
-                                        {visibleJoinCodes[store.id] ? store.joinCode : '******'}
-                                    </span>
+                    <Card key={store.id} className="bg-card shadow-sm">
+                        <CardHeader className="p-4">
+                            <div className="flex justify-between items-start">
+                                <Button
+                                variant={activeStore?.id === store.id ? "default" : "outline"}
+                                className="flex-grow justify-start py-3 text-base h-auto text-right"
+                                onClick={() => handleSetStoreActive(store)}
+                                disabled={activeStore?.id === store.id}
+                                >
+                                <span className="flex items-center">
+                                    <StoreIcon className="ms-2 h-5 w-5 opacity-80"/> {store.name}
                                 </span>
-                                <div className="flex gap-1">
-                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => toggleJoinCodeVisibility(store.id)} title={visibleJoinCodes[store.id] ? "إخفاء الرمز" : "إظهار الرمز"}>
-                                        {visibleJoinCodes[store.id] ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-                                    </Button>
-                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => copyToClipboard(store.joinCode!)} title="نسخ الرمز">
-                                        <Copy className="h-3 w-3" />
-                                    </Button>
-                                </div>
+                                {activeStore?.id === store.id && <CheckCircle className="h-5 w-5 text-green-400 me-auto" />}
+                                </Button>
+                                {user.uid === store.ownerId && (
+                                    <div className="flex gap-1 me-auto">
+                                      <Button variant="ghost" size="icon" onClick={() => openEditModal(store)} title="تعديل اسم المتجر">
+                                        <Edit className="h-4 w-4 text-blue-600" />
+                                      </Button>
+                                      <Button variant="ghost" size="icon" onClick={() => openManageMembersModal(store)} title="إدارة الأعضاء والصلاحيات">
+                                        <Settings2 className="h-4 w-4 text-gray-600" />
+                                      </Button>
+                                      <Button variant="ghost" size="icon" onClick={() => openDeleteConfirm(store)} title="حذف المتجر">
+                                        <Trash2 className="h-4 w-4 text-destructive" />
+                                      </Button>
+                                    </div>
+                                )}
                             </div>
-                        )}
-                    </div>
+                        </CardHeader>
+                       {user.uid === store.ownerId && store.joinCode && (
+                            <CardContent className="p-4 pt-0 text-xs text-muted-foreground">
+                                <div className="flex items-center justify-between">
+                                    <span>رمز الانضمام: 
+                                        <span className="font-mono text-foreground mr-1">
+                                            {visibleJoinCodes[store.id] ? store.joinCode : '******'}
+                                        </span>
+                                    </span>
+                                    <div className="flex gap-1">
+                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => toggleJoinCodeVisibility(store.id)} title={visibleJoinCodes[store.id] ? "إخفاء الرمز" : "إظهار الرمز"}>
+                                            {visibleJoinCodes[store.id] ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                                        </Button>
+                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => copyToClipboard(store.joinCode!)} title="نسخ الرمز">
+                                            <Copy className="h-3 w-3" />
+                                        </Button>
+                                    </div>
+                                </div>
+                            </CardContent>
+                       )}
+                    </Card>
                   ))}
                   </div>
                 </div>
@@ -179,7 +245,7 @@ export default function StoreManager() {
                     id="joinCodeInput"
                     type="text"
                     value={joinCodeInput}
-                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase().trim())}
                     placeholder="أدخل رمز الانضمام"
                     required
                     className="text-lg"
@@ -207,7 +273,36 @@ export default function StoreManager() {
             </p>
         </CardFooter>
       </Card>
+      
+      {storeToEdit && (
+        <EditStoreNameModal
+          isOpen={isEditModalOpen}
+          onClose={() => setIsEditModalOpen(false)}
+          storeName={storeToEdit.name}
+          onSave={handleUpdateStoreName}
+        />
+      )}
+
+      <ConfirmDeleteDialog
+        isOpen={isDeleteConfirmOpen}
+        onClose={() => setIsDeleteConfirmOpen(false)}
+        onConfirm={confirmDelete}
+        title={`حذف المتجر: ${storeToDelete?.name || ''}`}
+        description="هل أنت متأكد أنك تريد حذف هذا المتجر؟ سيتم حذف جميع البيانات المرتبطة به (العناصر، المخزون، المبيعات، العملاء) ولا يمكن التراجع عن هذا الإجراء."
+        confirmButtonText="نعم، قم بالحذف"
+      />
+
+      {storeToManageMembers && user && (
+        <ManageStoreMembersModal
+          isOpen={isManageMembersModalOpen}
+          onClose={() => setIsManageMembersModalOpen(false)}
+          store={storeToManageMembers}
+          currentUser={user}
+          onRemoveMember={removeUserFromStore}
+          onUpdatePermissions={updateMemberPermissions}
+          fetchUsername={fetchUsernameByUid}
+        />
+      )}
     </div>
   );
 }
-
