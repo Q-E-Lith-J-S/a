@@ -111,7 +111,41 @@ export interface Customer {
   region?: string; 
   createdAt: string; // ISO date string
   updatedAt?: string; // ISO date string
+  lastTransactionDate?: string; // ISO date string for the latest transaction
 }
 
-export type CustomerFormData = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId'>;
-export type CustomerPatchData = Partial<Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId'>>;
+export type CustomerFormData = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId' | 'lastTransactionDate'>;
+export type CustomerPatchData = Partial<Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId' | 'lastTransactionDate'>>;
+
+
+// Customer Transaction Interface (based on old system)
+export type CustomerTransactionStatus = 'قيد المعالجة' | 'تم التوصيل' | 'راجع';
+
+export interface CustomerTransaction {
+  id: string; // Firestore document ID
+  customerId: string; // ID of the parent Customer document
+  storeId: string; // ID of the store this transaction belongs to
+
+  itemCost: number; // تكلفة البند على التاجر
+  mySellingPriceToCustomer: number; // سعر بيع التاجر للعميل (الوسيط)
+  customerSellingPriceToBuyer: number; // سعر بيع العميل (الوسيط) للزبون النهائي
+  finalDeliveryFeeToBuyer: number; // رسوم التوصيل النهائية التي يدفعها الزبون النهائي
+
+  date: string; // ISO date string
+  description?: string;
+  
+  buyerName?: string; // اسم الزبون النهائي
+  buyerPhone?: string; // هاتف الزبون النهائي
+  buyerAddress?: string; // عنوان الزبون النهائي
+  orderStatus: CustomerTransactionStatus; // حالة الطلب مع الزبون النهائي
+
+  // Calculated fields (can be stored or calculated on the fly)
+  traderProfit: number; // ربح التاجر: mySellingPriceToCustomer - itemCost
+  customerProfit: number; // ربح العميل: customerSellingPriceToBuyer - mySellingPriceToCustomer - finalDeliveryFeeToBuyer
+  totalValueToBuyer: number; // القيمة الإجمالية على الزبون النهائي: customerSellingPriceToBuyer + finalDeliveryFeeToBuyer
+  
+  createdAt: string; // ISO date string for Firestore timestamp
+}
+
+export type CustomerTransactionFormData = Omit<CustomerTransaction, 'id' | 'customerId' | 'storeId' | 'createdAt' | 'traderProfit' | 'customerProfit' | 'totalValueToBuyer'>;
+export type CustomerTransactionPatchData = Partial<CustomerTransactionFormData>;

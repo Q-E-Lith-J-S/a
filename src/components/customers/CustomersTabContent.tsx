@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, Users, Search, XCircle, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Users, Search, XCircle, Pencil, Trash2, FilePlus2 } from 'lucide-react'; // Added FilePlus2
 import { Label } from '@/components/ui/label';
 
 interface CustomersTabContentProps {
@@ -20,6 +20,7 @@ interface CustomersTabContentProps {
   onAddCustomer: (customerData: CustomerFormData) => void;
   onEditCustomer: (customerId: string, customerData: CustomerPatchData) => void;
   onDeleteCustomer: (customerId: string) => void;
+  onAddTransaction: (customer: Customer) => void; // New prop for adding transaction
 }
 
 export default function CustomersTabContent({
@@ -27,6 +28,7 @@ export default function CustomersTabContent({
   onAddCustomer,
   onEditCustomer,
   onDeleteCustomer,
+  onAddTransaction, // Destructure new prop
 }: CustomersTabContentProps) {
   const [isAddCustomerModalOpen, setIsAddCustomerModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
@@ -89,9 +91,9 @@ export default function CustomersTabContent({
   }, [customers, customerNameSearch, customerPhoneSearch, customerStatusFilter]);
 
   const getStatusBadgeVariant = (status: string): "default" | "secondary" | "destructive" | "outline" => {
-    if (status === 'نشط') return 'default'; // Primary background (usually green-ish if theme is set)
+    if (status === 'نشط') return 'default'; 
     if (status === 'غير نشط') return 'destructive';
-    return 'secondary'; // For "متوقع" or other statuses
+    return 'secondary'; 
   };
   
   const getStatusColorClass = (status: string) => {
@@ -176,7 +178,7 @@ export default function CustomersTabContent({
                 <TableHead>نوع التوصيل</TableHead>
                 <TableHead>المنطقة</TableHead>
                 <TableHead>الحالة</TableHead>
-                <TableHead>تاريخ الإنشاء</TableHead>
+                <TableHead>آخر معاملة</TableHead>
                 <TableHead className="text-center">إجراءات</TableHead>
               </TableRow>
             </TableHeader>
@@ -193,15 +195,17 @@ export default function CustomersTabContent({
                       {customer.status}
                     </Badge>
                   </TableCell>
-                  <TableCell>{new Date(customer.createdAt).toLocaleDateString('ar-EG')}</TableCell>
+                  <TableCell>{customer.lastTransactionDate ? new Date(customer.lastTransactionDate).toLocaleDateString('ar-EG') : 'لا يوجد'}</TableCell>
                   <TableCell className="text-center whitespace-nowrap">
+                     <Button variant="ghost" size="icon" onClick={() => onAddTransaction(customer)} title="إضافة معاملة للعميل" className="mr-1">
+                      <FilePlus2 className="h-5 w-5 text-green-600" />
+                    </Button>
                     <Button variant="ghost" size="icon" onClick={() => handleOpenEditModal(customer)} title="تعديل العميل" className="mr-1">
                       <Pencil className="h-5 w-5 text-blue-600" />
                     </Button>
                     <Button variant="ghost" size="icon" onClick={() => handleOpenDeleteDialog(customer)} title="حذف العميل">
                       <Trash2 className="h-5 w-5 text-destructive" />
                     </Button>
-                    {/* Future buttons: View Details, Add Transaction */}
                   </TableCell>
                 </TableRow>
               ))}
@@ -236,8 +240,9 @@ export default function CustomersTabContent({
         onClose={() => setIsConfirmDeleteDialogOpen(false)}
         onConfirm={confirmDeleteCustomer}
         title={`حذف العميل: ${customerToDelete?.name || ''}`}
-        description="هل أنت متأكد أنك تريد حذف هذا العميل؟ لا يمكن التراجع عن هذا الإجراء."
+        description="هل أنت متأكد أنك تريد حذف هذا العميل؟ سيتم حذف جميع معاملاته المرتبطة به (إن وجدت). لا يمكن التراجع عن هذا الإجراء."
       />
     </div>
   );
 }
+

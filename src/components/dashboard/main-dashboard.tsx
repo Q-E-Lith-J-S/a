@@ -2,12 +2,13 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions } from '@/types';
+import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData } from '@/types';
 import DashboardHeader from './dashboard-header';
 import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
 import CustomersTabContent from '../customers/CustomersTabContent';
+import AddCustomerTransactionModal from '../customers/AddCustomerTransactionModal'; // New
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext'; // Import useAuth
@@ -38,7 +39,7 @@ interface MainDashboardProps {
 }
 
 export default function MainDashboard({ activeStore }: MainDashboardProps) {
-  const { currentUserPermissions } = useAuth(); // Get permissions from context
+  const { currentUserPermissions } = useAuth(); 
   const [activeTab, setActiveTab] = useState('items');
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -46,6 +47,11 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const [isMounted, setIsMounted] = useState(false);
   const { toast } = useToast();
   const orderUpdateLockRef = useRef<Set<string>>(new Set());
+
+  // State for AddCustomerTransactionModal
+  const [isAddTransactionModalOpen, setIsAddTransactionModalOpen] = useState(false);
+  const [selectedCustomerForTransaction, setSelectedCustomerForTransaction] = useState<Customer | null>(null);
+
 
   useEffect(() => {
     setIsMounted(true);
@@ -61,7 +67,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
   // Firestore listener for items
   useEffect(() => {
-    if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewItems || currentUserPermissions?.canViewInventory)) return; // Check item or inventory view permission
+    if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewItems || currentUserPermissions?.canViewInventory)) return; 
     const itemsCollectionRef = collection(db, 'items');
     const q = query(itemsCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeItems = onSnapshot(q, (snapshot) => {
@@ -81,7 +87,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
   // Firestore listener for orders
   useEffect(() => {
-    if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewSales) return; // Check sales view permission
+    if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewSales) return; 
     const ordersCollectionRef = collection(db, 'orders');
     const q = query(ordersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeOrders = onSnapshot(q, (snapshot) => {
@@ -102,7 +108,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
   // Firestore listener for customers
   useEffect(() => {
-    if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewCustomers) return; // Check customers view permission
+    if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewCustomers) return; 
     const customersCollectionRef = collection(db, 'customers');
     const q = query(customersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeCustomers = onSnapshot(q, (snapshot) => {
@@ -112,6 +118,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         storeId: activeStore.id,
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
         updatedAt: (docSnapshot.data().updatedAt as Timestamp)?.toDate().toISOString(),
+        lastTransactionDate: (docSnapshot.data().lastTransactionDate as Timestamp)?.toDate().toISOString(),
       } as Customer));
       setCustomers(customersData);
     }, (error) => {
@@ -412,6 +419,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       storeId: activeStore.id, 
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(), 
+      lastTransactionDate: null, // Initialize lastTransactionDate
     };
     try {
       await addDoc(collection(db, 'customers'), customerPayload);
@@ -428,10 +436,15 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         return;
     }
     const customerRef = doc(db, 'customers', customerId);
-    const patchPayload = {
+    const patchPayload: Record<string, any> = { // Use Record for flexible payload
         ...customerData,
         updatedAt: serverTimestamp(), 
     };
+     // Ensure optional fields are explicitly set to undefined if empty, to allow Firestore to remove them if needed
+    if ('address' in customerData && customerData.address === '') patchPayload.address = undefined;
+    if ('deliveryType' in customerData && customerData.deliveryType === '') patchPayload.deliveryType = undefined;
+    if ('region' in customerData && customerData.region === '') patchPayload.region = undefined;
+
     try {
         await updateDoc(customerRef, patchPayload);
         toast({ title: "تم تعديل العميل", description: `تم تعديل بيانات العميل "${customerData.name || ''}" بنجاح.` });
@@ -446,6 +459,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({ title: "خطأ في النظام", description: "معرف العميل مفقود.", variant: "destructive" });
         return;
     }
+     // Check for related customer transactions (implementation detail for later - for now, allow delete)
     const customerRef = doc(db, 'customers', customerId);
     try {
         await deleteDoc(customerRef);
@@ -455,6 +469,48 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({ title: "🔴 فشل حذف العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast]);
+
+  // Customer Transaction Handlers
+  const handleOpenAddTransactionModal = (customer: Customer) => {
+    setSelectedCustomerForTransaction(customer);
+    setIsAddTransactionModalOpen(true);
+  };
+
+  const handleAddCustomerTransaction = useCallback(async (
+    customerId: string, 
+    transactionData: CustomerTransactionFormData,
+    calculatedProfits: { traderProfit: number; customerProfit: number; totalValueToBuyer: number }
+  ) => {
+    if (!activeStore.id || !customerId) {
+      toast({ title: "خطأ", description: "المتجر أو العميل غير محدد.", variant: "destructive" });
+      return;
+    }
+
+    const transactionPayload: Omit<CustomerTransaction, 'id'> = {
+      ...transactionData,
+      ...calculatedProfits,
+      customerId: customerId,
+      storeId: activeStore.id,
+      createdAt: serverTimestamp() as unknown as string, // Will be converted by Firestore
+    };
+    
+    try {
+      const customerTransactionsRef = collection(db, 'customers', customerId, 'transactions');
+      await addDoc(customerTransactionsRef, transactionPayload);
+      
+      // Update lastTransactionDate on the customer document
+      const customerRef = doc(db, 'customers', customerId);
+      await updateDoc(customerRef, {
+        lastTransactionDate: Timestamp.fromDate(new Date(transactionData.date)), // Store as Firestore Timestamp
+        updatedAt: serverTimestamp()
+      });
+
+      toast({ title: "تمت إضافة المعاملة", description: `تمت إضافة معاملة جديدة للعميل بنجاح.` });
+    } catch (error) {
+      console.error("FATAL: Error adding customer transaction: ", error);
+      toast({ title: "🔴 فشل إضافة معاملة العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+    }
+  }, [toast, activeStore.id]);
 
 
   const inventoryItems = items; 
@@ -540,6 +596,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 onAddCustomer={handleAddCustomer}
                 onEditCustomer={handleEditCustomer}
                 onDeleteCustomer={handleDeleteCustomer}
+                onAddTransaction={handleOpenAddTransactionModal} // New prop
               />
             </TabsContent>
           )}
@@ -567,6 +624,18 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             )}
            </>
        )}
+       {selectedCustomerForTransaction && (
+        <AddCustomerTransactionModal
+            isOpen={isAddTransactionModalOpen}
+            onClose={() => {
+                setIsAddTransactionModalOpen(false);
+                setSelectedCustomerForTransaction(null);
+            }}
+            customer={selectedCustomerForTransaction}
+            onAddTransaction={handleAddCustomerTransaction}
+        />
+       )}
     </div>
   );
 }
+
