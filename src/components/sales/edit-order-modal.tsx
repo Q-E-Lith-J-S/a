@@ -25,7 +25,7 @@ interface EditOrderModalProps {
   onClose: () => void;
   onEditOrder: (orderId: string, formData: OrderEditFormData) => void;
   inventoryItems: Item[]; 
-  customers: Customer[]; // Added for client selection
+  customers: Customer[]; 
 }
 
 interface EditableOrderItem extends OrderItem {
@@ -64,7 +64,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const [editedItems, setEditedItems] = useState<EditableOrderItem[]>([]);
   const [calculatedSubtotal, setCalculatedSubtotal] = useState(0);
   const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
-  const [manualTotalSalePriceInput, setManualTotalSalePriceInput] = useState(''); // Store's sale price
+  const [manualTotalSalePriceInput, setManualTotalSalePriceInput] = useState(''); 
 
   // Combobox and Custom Product States
   const [showCustomProductFormEdit, setShowCustomProductFormEdit] = useState(false);
@@ -74,7 +74,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const [customProductQuantityEdit, setCustomProductQuantityEdit] = useState('1');
   const [productComboboxOpenEdit, setProductComboboxOpenEdit] = useState(false);
   const [productComboboxValueEdit, setProductComboboxValueEdit] = useState("");
-  const [clientComboboxOpenEdit, setClientComboboxOpenEdit] = useState(false); // For client selection
+  const [clientComboboxOpenEdit, setClientComboboxOpenEdit] = useState(false); 
 
   const resetFormStates = () => {
     setFinalBuyerNameInput('');
@@ -110,8 +110,8 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
       
       setSaleChannel(order.saleChannel);
       setSelectedClientId(order.selectedCustomerId);
-      setIntermediaryClientNameInput(order.recipientName || ''); // Intermediary's name
-      setIntermediaryClientPhoneInput(order.recipientPhone || ''); // Intermediary's phone
+      setIntermediaryClientNameInput(order.recipientName || ''); 
+      setIntermediaryClientPhoneInput(order.recipientPhone || ''); 
 
       setIsIntermediarySale(order.isIntermediarySale || false);
       setIntermediaryResalePriceInput(order.intermediaryResalePrice?.toString() || '');
@@ -130,7 +130,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         };
       });
       setEditedItems(initialEditableItems);
-      // Initial total sale price (store's sale price)
       setManualTotalSalePriceInput(order.totalSalePrice.toString());
       
     } else if (!isOpen) {
@@ -149,11 +148,10 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     const currentPriceAfterDiscount = subtotal - parsedDiscount;
     setPriceAfterDiscount(currentPriceAfterDiscount);
 
-    // Auto-update manualTotalSalePriceInput only if it's "un-touched" or matches calculation
      if ( manualTotalSalePriceInput === '' || parseFloat(manualTotalSalePriceInput) === (order?.totalSalePrice || 0) || parseFloat(manualTotalSalePriceInput) === priceAfterDiscount ) {
         setManualTotalSalePriceInput(currentPriceAfterDiscount >= 0 ? currentPriceAfterDiscount.toFixed(0) : '0');
     }
-  }, [editedItems, discountAmountInput, order?.totalSalePrice]); // Removed manualTotalSalePriceInput from deps to avoid loop
+  }, [editedItems, discountAmountInput, order?.totalSalePrice]);
 
  useEffect(() => {
     if (saleChannel === 'client' && isIntermediarySale) {
@@ -282,7 +280,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
     const finalItemsForOrder = finalQuantityCleanup(editedItems).map(({maxInventoryQuantity, originalQuantityForStockCalculation, ...itemData}) => itemData);
 
-    if (!finalBuyerNameInput || finalItemsForOrder.length === 0) {
+    if (!finalBuyerNameInput.trim() || finalItemsForOrder.length === 0) {
       toast({
         title: "خطأ في الإدخال",
         description: "اسم مستلم الطلب النهائي مطلوب ويجب أن يحتوي الطلب على منتج واحد على الأقل.",
@@ -306,7 +304,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     }
 
     const formData: OrderEditFormData = {
-      finalBuyerName: finalBuyerNameInput, 
+      finalBuyerName: finalBuyerNameInput.trim(), 
       finalBuyerPhone: finalBuyerPhoneInput.trim() || undefined, 
       finalBuyerAddress: finalBuyerAddressInput.trim() || undefined,
       
@@ -340,7 +338,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     return inventoryItems
       .filter(item => {
         const itemInOrder = editedItems.find(sp => sp.itemId === item.id && !sp.isCustom);
-        // available stock should consider original quantity of item in this order if it's being edited
         const currentOrderQtyForItem = itemInOrder?.originalQuantityForStockCalculation || 0;
         const stockAvailableForAdding = item.quantityInStock + currentOrderQtyForItem - (itemInOrder?.quantity || 0);
         return (!itemInOrder || itemInOrder.quantity === 0 || stockAvailableForAdding > 0) && item.quantityInStock > 0 ;

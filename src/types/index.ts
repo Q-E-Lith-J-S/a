@@ -86,7 +86,7 @@ export interface Order {
 export interface OrderEditFormData {
   finalBuyerName: string; 
   finalBuyerPhone?: string;  
-  finalBuyerAddress?: string; // Added
+  finalBuyerAddress?: string; 
   
   notes?: string;
   discountAmount: number; 
@@ -94,14 +94,14 @@ export interface OrderEditFormData {
   saleChannel: 'client' | 'customer'; 
 
   // For editing intermediary client details if the saleChannel is 'client'
-  selectedCustomerId?: string; // Added: ID of the selected intermediary client
-  intermediaryClientName?: string; // Corresponds to Order.recipientName (for intermediary client)
-  intermediaryClientPhone?: string; // Corresponds to Order.recipientPhone (for intermediary client)
+  selectedCustomerId?: string; 
+  intermediaryClientName?: string; 
+  intermediaryClientPhone?: string; 
   
-  isIntermediarySale?: boolean; // Added
-  intermediaryResalePrice?: number; // Added
-  intermediaryDeliveryFee?: number; // Added
-  intermediaryOrderStatus?: CustomerTransactionStatus; // Added
+  isIntermediarySale?: boolean; 
+  intermediaryResalePrice?: number; 
+  intermediaryDeliveryFee?: number; 
+  intermediaryOrderStatus?: CustomerTransactionStatus; 
 }
 
 

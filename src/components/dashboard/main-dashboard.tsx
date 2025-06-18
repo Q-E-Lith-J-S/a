@@ -288,7 +288,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             const itemForFirestore: OrderItem = {
               itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice, isCustom: false,
             };
-            if (inventoryItem.imageUrl) itemForFirestore.imageUrl = inventoryItem.imageUrl; // Use imageUrl from inventory item
+            if (inventoryItem.imageUrl) itemForFirestore.imageUrl = inventoryItem.imageUrl; 
             updatedOrderItems.push(itemForFirestore);
           }
         }
@@ -319,8 +319,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         
         if (orderData.saleChannel === 'client') {
             finalOrderDataForFirestore.selectedCustomerId = orderData.selectedCustomerId || deleteField();
-            finalOrderDataForFirestore.recipientName = orderData.recipientName || deleteField(); // Intermediary client name
-            finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone || deleteField(); // Intermediary client phone
+            finalOrderDataForFirestore.recipientName = orderData.recipientName || deleteField(); 
+            finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone || deleteField(); 
             finalOrderDataForFirestore.isIntermediarySale = orderData.isIntermediarySale || false; 
 
             if (orderData.isIntermediarySale) {
@@ -461,8 +461,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         let newTotalPurchaseCost = formData.items.reduce((sum, item) => {
             let purchasePrice = item.purchasePriceAtSale; 
             if(!item.isCustom && item.itemId) {
-                 const inventoryItem = items.find(i => i.id === item.itemId) || currentOrderData.items.find(coi => coi.itemId === item.itemId && !coi.isCustom);
-                 if (inventoryItem && !inventoryItem.isCustom) purchasePrice = inventoryItem.purchasePrice;
+                 const inventoryItemDetails = items.find(i => i.id === item.itemId) || currentOrderData.items.find(coi => coi.itemId === item.itemId && !coi.isCustom);
+                 if (inventoryItemDetails && !inventoryItemDetails.isCustom) purchasePrice = inventoryItemDetails.purchasePrice;
             }
             return sum + (purchasePrice * item.quantity);
         },0);
@@ -486,8 +486,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         
         if (formData.saleChannel === 'client') {
             orderUpdatePayload.selectedCustomerId = formData.selectedCustomerId || deleteField();
-            orderUpdatePayload.recipientName = formData.intermediaryClientName || deleteField(); // Intermediary client name
-            orderUpdatePayload.recipientPhone = formData.intermediaryClientPhone || deleteField(); // Intermediary client phone
+            orderUpdatePayload.recipientName = formData.intermediaryClientName || deleteField();
+            orderUpdatePayload.recipientPhone = formData.intermediaryClientPhone || deleteField();
             orderUpdatePayload.isIntermediarySale = formData.isIntermediarySale || false;
 
             if (formData.isIntermediarySale) {
@@ -519,17 +519,26 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         newStockAdjustments.forEach((change, itemId) => transaction.update(doc(db, 'items', itemId), { quantityInStock: increment(change) }));
 
         // Update lastTransactionDate for the newly selected/confirmed client, or original if unchanged
-        const clientToUpdate = formData.selectedCustomerId || (formData.saleChannel === 'client' ? currentOrderData.selectedCustomerId : null);
-        if (clientToUpdate) {
-            const customerRef = doc(db, 'customers', clientToUpdate);
+        const clientToUpdateId = formData.saleChannel === 'client' ? formData.selectedCustomerId : null;
+        const originalClientId = currentOrderData.saleChannel === 'client' ? currentOrderData.selectedCustomerId : null;
+
+        if (clientToUpdateId && clientToUpdateId !== originalClientId) {
+             // New client selected or client added where there was none
+            const customerRef = doc(db, 'customers', clientToUpdateId);
             transaction.update(customerRef, { 
                 lastTransactionDate: serverTimestamp(),
                 updatedAt: serverTimestamp()
             });
-        } else if (currentOrderData.saleChannel === 'client' && currentOrderData.selectedCustomerId && formData.saleChannel !== 'client') {
-           // If order was previously for a client and now is not, we might want to "clear" this order's impact from that client's lastTransactionDate.
-           // This is complex. For now, we only update if a client is actively associated.
+             // If there was an original client and it's different, we might need to re-evaluate its lastTransactionDate (complex, skip for now)
+        } else if (clientToUpdateId && clientToUpdateId === originalClientId) {
+            // Client remained the same, still update their lastTransactionDate if order date implies it's the latest
+             const customerRef = doc(db, 'customers', clientToUpdateId);
+             transaction.update(customerRef, { 
+                lastTransactionDate: serverTimestamp(), // Or use order's creation date if more appropriate
+                updatedAt: serverTimestamp()
+            });
         }
+        // If client was removed (switched from client to customer channel), no specific update to old client's lastTransactionDate here
 
       });
       toast({ title: "تم تعديل الطلب", description: `تم تعديل الطلب #${orderId.substring(0, 6)}.` });
@@ -561,7 +570,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return;
       }
       const orderData = orderSnapshot.data() as Order;
-      // Only return stock if order was not returned (as returned already did that)
       if (orderData.deliveryStatus === 'pending' || orderData.deliveryStatus === 'delivered') {
         orderData.items.forEach(orderItem => {
           if (!orderItem.isCustom && orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity) });
@@ -796,7 +804,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
               <SalesTabContent 
                 orders={orders}
                 inventoryItems={inventoryItems}
-                customers={customers} // Pass customers to SalesTabContent
+                customers={customers} 
                 onUpdateOrderStatus={handleUpdateOrderStatus}
                 onUpdateOrderDivisionStatus={handleUpdateOrderDivisionStatus}
                 onDeleteOrder={handleDeleteOrder}
