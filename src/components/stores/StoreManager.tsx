@@ -7,20 +7,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { useRouter } from 'next/navigation';
-import { Loader2, Store as StoreIcon, PlusCircle, CheckCircle, LogIn, Copy, Eye, EyeOff, Edit, Trash2, Settings2, UserMinus } from 'lucide-react';
+import { useRouter, usePathname } from 'next/navigation'; // Added usePathname
+import { Loader2, Store as StoreIcon, PlusCircle, CheckCircle, LogIn, Copy, Eye, EyeOff, Edit, Trash2, Settings2, UserMinus, LogOut } from 'lucide-react'; // Added LogOut
 import type { Store } from '@/types';
 import { Separator } from '@/components/ui/separator';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import EditStoreNameModal from './EditStoreNameModal';
-import ManageStoreMembersModal from './ManageStoreMembersModal'; // New modal
+import ManageStoreMembersModal from './ManageStoreMembersModal';
 
 export default function StoreManager() {
   const { 
     user, stores, loadingStores, activeStore, setActiveStore, 
     createStore, refreshStores, joinStoreByCode, 
     deleteStore, updateStoreName,
-    removeUserFromStore, updateMemberPermissions, fetchUsernameByUid
+    removeUserFromStore, updateMemberPermissions, fetchUsernameByUid,
+    logoutUser // Added logoutUser
   } = useAuth();
   const [newStoreName, setNewStoreName] = useState('');
   const [isCreatingStore, setIsCreatingStore] = useState(false);
@@ -28,6 +29,7 @@ export default function StoreManager() {
   const [isJoiningStore, setIsJoiningStore] = useState(false);
   const [visibleJoinCodes, setVisibleJoinCodes] = useState<Record<string, boolean>>({});
   const router = useRouter();
+  const pathname = usePathname(); // Get current pathname
 
   const [storeToDelete, setStoreToDelete] = useState<Store | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
@@ -38,13 +40,27 @@ export default function StoreManager() {
   const [storeToManageMembers, setStoreToManageMembers] = useState<Store | null>(null);
   const [isManageMembersModalOpen, setIsManageMembersModalOpen] = useState(false);
 
-
+  // Effect to update storeToManageMembers if it's open and the underlying store data changes in context
   useEffect(() => {
-    if (activeStore && router.pathname === '/stores' && stores.length > 0) {
-      // User is on /stores but has active store, no immediate redirect
+    if (isManageMembersModalOpen && storeToManageMembers && stores.length > 0) {
+      const latestStoreData = stores.find(s => s.id === storeToManageMembers.id);
+      if (latestStoreData) {
+        const permissionsChanged = JSON.stringify(latestStoreData.memberPermissions || {}) !== JSON.stringify(storeToManageMembers.memberPermissions || {});
+        const membersChanged = JSON.stringify(latestStoreData.memberIds || []) !== JSON.stringify(storeToManageMembers.memberIds || []);
+        const nameChanged = latestStoreData.name !== storeToManageMembers.name;
+
+        if (permissionsChanged || membersChanged || nameChanged) {
+          setStoreToManageMembers(latestStoreData);
+        }
+      } else {
+        // Store being managed might have been deleted
+        setIsManageMembersModalOpen(false);
+        setStoreToManageMembers(null);
+      }
     }
-  }, [activeStore, router, stores.length]);
-  
+  }, [stores, isManageMembersModalOpen, storeToManageMembers]);
+
+
   const handleCreateStore = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStoreName.trim() || !user) return;
@@ -52,7 +68,8 @@ export default function StoreManager() {
     const createdStore = await createStore(newStoreName);
     if (createdStore) {
       setNewStoreName('');
-      router.push('/'); 
+      // setActiveStore will be called by createStore, and then page will redirect
+      // router.push('/'); // createStore now handles navigation via setActiveStore
     }
     setIsCreatingStore(false);
   };
@@ -64,13 +81,13 @@ export default function StoreManager() {
     const success = await joinStoreByCode(joinCodeInput);
     if (success) {
       setJoinCodeInput('');
-      // Navigation handled by joinStoreByCode
+      // Navigation handled by joinStoreByCode via setActiveStore
     }
     setIsJoiningStore(false);
   };
 
   const handleSetStoreActive = (store: Store) => {
-    setActiveStore(store);
+    setActiveStore(store); // This will also update localStorage
     router.push('/'); 
   };
   
@@ -158,7 +175,8 @@ export default function StoreManager() {
                                 variant={activeStore?.id === store.id ? "default" : "outline"}
                                 className="flex-grow justify-start py-3 text-base h-auto text-right"
                                 onClick={() => handleSetStoreActive(store)}
-                                disabled={activeStore?.id === store.id}
+                                // Disable only if it's the active store AND we are NOT on the /stores page.
+                                disabled={activeStore?.id === store.id && pathname !== '/stores'}
                                 >
                                 <span className="flex items-center">
                                     <StoreIcon className="ms-2 h-5 w-5 opacity-80"/> {store.name}
@@ -264,11 +282,18 @@ export default function StoreManager() {
             </>
           )}
         </CardContent>
-        <CardFooter className="flex-col gap-3 text-center text-sm text-muted-foreground">
-            <Button onClick={handleRefreshStores} variant="link" size="sm" disabled={loadingStores}>
-                {loadingStores ? <Loader2 className="ms-1 h-4 w-4 animate-spin"/> : null} تحديث قائمة المتاجر
-            </Button>
-            <p>
+        <CardFooter className="flex-col gap-3 text-center text-sm text-muted-foreground pt-6">
+            <div className="flex justify-center items-center gap-4 w-full">
+                <Button onClick={handleRefreshStores} variant="link" size="sm" disabled={loadingStores}>
+                    {loadingStores ? <Loader2 className="ms-1 h-4 w-4 animate-spin"/> : null} تحديث قائمة المتاجر
+                </Button>
+                {user && (
+                     <Button onClick={logoutUser} variant="outline" size="sm">
+                        <LogOut className="ms-1 h-4 w-4" /> تسجيل الخروج
+                    </Button>
+                )}
+            </div>
+            <p className="mt-2">
                 سيتم ربط جميع البيانات بالمتجر الذي تختاره أو تنشئه أو تنضم إليه.
             </p>
         </CardFooter>
@@ -295,7 +320,10 @@ export default function StoreManager() {
       {storeToManageMembers && user && (
         <ManageStoreMembersModal
           isOpen={isManageMembersModalOpen}
-          onClose={() => setIsManageMembersModalOpen(false)}
+          onClose={() => {
+            setIsManageMembersModalOpen(false);
+            setStoreToManageMembers(null); // Clear selection on close
+          }}
           store={storeToManageMembers}
           currentUser={user}
           onRemoveMember={removeUserFromStore}
