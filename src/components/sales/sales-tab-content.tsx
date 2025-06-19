@@ -3,10 +3,10 @@
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, Item, OrderEditFormData, Customer } from '@/types'; // Added Customer
+import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, Item, OrderEditFormData, Customer } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
-import EditOrderModal from './edit-order-modal'; 
+import EditOrderModal from './edit-order-modal';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -19,12 +19,12 @@ import { Label } from '@/components/ui/label';
 
 interface SalesTabContentProps {
   orders: Order[];
-  inventoryItems: Item[]; 
-  customers: Customer[]; // Added for EditOrderModal client selection
+  inventoryItems: Item[];
+  customers: Customer[];
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
   onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
   onDeleteOrder: (orderId: string) => void;
-  onEditOrder: (orderId: string, formData: OrderEditFormData) => void; 
+  onEditOrder: (orderId: string, formData: OrderEditFormData) => void;
 }
 
 const statusTextMap: Record<OrderStatus, string> = {
@@ -51,22 +51,22 @@ const filterableDivisionStatusTextMap: Record<FilterableDivisionStatus, string> 
   not_divided: 'لم يتم التقسيم',
 };
 
-export default function SalesTabContent({ 
-  orders, 
+export default function SalesTabContent({
+  orders,
   inventoryItems,
-  customers, // Destructure customers
-  onUpdateOrderStatus, 
+  customers,
+  onUpdateOrderStatus,
   onUpdateOrderDivisionStatus,
   onDeleteOrder,
-  onEditOrder 
+  onEditOrder
 }: SalesTabContentProps) {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
   const [isEditOrderModalOpen, setIsEditOrderModalOpen] = useState(false);
   const [selectedOrderForEdit, setSelectedOrderForEdit] = useState<Order | null>(null);
-  
-  const [finalBuyerNameSearch, setFinalBuyerNameSearch] = useState(''); 
-  const [finalBuyerPhoneSearch, setFinalBuyerPhoneSearch] = useState(''); 
+
+  const [nameSearchInput, setNameSearchInput] = useState('');
+  const [phoneSearchInput, setPhoneSearchInput] = useState('');
   const [orderIdSearch, setOrderIdSearch] = useState('');
   const [deliveryFilter, setDeliveryFilter] = useState<FilterableOrderStatus>('all');
   const [divisionFilter, setDivisionFilter] = useState<FilterableDivisionStatus>('all');
@@ -95,9 +95,9 @@ export default function SalesTabContent({
       onDeleteOrder(orderToDelete.id);
     }
   };
-  
+
   const handleStatCardClick = (filterValue: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => {
-    clearAllFilters(false); 
+    clearAllFilters(false);
     if (category === 'deliveryStatus') {
       setDeliveryFilter(filterValue as FilterableOrderStatus);
     } else if (category === 'divisionStatus') {
@@ -106,8 +106,8 @@ export default function SalesTabContent({
   };
 
   const clearAllFilters = (closePopover = true) => {
-    setFinalBuyerNameSearch('');
-    setFinalBuyerPhoneSearch('');
+    setNameSearchInput('');
+    setPhoneSearchInput('');
     setOrderIdSearch('');
     setDeliveryFilter('all');
     setDivisionFilter('all');
@@ -115,10 +115,10 @@ export default function SalesTabContent({
       setIsFilterPopoverOpen(false);
     }
   };
-  
+
   const activeFilterCount = [
-    finalBuyerNameSearch,
-    finalBuyerPhoneSearch,
+    nameSearchInput,
+    phoneSearchInput,
     orderIdSearch,
     deliveryFilter !== 'all' ? deliveryFilter : '',
     divisionFilter !== 'all' ? divisionFilter : '',
@@ -126,8 +126,8 @@ export default function SalesTabContent({
 
   const getActiveFilterDisplayNames = () => {
     const names = [];
-    if (finalBuyerNameSearch) names.push(`اسم المستلم النهائي: ${finalBuyerNameSearch}`);
-    if (finalBuyerPhoneSearch) names.push(`هاتف المستلم النهائي: ${finalBuyerPhoneSearch}`);
+    if (nameSearchInput) names.push(`بحث بالاسم: ${nameSearchInput}`);
+    if (phoneSearchInput) names.push(`بحث بالهاتف: ${phoneSearchInput}`);
     if (orderIdSearch) names.push(`معرف الطلب: ${orderIdSearch}`);
     if (deliveryFilter !== 'all') names.push(`التوصيل: ${filterableStatusTextMap[deliveryFilter]}`);
     if (divisionFilter !== 'all') names.push(`التقسيم: ${filterableDivisionStatusTextMap[divisionFilter]}`);
@@ -136,17 +136,23 @@ export default function SalesTabContent({
 
   const displayedOrders = useMemo(() => {
     return orders.filter(order => {
-      const nameToSearch = order.finalBuyerName || ''; 
-      const phoneToSearch = order.finalBuyerPhone || ''; 
+      const nameSearchLower = nameSearchInput.toLowerCase();
+      const nameMatches = nameSearchInput ?
+        (order.finalBuyerName?.toLowerCase().includes(nameSearchLower)) ||
+        (order.saleChannel === 'client' && order.recipientName?.toLowerCase().includes(nameSearchLower))
+        : true;
 
-      const finalBuyerNameMatch = finalBuyerNameSearch ? nameToSearch.toLowerCase().includes(finalBuyerNameSearch.toLowerCase()) : true;
-      const finalBuyerPhoneMatch = finalBuyerPhoneSearch ? phoneToSearch.includes(finalBuyerPhoneSearch) : true;
+      const phoneMatches = phoneSearchInput ?
+        (order.finalBuyerPhone?.includes(phoneSearchInput)) ||
+        (order.saleChannel === 'client' && order.recipientPhone?.includes(phoneSearchInput))
+        : true;
+
       const orderIdMatch = orderIdSearch ? order.id.toLowerCase().includes(orderIdSearch.toLowerCase()) : true;
       const deliveryMatch = deliveryFilter === 'all' || order.deliveryStatus === deliveryFilter;
       const divisionMatch = divisionFilter === 'all' || (order.divisionStatus || 'not_divided') === divisionFilter;
-      return finalBuyerNameMatch && finalBuyerPhoneMatch && orderIdMatch && deliveryMatch && divisionMatch;
+      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch;
     });
-  }, [orders, finalBuyerNameSearch, finalBuyerPhoneSearch, orderIdSearch, deliveryFilter, divisionFilter]);
+  }, [orders, nameSearchInput, phoneSearchInput, orderIdSearch, deliveryFilter, divisionFilter]);
 
   const getStatusColor = (status: OrderStatus) => {
     switch (status) {
@@ -156,7 +162,7 @@ export default function SalesTabContent({
       default: return 'bg-gray-500 hover:bg-gray-600';
     }
   };
-  
+
   const getDivisionStatusColor = (status?: OrderDivisionStatus) => {
     switch (status) {
       case 'divided': return 'bg-blue-500 hover:bg-blue-600';
@@ -186,12 +192,12 @@ export default function SalesTabContent({
                 </div>
                 <div className="grid gap-3">
                   <div>
-                    <Label htmlFor="finalBuyerNameSearchFilter">اسم مستلم الطلب النهائي</Label>
-                    <Input id="finalBuyerNameSearchFilter" value={finalBuyerNameSearch} onChange={(e) => setFinalBuyerNameSearch(e.target.value)} placeholder="ابحث باسم المستلم النهائي..." />
+                    <Label htmlFor="nameSearchFilter">بحث بالاسم (المستلم أو الوسيط)</Label>
+                    <Input id="nameSearchFilter" value={nameSearchInput} onChange={(e) => setNameSearchInput(e.target.value)} placeholder="ابحث بالاسم..." />
                   </div>
                   <div>
-                    <Label htmlFor="finalBuyerPhoneSearchFilter">هاتف مستلم الطلب النهائي</Label>
-                    <Input id="finalBuyerPhoneSearchFilter" type="tel" value={finalBuyerPhoneSearch} onChange={(e) => setFinalBuyerPhoneSearch(e.target.value)} placeholder="ابحث برقم هاتف المستلم النهائي..." />
+                    <Label htmlFor="phoneSearchFilter">بحث بالهاتف (المستلم أو الوسيط)</Label>
+                    <Input id="phoneSearchFilter" type="tel" value={phoneSearchInput} onChange={(e) => setPhoneSearchInput(e.target.value)} placeholder="ابحث برقم الهاتف..." />
                   </div>
                   <div>
                     <Label htmlFor="orderIdSearchFilter">معرف الطلب</Label>
@@ -233,16 +239,16 @@ export default function SalesTabContent({
             </PopoverContent>
           </Popover>
       </div>
-      
-      <SalesDashboardStats 
-        orders={orders} 
+
+      <SalesDashboardStats
+        orders={orders}
         onStatCardClick={handleStatCardClick}
       />
 
       <div className="flex flex-col sm:flex-row justify-between items-center my-6">
         <h3 className="text-2xl font-bold text-card-foreground font-headline flex items-center">
           <Filter className="ms-2 h-5 w-5 text-primary"/>
-          قائمة الطلبات 
+          قائمة الطلبات
           {activeFilterCount > 0 && (
             <Badge variant="secondary" className="mr-2 align-middle text-xs px-2 py-0.5">
               {getActiveFilterDisplayNames()} ({displayedOrders.length})
@@ -256,7 +262,7 @@ export default function SalesTabContent({
           <Table>
             <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead>مستلم الطلب النهائي</TableHead>
+                <TableHead>المستلم النهائي</TableHead>
                 <TableHead>جهة البيع / العميل الوسيط</TableHead>
                 <TableHead>السعر الإجمالي</TableHead>
                 <TableHead>الربح</TableHead>
@@ -277,9 +283,9 @@ export default function SalesTabContent({
                   </TableCell>
                   <TableCell>{new Date(order.createdAt).toLocaleString('ar-EG')}</TableCell>
                   <TableCell>
-                    <Select 
+                    <Select
                         dir="rtl"
-                        value={order.deliveryStatus} 
+                        value={order.deliveryStatus}
                         onValueChange={(newStatus: OrderStatus) => onUpdateOrderStatus(order.id, newStatus)}
                     >
                         <SelectTrigger className={`w-[130px] text-xs text-white font-semibold border-0 ${getStatusColor(order.deliveryStatus)} focus:ring-0`}>
@@ -293,7 +299,7 @@ export default function SalesTabContent({
                     </Select>
                   </TableCell>
                   <TableCell>
-                    <Select 
+                    <Select
                         dir="rtl"
                         value={order.divisionStatus || 'not_divided'}
                         onValueChange={(newDivStatus: OrderDivisionStatus) => onUpdateOrderDivisionStatus(order.id, newDivStatus)}
@@ -355,7 +361,7 @@ export default function SalesTabContent({
         onClose={() => setIsEditOrderModalOpen(false)}
         onEditOrder={onEditOrder}
         inventoryItems={inventoryItems}
-        customers={customers} // Pass customers
+        customers={customers}
       />
       <ConfirmDeleteDialog
         isOpen={isConfirmDeleteOrderDialogOpen}
