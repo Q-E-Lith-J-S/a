@@ -429,39 +429,53 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
   }, [orders, toast, activeStore.id]); 
   
-  const handleEditOrder = useCallback(async (orderId: string, formData: OrderEditFormData) => {
+ const handleEditOrder = useCallback(async (orderId: string, formData: OrderEditFormData) => {
     if (!activeStore.id) return;
     try {
       await runTransaction(db, async (transaction) => {
         const orderRef = doc(db, 'orders', orderId);
         const orderSnapshot = await transaction.get(orderRef);
-        if (!orderSnapshot.exists() || orderSnapshot.data()?.storeId !== activeStore.id) throw new Error(`الطلب ${orderId} غير موجود.`);
+        if (!orderSnapshot.exists() || orderSnapshot.data()?.storeId !== activeStore.id) {
+          throw new Error(`الطلب ${orderId} غير موجود أو لا يتبع لهذا المتجر.`);
+        }
         const currentOrderData = orderSnapshot.data() as Order;
         
-        const newStockAdjustments = new Map<string, number>(); 
+        const newStockAdjustments = new Map<string, number>();
         const allInventoryItemIdsInEdit = new Set<string>();
-        currentOrderData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIdsInEdit.add(i.itemId); });
-        formData.items.forEach(i => { if (!i.isCustom && i.itemId) allInventoryItemIdsInEdit.add(i.itemId); });
+        
+        currentOrderData.items.filter(i => !i.isCustom && i.itemId).forEach(i => allInventoryItemIdsInEdit.add(i.itemId!));
+        formData.items.filter(i => !i.isCustom && i.itemId).forEach(i => allInventoryItemIdsInEdit.add(i.itemId!));
 
         for (const itemId of allInventoryItemIdsInEdit) {
             const originalItem = currentOrderData.items.find(i => i.itemId === itemId && !i.isCustom);
             const updatedItem = formData.items.find(i => i.itemId === itemId && !i.isCustom);
-            const diff = (originalItem?.quantity || 0) - (updatedItem?.quantity || 0);
+            const originalQty = originalItem?.quantity || 0;
+            const updatedQty = updatedItem?.quantity || 0;
+            const diff = originalQty - updatedQty; // Positive if quantity decreased (stock to add back), Negative if quantity increased (stock to deduct)
             if (diff !== 0) newStockAdjustments.set(itemId, diff);
         }
 
-        const itemRefsToFetchDetailsForDeduction = Array.from(newStockAdjustments.entries()).filter(([, change]) => change < 0).map(([itemId]) => itemId);
-        const itemDetailsMapForDeduction = new Map<string, Item>();
-        if (itemRefsToFetchDetailsForDeduction.length > 0) {
+        const itemRefsToFetchDetailsForDeduction = Array.from(newStockAdjustments.entries())
+          .filter(([, change]) => change < 0) // Only fetch if we need to deduct stock (change is negative)
+          .map(([itemId]) => itemId);
+
+        const itemDetailsMap = new Map<string, Item>();
+         if (itemRefsToFetchDetailsForDeduction.length > 0) {
             const itemDocs = await Promise.all(itemRefsToFetchDetailsForDeduction.map(id => transaction.get(doc(db, 'items', id))));
-            itemDocs.forEach(itemDoc => { if(itemDoc.exists() && itemDoc.data()?.storeId === activeStore.id) itemDetailsMapForDeduction.set(itemDoc.id, { id: itemDoc.id, ...itemDoc.data() } as Item); });
+            itemDocs.forEach(itemDoc => { 
+                if(itemDoc.exists() && itemDoc.data()?.storeId === activeStore.id) {
+                    itemDetailsMap.set(itemDoc.id, { id: itemDoc.id, ...itemDoc.data() } as Item);
+                }
+            });
         }
 
         for (const [itemId, change] of newStockAdjustments.entries()) {
-          if (change < 0) { 
-            const itemToDeduct = itemDetailsMapForDeduction.get(itemId) ?? items.find(i => i.id === itemId);
-            if (!itemToDeduct || itemToDeduct.storeId !== activeStore.id) throw new Error(`المنتج ${itemId} غير موجود أو لا يتبع لهذا المتجر.`);
-            if (itemToDeduct.quantityInStock < Math.abs(change)) throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب إضافته للطلب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
+          if (change < 0) { // We need to deduct stock (change is negative, Math.abs(change) is amount to deduct)
+            const itemToDeduct = itemDetailsMap.get(itemId) ?? items.find(i => i.id === itemId && i.storeId === activeStore.id);
+            if (!itemToDeduct) throw new Error(`المنتج ${itemId} المطلوب للخصم غير موجود في مخزون هذا المتجر.`);
+            if (itemToDeduct.quantityInStock < Math.abs(change)) {
+              throw new Error(`كمية ${itemToDeduct.name} غير كافية. المطلوب إضافته للطلب: ${Math.abs(change)}, المتوفر: ${itemToDeduct.quantityInStock}.`);
+            }
           }
         }
         
@@ -469,13 +483,14 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         let newTotalPurchaseCost = formData.items.reduce((sum, item) => {
             let purchasePrice = item.purchasePriceAtSale; 
             if(!item.isCustom && item.itemId) {
-                 const inventoryItemDetails = items.find(i => i.id === item.itemId) || currentOrderData.items.find(coi => coi.itemId === item.itemId && !coi.isCustom);
+                 const inventoryItemDetails = items.find(i => i.id === item.itemId && i.storeId === activeStore.id) || 
+                                          currentOrderData.items.find(coi => coi.itemId === item.itemId && !coi.isCustom);
                  if (inventoryItemDetails && !inventoryItemDetails.isCustom) purchasePrice = inventoryItemDetails.purchasePrice;
             }
             return sum + (purchasePrice * item.quantity);
         },0);
 
-        const newTotalSalePrice = newCalculatedTotalItemSalePrice - formData.discountAmount;
+        const newTotalSalePrice = newCalculatedTotalItemSalePrice - (formData.discountAmount || 0);
         const newTotalProfit = newTotalSalePrice - newTotalPurchaseCost;
 
         const orderUpdatePayload: Record<string, any> = { 
@@ -484,7 +499,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           finalBuyerAddress: formData.finalBuyerAddress || deleteField(),
           notes: formData.notes || deleteField(), 
           items: formData.items, 
-          discountAmount: formData.discountAmount > 0 ? formData.discountAmount : deleteField(), 
+          discountAmount: (formData.discountAmount && formData.discountAmount > 0) ? formData.discountAmount : deleteField(), 
           calculatedTotalItemSalePrice: newCalculatedTotalItemSalePrice,
           totalSalePrice: newTotalSalePrice, 
           totalPurchaseCost: newTotalPurchaseCost, 
@@ -534,7 +549,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             transaction.update(newCustomerRef, { lastTransactionDate: serverTimestamp(), updatedAt: serverTimestamp() });
         } else if (newSelectedClientId && newSelectedClientId === originalSelectedClientId) {
              const customerRef = doc(db, 'customers', newSelectedClientId);
-             transaction.update(customerRef, { lastTransactionDate: serverTimestamp(), updatedAt: serverTimestamp() });
+             transaction.update(customerRef, { updatedAt: serverTimestamp() }); // No need to update lastTransactionDate if client is the same and it's just an order edit
         }
       });
       toast({ title: "تم تعديل الطلب", description: `تم تعديل الطلب #${orderId.substring(0, 6)}.` });
@@ -543,6 +558,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       toast({ title: "🔴 فشل تعديل الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, items, activeStore.id]);
+
 
   const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
     if (!activeStore.id) return;
@@ -739,8 +755,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
     try {
       // Fetch standalone transactions for the customer
-      const transactionsRef = collection(db, 'customers', customer.id, 'transactions');
-      const transactionsQuery = query(transactionsRef, where('storeId', '==', activeStore.id), orderBy('date', 'desc'));
+      const transactionsCollectionRef = collection(db, 'customers', customer.id, 'transactions');
+      const transactionsQuery = query(transactionsCollectionRef, where('storeId', '==', activeStore.id), orderBy('date', 'desc'));
       const transactionsSnapshot = await getDocs(transactionsQuery);
       const fetchedTransactions = transactionsSnapshot.docs.map(docSnap => ({
         id: docSnap.id,
@@ -750,8 +766,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       setCustomerTransactionsList(fetchedTransactions);
 
       // Fetch orders where this customer was the selectedCustomerId (intermediary client)
-      const ordersRef = collection(db, 'orders');
-      const ordersQuery = query(ordersRef, 
+      const ordersCollectionRef = collection(db, 'orders');
+      const ordersQuery = query(ordersCollectionRef, 
         where('storeId', '==', activeStore.id), 
         where('selectedCustomerId', '==', customer.id),
         orderBy('createdAt', 'desc')
@@ -766,7 +782,11 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
     } catch (error) {
       console.error("Error fetching customer details:", error);
-      toast({ title: "خطأ في جلب تفاصيل العميل", description: (error as Error).message, variant: "destructive" });
+      if ((error as any).message?.includes('firestore/indexes?create_composite')) {
+        toast({ title: "🔴 مطلوب فهرس Firestore!", description: `يرجى إنشاء الفهرس المطلوب في وحدة تحكم Firebase. تفاصيل الخطأ: ${(error as Error).message}`, variant: "destructive", duration: 60000 });
+      } else {
+        toast({ title: "خطأ في جلب تفاصيل العميل", description: (error as Error).message, variant: "destructive", duration: 15000 });
+      }
     } finally {
       setIsLoadingCustomerDetails(false);
     }
@@ -917,5 +937,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   );
 }
 
+
+    
 
     
