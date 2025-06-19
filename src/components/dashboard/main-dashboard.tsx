@@ -9,7 +9,7 @@ import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
 import CustomersTabContent from '../customers/CustomersTabContent';
 import AddCustomerTransactionModal from '../customers/AddCustomerTransactionModal';
-import CustomerDetailsModal from '../customers/CustomerDetailsModal'; // Added
+import CustomerDetailsModal from '../customers/CustomerDetailsModal'; 
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext'; 
@@ -53,7 +53,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const [isAddTransactionModalOpen, setIsAddTransactionModalOpen] = useState(false);
   const [selectedCustomerForTransaction, setSelectedCustomerForTransaction] = useState<Customer | null>(null);
 
-  // State for CustomerDetailsModal
   const [isCustomerDetailsModalOpen, setIsCustomerDetailsModalOpen] = useState(false);
   const [selectedCustomerForDetails, setSelectedCustomerForDetails] = useState<Customer | null>(null);
   const [customerTransactionsList, setCustomerTransactionsList] = useState<CustomerTransaction[]>([]);
@@ -533,14 +532,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         if (newSelectedClientId && newSelectedClientId !== originalSelectedClientId) {
             const newCustomerRef = doc(db, 'customers', newSelectedClientId);
             transaction.update(newCustomerRef, { lastTransactionDate: serverTimestamp(), updatedAt: serverTimestamp() });
-            // If original client existed and is different, its lastTransactionDate is not re-evaluated here to find previous transaction.
         } else if (newSelectedClientId && newSelectedClientId === originalSelectedClientId) {
              const customerRef = doc(db, 'customers', newSelectedClientId);
              transaction.update(customerRef, { lastTransactionDate: serverTimestamp(), updatedAt: serverTimestamp() });
         }
-        // If a client was removed (switched from client to direct customer), no update to old client here.
-        // If a client was added where there was none before, handled by the first `if` case.
-
       });
       toast({ title: "تم تعديل الطلب", description: `تم تعديل الطلب #${orderId.substring(0, 6)}.` });
     } catch (error) {
@@ -743,7 +738,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     setCustomerOrdersAsClientList([]);
 
     try {
-      // Fetch standalone transactions
+      // Fetch standalone transactions for the customer
       const transactionsRef = collection(db, 'customers', customer.id, 'transactions');
       const transactionsQuery = query(transactionsRef, where('storeId', '==', activeStore.id), orderBy('date', 'desc'));
       const transactionsSnapshot = await getDocs(transactionsQuery);
@@ -754,7 +749,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       } as CustomerTransaction));
       setCustomerTransactionsList(fetchedTransactions);
 
-      // Fetch orders where this customer was the selectedCustomerId
+      // Fetch orders where this customer was the selectedCustomerId (intermediary client)
       const ordersRef = collection(db, 'orders');
       const ordersQuery = query(ordersRef, 
         where('storeId', '==', activeStore.id), 
@@ -864,7 +859,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 onEditCustomer={handleEditCustomer}
                 onDeleteCustomer={handleDeleteCustomer}
                 onAddTransaction={handleOpenAddTransactionModal} 
-                onViewCustomerDetails={handleViewCustomerDetails} // Pass handler
+                onViewCustomerDetails={handleViewCustomerDetails} 
               />
             </TabsContent>
           )}
@@ -903,7 +898,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             onAddTransaction={handleAddCustomerTransaction}
         />
        )}
-       {isCustomerDetailsModalOpen && ( // Render CustomerDetailsModal
+       {isCustomerDetailsModalOpen && ( 
         <CustomerDetailsModal
           isOpen={isCustomerDetailsModalOpen}
           onClose={() => {
@@ -922,3 +917,5 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   );
 }
 
+
+    
