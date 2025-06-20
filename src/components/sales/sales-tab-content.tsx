@@ -14,8 +14,10 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Trash2, Pencil, Filter } from 'lucide-react';
+import { Calendar } from "@/components/ui/calendar"; // Added
+import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Trash2, Pencil, Filter, CalendarDays } from 'lucide-react'; // Added CalendarDays
 import { Label } from '@/components/ui/label';
+import { format, startOfDay, endOfDay } from 'date-fns'; // Added date-fns
 
 interface SalesTabContentProps {
   orders: Order[];
@@ -70,6 +72,8 @@ export default function SalesTabContent({
   const [orderIdSearch, setOrderIdSearch] = useState('');
   const [deliveryFilter, setDeliveryFilter] = useState<FilterableOrderStatus>('all');
   const [divisionFilter, setDivisionFilter] = useState<FilterableDivisionStatus>('all');
+  const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined); // Added
+  const [dateTo, setDateTo] = useState<Date | undefined>(undefined); // Added
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
 
   const [isConfirmDeleteOrderDialogOpen, setIsConfirmDeleteOrderDialogOpen] = useState(false);
@@ -97,12 +101,13 @@ export default function SalesTabContent({
   };
 
   const handleStatCardClick = (filterValue: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => {
-    clearAllFilters(false);
+    clearAllFilters(false); // Keep popover open if it was already open
     if (category === 'deliveryStatus') {
       setDeliveryFilter(filterValue as FilterableOrderStatus);
     } else if (category === 'divisionStatus') {
       setDivisionFilter(filterValue as FilterableDivisionStatus);
     }
+    // No date filters applied from stat cards for now
   };
 
   const clearAllFilters = (closePopover = true) => {
@@ -111,6 +116,8 @@ export default function SalesTabContent({
     setOrderIdSearch('');
     setDeliveryFilter('all');
     setDivisionFilter('all');
+    setDateFrom(undefined); // Added
+    setDateTo(undefined); // Added
     if (closePopover) {
       setIsFilterPopoverOpen(false);
     }
@@ -122,6 +129,8 @@ export default function SalesTabContent({
     orderIdSearch,
     deliveryFilter !== 'all' ? deliveryFilter : '',
     divisionFilter !== 'all' ? divisionFilter : '',
+    dateFrom ? 'dateFrom' : '', // Added
+    dateTo ? 'dateTo' : '', // Added
   ].filter(Boolean).length;
 
   const getActiveFilterDisplayNames = () => {
@@ -131,6 +140,8 @@ export default function SalesTabContent({
     if (orderIdSearch) names.push(`معرف الطلب: ${orderIdSearch}`);
     if (deliveryFilter !== 'all') names.push(`التوصيل: ${filterableStatusTextMap[deliveryFilter]}`);
     if (divisionFilter !== 'all') names.push(`التقسيم: ${filterableDivisionStatusTextMap[divisionFilter]}`);
+    if (dateFrom) names.push(`من تاريخ: ${format(dateFrom, 'dd/MM/yyyy')}`); // Added
+    if (dateTo) names.push(`إلى تاريخ: ${format(dateTo, 'dd/MM/yyyy')}`); // Added
     return names.join('، ');
   };
 
@@ -150,9 +161,14 @@ export default function SalesTabContent({
       const orderIdMatch = orderIdSearch ? order.id.toLowerCase().includes(orderIdSearch.toLowerCase()) : true;
       const deliveryMatch = deliveryFilter === 'all' || order.deliveryStatus === deliveryFilter;
       const divisionMatch = divisionFilter === 'all' || (order.divisionStatus || 'not_divided') === divisionFilter;
-      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch;
+      
+      const orderDate = new Date(order.createdAt);
+      const dateFromMatch = dateFrom ? orderDate >= startOfDay(dateFrom) : true; // Added
+      const dateToMatch = dateTo ? orderDate <= endOfDay(dateTo) : true; // Added
+
+      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch && dateFromMatch && dateToMatch; // Added date matches
     });
-  }, [orders, nameSearchInput, phoneSearchInput, orderIdSearch, deliveryFilter, divisionFilter]);
+  }, [orders, nameSearchInput, phoneSearchInput, orderIdSearch, deliveryFilter, divisionFilter, dateFrom, dateTo]); // Added date dependencies
 
   const getStatusColor = (status: OrderStatus) => {
     switch (status) {
@@ -203,6 +219,59 @@ export default function SalesTabContent({
                     <Label htmlFor="orderIdSearchFilter">معرف الطلب</Label>
                     <Input id="orderIdSearchFilter" value={orderIdSearch} onChange={(e) => setOrderIdSearch(e.target.value)} placeholder="ابحث بجزء من المعرف..." />
                   </div>
+                  {/* Date Filters Start */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label htmlFor="dateFromFilter">من تاريخ</Label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            id="dateFromFilter"
+                            variant={"outline"}
+                            className={`w-full justify-start text-left font-normal ${!dateFrom && "text-muted-foreground"}`}
+                          >
+                            <CalendarDays className="ml-2 h-4 w-4" />
+                            {dateFrom ? format(dateFrom, "PPP") : <span>اختر تاريخ البدء</span>}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
+                            mode="single"
+                            selected={dateFrom}
+                            onSelect={setDateFrom}
+                            initialFocus
+                            dir="rtl"
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+                    <div>
+                      <Label htmlFor="dateToFilter">إلى تاريخ</Label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            id="dateToFilter"
+                            variant={"outline"}
+                            className={`w-full justify-start text-left font-normal ${!dateTo && "text-muted-foreground"}`}
+                          >
+                            <CalendarDays className="ml-2 h-4 w-4" />
+                            {dateTo ? format(dateTo, "PPP") : <span>اختر تاريخ الانتهاء</span>}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
+                            mode="single"
+                            selected={dateTo}
+                            onSelect={setDateTo}
+                            initialFocus
+                            dir="rtl"
+                            disabled={{ before: dateFrom }} 
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+                  </div>
+                  {/* Date Filters End */}
                   <div>
                     <Label htmlFor="deliveryFilterSelectPop">حالة التوصيل</Label>
                     <Select dir="rtl" value={deliveryFilter} onValueChange={(value: FilterableOrderStatus) => setDeliveryFilter(value)}>

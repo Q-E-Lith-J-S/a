@@ -4,18 +4,19 @@ import React from 'react';
 import Link from 'next/link';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Edit3, Users } from 'lucide-react';
+import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Edit3, Users, LayoutDashboard } from 'lucide-react'; // Added LayoutDashboard
 import { useAuth } from '@/contexts/AuthContext';
-import type { Store, TabKey, StoreMemberPermissions } from '@/types'; // Added TabKey and StoreMemberPermissions
+import type { Store, TabKey, StoreMemberPermissions } from '@/types'; 
 
 interface DashboardHeaderProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   activeStore: Store | null; 
-  currentUserPermissions: StoreMemberPermissions | null; // Added
+  currentUserPermissions: StoreMemberPermissions | null; 
 }
 
 const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, permissionKey: keyof StoreMemberPermissions }[] = [
+  { value: 'overview', label: 'نظرة عامة', icon: LayoutDashboard, permissionKey: 'canViewOverview' }, // Added
   { value: 'items', label: 'العناصر', icon: PackageOpen, permissionKey: 'canViewItems' },
   { value: 'inventory', label: 'المخزون', icon: Warehouse, permissionKey: 'canViewInventory' },
   { value: 'sales', label: 'المبيعات', icon: LineChart, permissionKey: 'canViewSales' },
@@ -26,7 +27,19 @@ const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, perm
 const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChange, activeStore, currentUserPermissions }) => {
   const { user, logoutUser } = useAuth();
 
-  const visibleTabs = TABS_CONFIG.filter(tab => currentUserPermissions?.[tab.permissionKey] ?? true);
+  // Ensure currentUserPermissions is not null before filtering
+  const visibleTabs = currentUserPermissions 
+    ? TABS_CONFIG.filter(tab => currentUserPermissions[tab.permissionKey as keyof StoreMemberPermissions] ?? true)
+    : TABS_CONFIG.filter(tab => defaultPermissions[tab.permissionKey as keyof StoreMemberPermissions] ?? true); // Fallback if permissions are null
+
+  const defaultPermissions: StoreMemberPermissions = { // Define defaultPermissions locally if not available from context early
+      canViewOverview: true,
+      canViewItems: true,
+      canViewInventory: true,
+      canViewSales: true,
+      canViewCustomers: true,
+  };
+
 
   return (
     <header className="bg-gradient-to-r from-primary to-purple-800 text-primary-foreground p-5 rounded-xl shadow-lg mb-8">
@@ -59,7 +72,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
       </div>
       {visibleTabs.length > 0 && (
         <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-          <TabsList className={`grid w-full grid-cols-${visibleTabs.length} bg-black bg-opacity-20 p-2 rounded-lg`}>
+          <TabsList className={`grid w-full grid-cols-${visibleTabs.length > 0 ? visibleTabs.length : 1} bg-black bg-opacity-20 p-2 rounded-lg`}>
             {visibleTabs.map(tab => (
               <TabsTrigger 
                 key={tab.value} 

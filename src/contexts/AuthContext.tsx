@@ -52,6 +52,7 @@ const generateJoinCode = () => {
 };
 
 const defaultPermissions: StoreMemberPermissions = {
+  canViewOverview: true, // Added
   canViewItems: true,
   canViewInventory: true,
   canViewSales: true,
@@ -76,6 +77,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     
     const userPerms = store.memberPermissions?.[currentUserId];
     return {
+      canViewOverview: userPerms?.canViewOverview ?? true, // Added
       canViewItems: userPerms?.canViewItems ?? true,
       canViewInventory: userPerms?.canViewInventory ?? true,
       canViewSales: userPerms?.canViewSales ?? true,
@@ -300,7 +302,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       };
 
       await refreshStores(); 
-      // Success toast removed
       return newStoreData;
     } catch (error) {
       console.error("Error creating store:", error);
@@ -324,7 +325,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const storeRef = doc(db, "stores", storeId);
       await updateDoc(storeRef, { name: newName.trim() });
       await refreshStores(); 
-      // Success toast removed
       return true;
     } catch (error) {
       console.error("Error updating store name:", error);
@@ -346,7 +346,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         setActiveStore(null);
       }
       await refreshStores(); 
-      // Success toast removed
       return true;
     } catch (error) {
       console.error("Error deleting store:", error);
@@ -386,7 +385,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         memberPermissions: newMemberPermissions
       });
       await refreshStores();
-      // Success toast removed
       return true;
     } catch (error) {
       console.error("Error removing user from store:", error);
@@ -408,7 +406,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         return false;
       }
       if (memberId === user.uid) {
-         // Info toast removed
         return false;
       }
       
@@ -424,7 +421,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         [`memberPermissions.${memberId}`]: newPermissions[memberId]
       });
       await refreshStores(); 
-      // Success toast removed
       return true;
     } catch (error) {
       console.error("Error updating member permissions:", error);
@@ -460,7 +456,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const storeToJoin = { id: storeDoc.id, ...storeDoc.data() } as Store;
 
       if (storeToJoin.memberIds.includes(user.uid)) {
-        // Info toast removed
         setActiveStore(storeToJoin);
         router.push('/');
         return true;
@@ -487,7 +482,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       if(joinedStoreFromList) setActiveStore(joinedStoreFromList);
       else setActiveStore(null); 
       
-      // Success toast removed
       router.push('/');
       return true;
     } catch (error) {

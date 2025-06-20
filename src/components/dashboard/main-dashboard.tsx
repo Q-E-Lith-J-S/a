@@ -1,8 +1,10 @@
+
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, CustomerTransactionStatus } from '@/types';
 import DashboardHeader from './dashboard-header';
+import OverviewTabContent from './OverviewTabContent'; // Added
 import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
@@ -41,7 +43,7 @@ interface MainDashboardProps {
 
 export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const { currentUserPermissions, user } = useAuth(); 
-  const [activeTab, setActiveTab] = useState('items');
+  const [activeTab, setActiveTab] = useState('overview'); // Default to overview
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -62,7 +64,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   useEffect(() => {
     setIsMounted(true);
     if (currentUserPermissions) {
-      if (currentUserPermissions.canViewItems) setActiveTab('items');
+      if (currentUserPermissions.canViewOverview) setActiveTab('overview');
+      else if (currentUserPermissions.canViewItems) setActiveTab('items');
       else if (currentUserPermissions.canViewInventory) setActiveTab('inventory');
       else if (currentUserPermissions.canViewSales) setActiveTab('sales');
       else if (currentUserPermissions.canViewCustomers) setActiveTab('customers');
@@ -71,14 +74,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   }, [currentUserPermissions]);
 
   useEffect(() => {
-    if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewItems || currentUserPermissions?.canViewInventory)) return; 
+    if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewItems || currentUserPermissions?.canViewInventory || currentUserPermissions?.canViewOverview)) return; 
     const itemsCollectionRef = collection(db, 'items');
     const q = query(itemsCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeItems = onSnapshot(q, (snapshot) => {
       const itemsData = snapshot.docs.map(docSnapshot => ({
         ...docSnapshot.data(),
         id: docSnapshot.id,
-        // storeId: activeStore.id, // storeId is already in the document
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
       } as Item));
       setItems(itemsData);
@@ -90,14 +92,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   }, [isMounted, activeStore.id, toast, currentUserPermissions]);
 
   useEffect(() => {
-    if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewSales) return; 
+    if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewSales || currentUserPermissions?.canViewOverview)) return; 
     const ordersCollectionRef = collection(db, 'orders');
     const q = query(ordersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeOrders = onSnapshot(q, (snapshot) => {
       const ordersData = snapshot.docs.map(docSnapshot => ({
         ...docSnapshot.data(),
         id: docSnapshot.id,
-        // storeId: activeStore.id, // storeId is already in the document
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
         divisionStatus: docSnapshot.data().divisionStatus || 'not_divided',
       } as Order));
@@ -110,14 +111,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   }, [isMounted, activeStore.id, toast, currentUserPermissions]);
 
   useEffect(() => {
-    if (!isMounted || !activeStore.id || !currentUserPermissions?.canViewCustomers) return; 
+    if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewCustomers || currentUserPermissions?.canViewOverview)) return; 
     const customersCollectionRef = collection(db, 'customers');
     const q = query(customersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
     const unsubscribeCustomers = onSnapshot(q, (snapshot) => {
       const customersData = snapshot.docs.map(docSnapshot => ({
         ...docSnapshot.data(),
         id: docSnapshot.id,
-        // storeId: activeStore.id, // storeId is already in the document
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
         updatedAt: (docSnapshot.data().updatedAt as Timestamp)?.toDate().toISOString(),
         lastTransactionDate: (docSnapshot.data().lastTransactionDate as Timestamp)?.toDate().toISOString(),
@@ -146,7 +146,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       clientSalePrice: itemData.clientSalePrice,
       customerSalePrice: itemData.customerSalePrice,
       storeId: activeStore.id,
-      quantityInStock: 0, // Always 0 when defining an item
+      quantityInStock: 0, 
       createdAt: serverTimestamp()
     };
     if (itemData.imageUrl?.trim()) itemPayload.imageUrl = itemData.imageUrl.trim();
@@ -155,7 +155,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
     try {
       await addDoc(collection(db, 'items'), itemPayload);
-      // Success toast removed
     } catch (error) {
       console.error("FATAL: Error adding item: ", error);
       toast({ title: "🔴 فشل إضافة العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -170,8 +169,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const itemRef = doc(db, 'items', itemId);
     const patchPayload: Record<string, any> = {};
 
-    // Iterate over itemData and add to patchPayload if defined
-    // For potentially empty strings that should delete field, handle explicitly
     if (itemData.name !== undefined) patchPayload.name = itemData.name;
     if (itemData.purchasePrice !== undefined) patchPayload.purchasePrice = itemData.purchasePrice;
     if (itemData.clientSalePrice !== undefined) patchPayload.clientSalePrice = itemData.clientSalePrice;
@@ -179,7 +176,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (itemData.quantityInStock !== undefined) patchPayload.quantityInStock = itemData.quantityInStock;
     
     patchPayload.imageUrl = itemData.imageUrl === '' ? deleteField() : itemData.imageUrl;
-    if (itemData.imageUrl === undefined) delete patchPayload.imageUrl; // Don't send if not touched
+    if (itemData.imageUrl === undefined) delete patchPayload.imageUrl;
 
     patchPayload.measurements = itemData.measurements === '' ? deleteField() : itemData.measurements;
     if (itemData.measurements === undefined) delete patchPayload.measurements;
@@ -190,9 +187,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     try {
         if (Object.keys(patchPayload).length > 0) {
             await updateDoc(itemRef, patchPayload);
-            // Success toast removed
-        } else {
-            // Info toast for "no changes" removed
         }
     } catch (error) {
         console.error(`FATAL: Error editing item ${itemId}: `, error);
@@ -219,7 +213,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
     try {
         await deleteDoc(itemRef);
-        // Success toast removed
     } catch (error) {
         console.error(`FATAL: Error deleting item ${itemId}: `, error);
         toast({ title: "🔴 فشل حذف العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -234,7 +227,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const itemRef = doc(db, 'items', itemToPurchase.id);
     try {
       await updateDoc(itemRef, { quantityInStock: increment(quantity) });
-      // Success toast removed
     } catch (error) {
       console.error("FATAL: Error purchasing item: ", error);
       toast({ title: "🔴 فشل شراء العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -249,7 +241,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const itemRef = doc(db, 'items', itemId);
     try {
       await updateDoc(itemRef, { quantityInStock: 0 });
-      // Success toast removed
     } catch (error) {
       console.error(`FATAL: Error setting stock to zero for item ${itemId}: `, error);
       toast({ title: "🔴 فشل تصفير المخزون!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -369,7 +360,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         }
 
         await batch.commit();
-        // Success toast removed
     } catch (error) {
         console.error("FATAL: Error adding order: ", error);
         toast({ title: "🔴 فشل إضافة الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -420,7 +410,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     }
     try {
       await batch.commit();
-      // Success toast removed
     } catch (error) {
       console.error(`FATAL: Error updating order status for ${orderId}: `, error);
       toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -515,8 +504,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
             if (formData.isIntermediarySale) {
                 orderUpdatePayload.intermediaryResalePrice = typeof formData.intermediaryResalePrice === 'number' ? formData.intermediaryResalePrice : deleteField();
-                orderUpdatePayload.intermediaryDeliveryFee = typeof formData.intermediaryDeliveryFee === 'number' ? formData.intermediaryDeliveryFee : 0; // Default to 0 if not provided but isIntermediarySale is true
-                orderUpdatePayload.intermediaryOrderStatus = formData.intermediaryOrderStatus || 'قيد المعالجة'; // Default if not provided
+                orderUpdatePayload.intermediaryDeliveryFee = typeof formData.intermediaryDeliveryFee === 'number' ? formData.intermediaryDeliveryFee : 0; 
+                orderUpdatePayload.intermediaryOrderStatus = formData.intermediaryOrderStatus || 'قيد المعالجة'; 
             } else {
                 orderUpdatePayload.intermediaryResalePrice = deleteField();
                 orderUpdatePayload.intermediaryDeliveryFee = deleteField();
@@ -532,8 +521,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             orderUpdatePayload.intermediaryOrderStatus = deleteField();
         }
         
-        Object.keys(orderUpdatePayload).forEach(key => { // Ensure no undefined values are sent
-            if (orderUpdatePayload[key] === undefined && key !== 'isIntermediarySale') { // isIntermediarySale can be false
+        Object.keys(orderUpdatePayload).forEach(key => { 
+            if (orderUpdatePayload[key] === undefined && key !== 'isIntermediarySale') { 
                  orderUpdatePayload[key] = deleteField();
             }
         });
@@ -559,7 +548,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
              transaction.update(customerRef, { updatedAt: serverTimestamp() }); 
         }
       });
-      // Success toast removed
     } catch (error) {
       console.error(`FATAL: Error editing order ${orderId}: `, error);
       toast({ title: "🔴 فشل تعديل الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -572,7 +560,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const orderRef = doc(db, 'orders', orderId);
     try {
       await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
-      // Success toast removed
     } catch (error) {
       console.error(`FATAL: Error updating order division status for ${orderId}: `, error);
       toast({ title: "🔴 فشل تحديث حالة التقسيم!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -596,7 +583,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       }
       batch.delete(orderRef);
       await batch.commit();
-      // Success toast removed
     } catch (error) {
       console.error(`FATAL: Error deleting order ${orderId}: `, error);
       toast({ title: "🔴 فشل حذف الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -624,7 +610,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     
     try {
       await addDoc(collection(db, 'customers'), customerPayload);
-      // Success toast removed
     } catch (error) {
       console.error("FATAL: Error adding customer: ", error);
       toast({ title: "🔴 فشل إضافة العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -656,11 +641,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
 
     
     try {
-        if (Object.keys(patchPayload).length > 1) { // updatedAt is always there
+        if (Object.keys(patchPayload).length > 1) { 
             await updateDoc(customerRef, patchPayload);
-            // Success toast removed
-        } else {
-            // Info toast for "no changes" removed
         }
     } catch (error) {
         console.error(`FATAL: Error editing customer ${customerId}: `, error);
@@ -689,8 +671,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         transactionsSnapshot.docs.forEach(docSnap => deleteBatch.delete(docSnap.ref));
         deleteBatch.delete(customerRef); 
         await deleteBatch.commit();
-
-        // Success toast removed
     } catch (error) {
         console.error(`FATAL: Error deleting customer ${customerId} and their transactions: `, error);
         toast({ title: "🔴 فشل حذف العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -739,8 +719,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         lastTransactionDate: Timestamp.fromDate(new Date(transactionData.date)), 
         updatedAt: serverTimestamp()
       });
-
-      // Success toast removed
     } catch (error) {
       console.error("FATAL: Error adding customer transaction: ", error);
       toast({ title: "🔴 فشل إضافة معاملة العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
@@ -766,7 +744,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       } as CustomerTransaction));
       setCustomerTransactionsList(fetchedTransactions);
 
-      const ordersRef = collection(db, 'orders'); // Corrected variable name
+      const ordersRef = collection(db, 'orders'); 
       const ordersQuery = query(ordersRef, 
         where('storeId', '==', activeStore.id), 
         where('selectedCustomerId', '==', customer.id),
@@ -814,7 +792,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     );
   }
   
-  const noAccessibleTabs = !currentUserPermissions.canViewItems && !currentUserPermissions.canViewInventory && !currentUserPermissions.canViewSales && !currentUserPermissions.canViewCustomers;
+  const noAccessibleTabs = !currentUserPermissions.canViewOverview && !currentUserPermissions.canViewItems && !currentUserPermissions.canViewInventory && !currentUserPermissions.canViewSales && !currentUserPermissions.canViewCustomers;
 
 
   return (
@@ -836,6 +814,11 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             </Alert>
         )}
         <Tabs value={activeTab} dir="rtl">
+          {currentUserPermissions.canViewOverview && ( // Added
+            <TabsContent value="overview">
+              <OverviewTabContent />
+            </TabsContent>
+          )}
           {currentUserPermissions.canViewItems && (
             <TabsContent value="items">
               <ItemsTabContent 

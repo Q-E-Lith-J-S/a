@@ -1,5 +1,6 @@
 
 
+
 // import type { Timestamp } from 'firebase/firestore'; // Not strictly needed if we convert to ISO string
 
 export interface Item {
@@ -105,9 +106,10 @@ export interface OrderEditFormData {
 
 
 // Store Interface
-export type TabKey = 'items' | 'inventory' | 'sales' | 'customers';
+export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers'; // Added 'overview'
 
 export interface StoreMemberPermissions {
+  canViewOverview?: boolean; // Added
   canViewItems: boolean;
   canViewInventory: boolean;
   canViewSales: boolean;
@@ -174,5 +176,4 @@ export interface CustomerTransaction {
 
 export type CustomerTransactionFormData = Omit<CustomerTransaction, 'id' | 'customerId' | 'storeId' | 'createdAt' | 'traderProfit' | 'customerProfit' | 'totalValueToBuyer'>;
 export type CustomerTransactionPatchData = Partial<CustomerTransactionFormData>;
-
     

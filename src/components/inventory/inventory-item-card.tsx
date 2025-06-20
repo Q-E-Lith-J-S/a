@@ -3,7 +3,7 @@ import type { Item } from '@/types';
 import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Pencil, PackageSearch } from 'lucide-react'; // Changed Edit3 to Pencil
+import { Pencil, PackageSearch, AlertTriangle } from 'lucide-react'; // Added AlertTriangle
 
 interface InventoryItemCardProps {
   item: Item;
@@ -30,9 +30,14 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
   return placeholder; // Does not start with known schemes or root path
 };
 
+const LOW_STOCK_THRESHOLD = 5;
+
 export default function InventoryItemCard({ item, onEditItemDetails, onRemoveFromInventory }: InventoryItemCardProps) {
   const placeholderUrl = `https://placehold.co/600x400.png`;
   const imageUrl = getSafeImageUrl(item.imageUrl, placeholderUrl);
+  const isLowStock = item.quantityInStock < LOW_STOCK_THRESHOLD && item.quantityInStock > 0;
+  const isOutOfStock = item.quantityInStock <= 0;
+
 
   return (
     <Card className="shadow-md flex flex-col">
@@ -54,9 +59,13 @@ export default function InventoryItemCard({ item, onEditItemDetails, onRemoveFro
         <CardTitle className="text-xl font-bold text-gray-800 mb-2">{item.name}</CardTitle>
       </CardHeader>
       <CardContent className="text-sm text-gray-600 flex-grow">
-        <p className="text-gray-700 mb-1">
+        <p className="text-gray-700 mb-1 flex items-center">
           <span className="font-semibold">الكمية المتوفرة:</span>
-          <span className="text-primary font-bold text-2xl mr-2">{item.quantityInStock}</span>
+          <span className={`text-primary font-bold text-2xl mr-2 ${isLowStock ? 'text-orange-500' : ''} ${isOutOfStock ? 'text-red-600' : ''}`}>
+            {item.quantityInStock}
+          </span>
+          {isLowStock && <AlertTriangle className="h-5 w-5 text-orange-500 ml-1" title={`الكمية أقل من ${LOW_STOCK_THRESHOLD}`} />}
+          {isOutOfStock && <AlertTriangle className="h-5 w-5 text-red-600 ml-1" title="نفذت الكمية" />}
         </p>
         <p>سعر شراء: {item.purchasePrice.toLocaleString()} د.ع</p>
         <p>سعر بيع العميل: {item.clientSalePrice.toLocaleString()} د.ع</p>
@@ -68,7 +77,7 @@ export default function InventoryItemCard({ item, onEditItemDetails, onRemoveFro
             <Button onClick={() => onEditItemDetails(item)} variant="outline" className="flex-1">
                 <Pencil className="ms-1 h-4 w-4" /> تعديل التفاصيل
             </Button>
-            <Button onClick={() => onRemoveFromInventory(item)} variant="destructive" className="flex-1">
+            <Button onClick={() => onRemoveFromInventory(item)} variant="destructive" className="flex-1" disabled={isOutOfStock}>
                 <PackageSearch className="ms-1 h-4 w-4" /> تصفير المخزون
             </Button>
         </div>
