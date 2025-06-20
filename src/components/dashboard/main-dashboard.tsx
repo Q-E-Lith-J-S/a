@@ -522,7 +522,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         }
         
         Object.keys(orderUpdatePayload).forEach(key => { 
-            if (orderUpdatePayload[key] === undefined && key !== 'isIntermediarySale') { 
+            if (orderUpdatePayload[key] === undefined && key !== 'isIntermediarySale' && key !== 'intermediaryDeliveryFee') { // Keep isIntermediarySale (boolean) and intermediaryDeliveryFee (could be 0)
                  orderUpdatePayload[key] = deleteField();
             }
         });
@@ -601,12 +601,11 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       storeId: activeStore.id, 
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(), 
-      lastTransactionDate: null, 
     };
     
-    if (customerData.address?.trim()) customerPayload.address = customerData.address.trim();
-    if (customerData.deliveryType?.trim()) customerPayload.deliveryType = customerData.deliveryType.trim();
-    if (customerData.region?.trim()) customerPayload.region = customerData.region.trim();
+    if (customerData.address?.trim()) customerPayload.address = customerData.address.trim(); else customerPayload.address = deleteField();
+    if (customerData.deliveryType?.trim()) customerPayload.deliveryType = customerData.deliveryType.trim(); else customerPayload.deliveryType = deleteField();
+    if (customerData.region?.trim()) customerPayload.region = customerData.region.trim(); else customerPayload.region = deleteField();
     
     try {
       await addDoc(collection(db, 'customers'), customerPayload);
@@ -705,10 +704,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       createdAt: serverTimestamp(), 
     };
     
-    if (transactionData.description?.trim()) transactionPayload.description = transactionData.description.trim();
-    if (transactionData.buyerName?.trim()) transactionPayload.buyerName = transactionData.buyerName.trim();
-    if (transactionData.buyerPhone?.trim()) transactionPayload.buyerPhone = transactionData.buyerPhone.trim();
-    if (transactionData.buyerAddress?.trim()) transactionPayload.buyerAddress = transactionData.buyerAddress.trim();
+    if (transactionData.description?.trim()) transactionPayload.description = transactionData.description.trim(); else transactionPayload.description = deleteField();
+    if (transactionData.buyerName?.trim()) transactionPayload.buyerName = transactionData.buyerName.trim(); else transactionPayload.buyerName = deleteField();
+    if (transactionData.buyerPhone?.trim()) transactionPayload.buyerPhone = transactionData.buyerPhone.trim(); else transactionPayload.buyerPhone = deleteField();
+    if (transactionData.buyerAddress?.trim()) transactionPayload.buyerAddress = transactionData.buyerAddress.trim(); else transactionPayload.buyerAddress = deleteField();
     
     try {
       const customerTransactionsRef = collection(db, 'customers', customerId, 'transactions');
@@ -814,9 +813,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             </Alert>
         )}
         <Tabs value={activeTab} dir="rtl">
-          {currentUserPermissions.canViewOverview && ( // Added
+          {currentUserPermissions.canViewOverview && (
             <TabsContent value="overview">
-              <OverviewTabContent />
+              <OverviewTabContent 
+                items={items}
+                orders={orders}
+                customers={customers}
+              />
             </TabsContent>
           )}
           {currentUserPermissions.canViewItems && (
