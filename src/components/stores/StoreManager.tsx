@@ -20,8 +20,10 @@ export default function StoreManager() {
     user, stores, loadingStores, activeStore, setActiveStore, 
     createStore, refreshStores, joinStoreByCode, 
     deleteStore, updateStoreName,
-    removeUserFromStore, updateMemberPermissions, fetchUsernameByUid,
-    leaveStore, // Added
+    removeUserFromStore, 
+    assignUserRole, // Correctly destructure assignUserRole
+    fetchUsernameByUid,
+    leaveStore,
     logoutUser 
   } = useAuth();
   const [newStoreName, setNewStoreName] = useState('');
@@ -41,14 +43,17 @@ export default function StoreManager() {
   const [storeToManageMembers, setStoreToManageMembers] = useState<Store | null>(null);
   const [isManageMembersModalOpen, setIsManageMembersModalOpen] = useState(false);
 
-  const [storeToLeave, setStoreToLeave] = useState<Store | null>(null); // Added
-  const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false); // Added
+  const [storeToLeave, setStoreToLeave] = useState<Store | null>(null);
+  const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
 
 
   useEffect(() => {
+    // This effect ensures that if the store data (like members or permissions) changes
+    // while the modal is open, the modal's view of the store is updated.
     if (isManageMembersModalOpen && storeToManageMembers && stores.length > 0) {
       const latestStoreData = stores.find(s => s.id === storeToManageMembers.id);
       if (latestStoreData) {
+        // Simple string comparison to check for any changes in relevant data
         const permissionsChanged = JSON.stringify(latestStoreData.memberPermissions || {}) !== JSON.stringify(storeToManageMembers.memberPermissions || {});
         const membersChanged = JSON.stringify(latestStoreData.memberIds || []) !== JSON.stringify(storeToManageMembers.memberIds || []);
         const nameChanged = latestStoreData.name !== storeToManageMembers.name;
@@ -57,6 +62,7 @@ export default function StoreManager() {
           setStoreToManageMembers(latestStoreData);
         }
       } else {
+        // If the store is no longer in the list (e.g., deleted), close the modal.
         setIsManageMembersModalOpen(false);
         setStoreToManageMembers(null);
       }
@@ -101,9 +107,10 @@ export default function StoreManager() {
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text).then(() => {
-      console.log("Join code copied to clipboard");
+      // toast({ title: "تم النسخ!", description: "تم نسخ رمز الانضمام بنجاح." });
     }).catch(err => {
       console.error("Failed to copy join code: ", err);
+      // toast({ title: "خطأ", description: "فشل نسخ الرمز.", variant: "destructive" });
     });
   };
 
@@ -137,12 +144,12 @@ export default function StoreManager() {
     setIsManageMembersModalOpen(true);
   };
 
-  const openLeaveConfirm = (store: Store) => { // Added
+  const openLeaveConfirm = (store: Store) => {
     setStoreToLeave(store);
     setIsLeaveConfirmOpen(true);
   };
 
-  const confirmLeaveStore = async () => { // Added
+  const confirmLeaveStore = async () => {
     if (storeToLeave) {
       await leaveStore(storeToLeave.id);
       setStoreToLeave(null);
@@ -353,7 +360,7 @@ export default function StoreManager() {
           store={storeToManageMembers}
           currentUser={user}
           onRemoveMember={removeUserFromStore}
-          onUpdatePermissions={updateMemberPermissions}
+          onAssignRole={assignUserRole}
           fetchUsername={fetchUsernameByUid}
         />
       )}
@@ -361,4 +368,3 @@ export default function StoreManager() {
   );
 }
 
-    
