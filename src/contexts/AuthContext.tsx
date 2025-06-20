@@ -12,7 +12,7 @@ import {
   createUserWithEmailAndPassword, 
   signOut 
 } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderBy, addDoc, Timestamp, updateDoc, arrayUnion, getDoc, deleteDoc, writeBatch, arrayRemove } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderBy, addDoc, Timestamp, updateDoc, arrayUnion, getDoc, deleteDoc, writeBatch, arrayRemove, deleteField } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import type { Store, StoreMemberPermissions, TabKey } from '@/types';
 
@@ -32,6 +32,7 @@ interface AuthContextType {
   deleteStore: (storeId: string) => Promise<boolean>;
   removeUserFromStore: (storeId: string, userIdToRemove: string) => Promise<boolean>;
   updateMemberPermissions: (storeId: string, memberId: string, permissions: Partial<StoreMemberPermissions>) => Promise<boolean>;
+  leaveStore: (storeId: string) => Promise<boolean>; // Added
   refreshStores: () => Promise<void>;
   joinStoreByCode: (joinCode: string) => Promise<boolean>;
   fetchUsernameByUid: (uid: string) => Promise<string | null>;
@@ -52,7 +53,7 @@ const generateJoinCode = () => {
 };
 
 const defaultPermissions: StoreMemberPermissions = {
-  canViewOverview: true, // Added
+  canViewOverview: true, 
   canViewItems: true,
   canViewInventory: true,
   canViewSales: true,
@@ -77,7 +78,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     
     const userPerms = store.memberPermissions?.[currentUserId];
     return {
-      canViewOverview: userPerms?.canViewOverview ?? true, // Added
+      canViewOverview: userPerms?.canViewOverview ?? true, 
       canViewItems: userPerms?.canViewItems ?? true,
       canViewInventory: userPerms?.canViewInventory ?? true,
       canViewSales: userPerms?.canViewSales ?? true,
@@ -265,13 +266,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   const createStore = async (storeName: string): Promise<Store | null> => {
     if (!user) {
-      toast({ title: "خطأ", description: "يجب أن تكون مسجلاً للدخول لإنشاء متجر.", variant: "destructive" });
       return null;
     }
     const actualUsername = user.email?.split('@')[0] ?? user.uid; 
 
     if (!storeName.trim()) {
-      toast({ title: "خطأ في الإدخال", description: "الرجاء إدخال اسم للمتجر.", variant: "destructive" });
       return null;
     }
 
@@ -318,7 +317,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       return false;
     }
     if (!newName.trim()) {
-      toast({ title: "خطأ", description: "اسم المتجر لا يمكن أن يكون فارغًا.", variant: "destructive" });
       return false;
     }
     try {
@@ -360,7 +358,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     try {
       const storeSnap = await getDoc(storeRef);
       if (!storeSnap.exists()) {
-        toast({ title: "خطأ", description: "المتجر غير موجود.", variant: "destructive" });
         return false;
       }
       const storeData = storeSnap.data() as Store;
@@ -369,26 +366,64 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         return false;
       }
       if (userIdToRemove === user.uid) {
-        toast({ title: "خطأ", description: "لا يمكنك إزالة نفسك كمالك للمتجر.", variant: "destructive" });
         return false;
       }
 
-      const newMemberUsernames = {...storeData.memberUsernames};
-      delete newMemberUsernames[userIdToRemove];
-      
-      const newMemberPermissions = {...storeData.memberPermissions};
-      delete newMemberPermissions[userIdToRemove];
-
-      await updateDoc(storeRef, {
+      const updates: {[key: string]: any} = {
         memberIds: arrayRemove(userIdToRemove),
-        memberUsernames: newMemberUsernames,
-        memberPermissions: newMemberPermissions
-      });
+        [`memberUsernames.${userIdToRemove}`]: deleteField(),
+        [`memberPermissions.${userIdToRemove}`]: deleteField()
+      };
+
+      await updateDoc(storeRef, updates);
       await refreshStores();
       return true;
     } catch (error) {
       console.error("Error removing user from store:", error);
       toast({ title: "خطأ", description: `فشل إزالة العضو: ${(error as Error).message}`, variant: "destructive" });
+      return false;
+    }
+  };
+
+  const leaveStore = async (storeId: string): Promise<boolean> => {
+    if (!user) {
+      toast({ title: "خطأ", description: "يجب تسجيل الدخول لمغادرة المتجر.", variant: "destructive" });
+      return false;
+    }
+    const storeRef = doc(db, "stores", storeId);
+    try {
+      const storeSnap = await getDoc(storeRef);
+      if (!storeSnap.exists()) {
+        toast({ title: "خطأ", description: "المتجر غير موجود.", variant: "destructive" });
+        return false;
+      }
+      const storeData = storeSnap.data() as Store;
+
+      if (storeData.ownerId === user.uid) {
+        toast({ title: "خطأ", description: "لا يمكنك مغادرة متجر تملكه. يمكنك حذفه بدلاً من ذلك.", variant: "destructive" });
+        return false;
+      }
+      if (!storeData.memberIds.includes(user.uid)) {
+        toast({ title: "معلومة", description: "أنت لست عضواً في هذا المتجر.", variant: "default" });
+        return false; // Or true if we consider "already left" a success
+      }
+
+      const updates: {[key: string]: any} = {
+        memberIds: arrayRemove(user.uid),
+        [`memberUsernames.${user.uid}`]: deleteField(),
+        [`memberPermissions.${user.uid}`]: deleteField()
+      };
+      
+      await updateDoc(storeRef, updates);
+
+      if (activeStore && activeStore.id === storeId) {
+        setActiveStore(null); 
+      }
+      await refreshStores();
+      return true;
+    } catch (error) {
+      console.error("Error leaving store:", error);
+      toast({ title: "خطأ", description: `فشل مغادرة المتجر: ${(error as Error).message}`, variant: "destructive" });
       return false;
     }
   };
@@ -409,16 +444,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         return false;
       }
       
-      const newPermissions = {
-        ...storeData.memberPermissions,
-        [memberId]: {
-          ...(storeData.memberPermissions?.[memberId] || defaultPermissions), 
-          ...permissions 
-        }
-      };
+      const currentMemberPermissions = storeData.memberPermissions?.[memberId] || defaultPermissions;
+      const newEffectivePermissions = { ...currentMemberPermissions, ...permissions };
       
       await updateDoc(storeRef, {
-        [`memberPermissions.${memberId}`]: newPermissions[memberId]
+        [`memberPermissions.${memberId}`]: newEffectivePermissions
       });
       await refreshStores(); 
       return true;
@@ -431,13 +461,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   const joinStoreByCode = async (joinCodeInput: string): Promise<boolean> => {
     if (!user) {
-      toast({ title: "خطأ", description: "يجب تسجيل الدخول أولاً للانضمام لمتجر.", variant: "destructive" });
       return false;
     }
     const actualUsername = user.email?.split('@')[0] ?? user.uid;
 
     if (!joinCodeInput.trim()) {
-      toast({ title: "خطأ", description: "الرجاء إدخال رمز الانضمام.", variant: "destructive" });
       return false;
     }
 
@@ -510,6 +538,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       deleteStore,
       removeUserFromStore,
       updateMemberPermissions,
+      leaveStore, // Added
       refreshStores,
       joinStoreByCode,
       fetchUsernameByUid
@@ -526,3 +555,5 @@ export const useAuth = () => {
   }
   return context;
 };
+
+    
