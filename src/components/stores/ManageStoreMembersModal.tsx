@@ -3,17 +3,17 @@
 
 import type React from 'react';
 import { useState, useEffect, useCallback } from 'react';
-import type { Store, StoreMemberPermissions, TabKey, UserRole } from '@/types'; // Added UserRole
+import type { Store, StoreMemberPermissions, TabKey, UserRole } from '@/types'; 
 import type { User as FirebaseUser } from 'firebase/auth';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Trash2, UserMinus, Loader2, ShieldCheck, ShieldAlert, ShieldQuestion, Users, UserCog } from 'lucide-react'; // Added icons
+import { Trash2, UserMinus, Loader2, ShieldCheck, ShieldAlert, ShieldQuestion, Users, UserCog } from 'lucide-react'; 
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '../ui/separator';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"; // Added Select
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"; 
 
 interface ManageStoreMembersModalProps {
   isOpen: boolean;
@@ -21,29 +21,14 @@ interface ManageStoreMembersModalProps {
   store: Store;
   currentUser: FirebaseUser; 
   onRemoveMember: (storeId: string, memberId: string) => Promise<boolean>;
-  // onUpdatePermissions: (storeId: string, memberId: string, permissions: Partial<StoreMemberPermissions>) => Promise<boolean>; // May be deprecated
-  onAssignRole: (storeId: string, memberId: string, role: UserRole) => Promise<boolean>; // New prop
+  onAssignRole: (storeId: string, memberId: string, role: UserRole) => Promise<boolean>; 
   fetchUsername: (uid: string) => Promise<string | null>;
 }
-
-// Simplified TABS_CONFIG for display, actual permissions are role-based now.
-const PERMISSION_DISPLAY_CONFIG: { key: keyof StoreMemberPermissions; label: string }[] = [
-  { key: 'canViewOverview', label: 'النظرة العامة' },
-  { key: 'canViewItems', label: 'العناصر' },
-  { key: 'canViewInventory', label: 'المخزون' },
-  { key: 'canViewSales', label: 'المبيعات' },
-  { key: 'canViewCustomersTab', label: 'العملاء' },
-  { key: 'canAddItems', label: 'إضافة/تعديل العناصر' },
-  { key: 'canAddCustomers', label: 'إضافة/تعديل العملاء' },
-  { key: 'canManageMembers', label: 'إدارة الأعضاء' },
-  { key: 'canAssignRoles', label: 'تعيين الأدوار' },
-];
 
 const ROLE_OPTIONS: { value: UserRole; label: string; icon: React.ElementType }[] = [
     { value: 'client', label: 'عميل', icon: Users },
     { value: 'assistant', label: 'مساعد أدمن', icon: UserCog },
     { value: 'admin', label: 'أدمن', icon: ShieldAlert },
-    // Owner role is not assignable here
 ];
 
 const ROLE_DISPLAY_MAP: Record<UserRole, { label: string; icon: React.ElementType }> = {
@@ -68,8 +53,12 @@ export default function ManageStoreMembersModal({
     setIsLoadingUsernames(true);
     const usernames: Record<string, string> = {};
     for (const memberId of store.memberIds) {
-      if (store.memberUsernames?.[memberId]) usernames[memberId] = store.memberUsernames[memberId]!;
-      else { const fetchedName = await fetchUsername(memberId); usernames[memberId] = fetchedName || memberId; }
+      if (store.memberUsernames?.[memberId]) {
+        usernames[memberId] = store.memberUsernames[memberId]!;
+      } else {
+        const fetchedName = await fetchUsername(memberId);
+        usernames[memberId] = fetchedName || memberId; 
+      }
     }
     setMemberUsernames(usernames);
     setIsLoadingUsernames(false);
@@ -78,23 +67,33 @@ export default function ManageStoreMembersModal({
   useEffect(() => { loadUsernames(); }, [loadUsernames]);
 
   const handleRemove = async (memberId: string) => {
-    if (currentUser.uid !== store.ownerId) { // Only owner can remove members for now (can be extended by admin role)
+    if (currentUser.uid !== store.ownerId) { 
       toast({ title: "غير مصرح به", description: "فقط مالك المتجر يمكنه إزالة الأعضاء.", variant: "destructive" }); return;
     }
     if (memberId === store.ownerId) { toast({ title: "خطأ", description: "لا يمكن إزالة مالك المتجر.", variant: "destructive" }); return; }
-    setIsUpdating(true); await onRemoveMember(store.id, memberId); await loadUsernames(); setIsUpdating(false);
+    setIsUpdating(true); 
+    const success = await onRemoveMember(store.id, memberId); 
+    if(success) await loadUsernames(); 
+    setIsUpdating(false);
   };
 
   const handleRoleChange = async (memberId: string, newRole: UserRole) => {
-    if (currentUser.uid !== store.ownerId) { // Assuming only owner can assign roles for now
-        toast({ title: "غير مصرح به", description: "فقط مالك المتجر يمكنه تغيير الأدوار.", variant: "destructive" }); return;
+    const currentPermissions = store.memberPermissions?.[currentUser.uid] || {};
+    const currentUserRoleIsOwner = store.ownerId === currentUser.uid;
+
+    if (!currentUserRoleIsOwner && !(currentPermissions.canAssignRoles || currentPermissions.canManageMembers)) {
+        toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير الأدوار.", variant: "destructive" }); return;
     }
     if (memberId === store.ownerId && newRole !== 'owner') {
         toast({ title: "خطأ", description: "لا يمكن تغيير دور المالك.", variant: "destructive" }); return;
     }
     setIsUpdating(true);
     const success = await onAssignRole(store.id, memberId, newRole);
-    if (success) { /* Store prop will update via refreshStores in AuthContext */ }
+    if (success) { 
+      // The store prop will update via refreshStores in AuthContext, or the parent component should handle refresh.
+      // Forcing a local refresh for immediate UI update can be done, but might be redundant if parent handles it.
+      // await loadUsernames(); // Or rely on parent to refresh `store` prop.
+    }
     setIsUpdating(false);
   };
 
@@ -117,10 +116,12 @@ export default function ManageStoreMembersModal({
             ) : (
               store.memberIds.map(memberId => {
                 const memberName = memberUsernames[memberId] || memberId;
-                const memberRole = store.memberRoles?.[memberId] || 'client'; // Default to client if no role
+                const memberRole = store.memberRoles?.[memberId] || 'client'; 
                 const RoleIcon = ROLE_DISPLAY_MAP[memberRole]?.icon || ShieldQuestion;
                 const roleLabel = ROLE_DISPLAY_MAP[memberRole]?.label || 'غير محدد';
                 const isCurrentUserOwner = currentUser.uid === store.ownerId;
+                const memberActualPermissions = store.memberPermissions?.[currentUser.uid] || getBasePermissionsForRole(store.memberRoles?.[currentUser.uid] || 'client', currentUser.uid === store.ownerId);
+
 
                 return (
                   <div key={memberId} className="p-4 border rounded-md shadow-sm bg-card">
@@ -130,13 +131,13 @@ export default function ManageStoreMembersModal({
                         <span className="font-semibold">{memberName}</span>
                         <span className="text-xs text-muted-foreground">({roleLabel})</span>
                       </div>
-                      {isCurrentUserOwner && memberId !== store.ownerId && (
+                      {(memberActualPermissions.canManageMembers || isCurrentUserOwner) && memberId !== store.ownerId && (
                         <Button variant="ghost" size="sm" onClick={() => handleRemove(memberId)} disabled={isUpdating} className="text-destructive hover:bg-destructive/10">
                           <UserMinus className="ms-1 h-4 w-4" /> إزالة
                         </Button>
                       )}
                     </div>
-                    {isCurrentUserOwner && memberId !== store.ownerId && (
+                    {(memberActualPermissions.canAssignRoles || isCurrentUserOwner) && memberId !== store.ownerId && (
                       <>
                         <Separator className="my-2"/>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 items-center">
@@ -171,9 +172,61 @@ export default function ManageStoreMembersModal({
           </div>
         </ScrollArea>
         <DialogFooter className="pt-4 border-t">
-          <DialogClose asChild> <Button type="button" variant="outline" disabled={isUpdating}> إغلاق </Button> </DialogClose>
+          <DialogClose asChild><Button type="button" variant="outline" disabled={isUpdating}> إغلاق </Button></DialogClose>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
+
+
+// Helper function (can be moved to a utils file or kept here if only used here)
+const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): StoreMemberPermissions => {
+  const allFalse: StoreMemberPermissions = {
+    canViewOverview: false, canViewItems: false, canViewInventory: false, canViewSales: false, canViewCustomersTab: false,
+    canAddItems: false, canEditItems: false, canDeleteItems: false, canSeePurchasePrices: false,
+    canAddCustomers: false, canEditCustomers: false, canDeleteCustomers: false,
+    canEditAllOrders: false, canDeleteAllOrders: false, canChangeOrderStatusForAll: false,
+    canManageStoreSettings: false, canManageMembers: false, canAssignRoles: false, canTransferOwnership: false, canSeeJoinCode: false,
+  };
+
+  if (isOwner) { // Owner gets all permissions
+    return Object.keys(allFalse).reduce((acc, key) => {
+      acc[key as keyof StoreMemberPermissions] = true;
+      return acc;
+    }, {} as StoreMemberPermissions);
+  }
+
+  switch (role) {
+    case 'admin':
+      return {
+        canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomersTab: true,
+        canAddItems: true, canEditItems: true, canDeleteItems: true, canSeePurchasePrices: true,
+        canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true, 
+        canEditAllOrders: true, canDeleteAllOrders: true, canChangeOrderStatusForAll: true,
+        canManageStoreSettings: true, canManageMembers: true, canAssignRoles: true, canSeeJoinCode: true,
+        canTransferOwnership: false, // Only owner can transfer
+      };
+    case 'assistant':
+      return {
+        ...allFalse,
+        canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomersTab: true,
+        canAddItems: true, canEditItems: true, canSeePurchasePrices: true, // Can see purchase prices
+        canAddCustomers: true, canEditCustomers: true,
+        canEditAllOrders: false, // Can only edit/delete their own orders
+        canDeleteAllOrders: false,
+        canChangeOrderStatusForAll: false, // Can only change status of their own orders
+      };
+    case 'client':
+      return {
+        ...allFalse,
+        canViewOverview: true, // Will be filtered data
+        canViewItems: true,    // To see item details for orders
+        canViewInventory: true,// To add orders
+        canViewSales: true,    // Will be filtered data
+        // canSeePurchasePrices: false, // This is handled by UI logic based on role
+      };
+    default:
+      return allFalse;
+  }
+};
