@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'; // Added useMemo
 import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, CustomerTransactionStatus, UserRole } from '@/types';
 import DashboardHeader from './dashboard-header';
 import OverviewTabContent from './OverviewTabContent'; 
@@ -96,12 +96,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     
     let ordersQuery = query(collection(db, 'orders'), where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
 
-    // For 'client' role, filter orders where they are the selectedCustomerId
-    // This assumes that `currentUserRole` and `user` are available and up-to-date.
-    // This part of the logic might be better handled by directly passing filtered orders to SalesTabContent
-    // if `getCustomerIdForUser` is slow or causes re-renders.
-    // For now, this will fetch all and filter on client-side or requires specific permissions to view all.
-
     const unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
       let ordersData = snapshot.docs.map(docSnapshot => ({
         ...docSnapshot.data(),
@@ -182,9 +176,15 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (itemData.customerSalePrice !== undefined) patchPayload.customerSalePrice = itemData.customerSalePrice;
     if (itemData.quantityInStock !== undefined) patchPayload.quantityInStock = itemData.quantityInStock;
     
-    if (itemData.imageUrl !== undefined) patchPayload.imageUrl = itemData.imageUrl.trim() === '' ? deleteField() : itemData.imageUrl.trim();
-    if (itemData.measurements !== undefined) patchPayload.measurements = itemData.measurements.trim() === '' ? deleteField() : itemData.measurements.trim();
-    if (itemData.notes !== undefined) patchPayload.notes = itemData.notes.trim() === '' ? deleteField() : itemData.notes.trim();
+    if (itemData.imageUrl !== undefined) {
+      patchPayload.imageUrl = itemData.imageUrl.trim() === '' ? deleteField() : itemData.imageUrl.trim();
+    }
+    if (itemData.measurements !== undefined) {
+      patchPayload.measurements = itemData.measurements.trim() === '' ? deleteField() : itemData.measurements.trim();
+    }
+    if (itemData.notes !== undefined) {
+      patchPayload.notes = itemData.notes.trim() === '' ? deleteField() : itemData.notes.trim();
+    }
     
     try {
         if (Object.keys(patchPayload).length > 0) {
@@ -221,7 +221,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   }, [toast, orders, currentUserPermissions]);
 
   const handlePurchaseItem = useCallback(async (itemToPurchase: Item, quantity: number) => {
-    if (!itemToPurchase.id || !currentUserPermissions?.canEditItems) { // Purchasing changes stock, effectively an edit
+    if (!itemToPurchase.id || !currentUserPermissions?.canEditItems) { 
       toast({ title: "خطأ أو غير مصرح به", description: "معرف العنصر غير موجود أو ليس لديك صلاحية لتعديل المخزون.", variant: "destructive", duration: 10000 });
       return;
     }
@@ -235,7 +235,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   }, [toast, currentUserPermissions]);
   
   const handleSetItemStockToZero = useCallback(async (itemId: string) => {
-    if (!itemId || !currentUserPermissions?.canEditItems) { // Setting stock is an edit
+    if (!itemId || !currentUserPermissions?.canEditItems) { 
       toast({ title: "خطأ أو غير مصرح به", description: "معرف العنصر مفقود أو ليس لديك صلاحية لتعديل المخزون.", variant: "destructive" });
       return;
     }
@@ -302,7 +302,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         
         const finalOrderDataForFirestore: any = {
           storeId: activeStore.id,
-          orderPlacerUserId: user.uid, // Track who placed the order
+          orderPlacerUserId: user.uid, 
           finalBuyerName: orderData.finalBuyerName,
           items: updatedOrderItems,
           calculatedTotalItemSalePrice,
@@ -358,7 +358,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" }); return;
     }
     
-    // Permission check: Can the current user change status for THIS order?
     const canChangeThisOrderStatus = currentUserPermissions?.canChangeOrderStatusForAll || orderToUpdate.orderPlacerUserId === user.uid;
     if (!canChangeThisOrderStatus) {
         toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة هذا الطلب.", variant: "destructive" }); return;
@@ -567,7 +566,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const batch = writeBatch(db);
     const orderRef = doc(db, 'orders', orderId);
     try {
-      const orderSnapshot = await getDoc(orderRef); // Re-fetch for latest data if needed for atomicity, though we have it from state
+      const orderSnapshot = await getDoc(orderRef); 
       if (!orderSnapshot.exists() || orderSnapshot.data()?.storeId !== activeStore.id) {
         toast({ title: "خطأ", description: "الطلب غير موجود (للحذف).", variant: "destructive" }); return;
       }
@@ -597,6 +596,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (customerData.address?.trim()) customerPayload.address = customerData.address.trim();
     if (customerData.deliveryType?.trim()) customerPayload.deliveryType = customerData.deliveryType.trim();
     if (customerData.region?.trim()) customerPayload.region = customerData.region.trim();
+    if (customerData.linkedUserId) customerPayload.linkedUserId = customerData.linkedUserId;
     try {
       await addDoc(collection(db, 'customers'), customerPayload);
     } catch (error) {
@@ -615,9 +615,17 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if(customerData.name !== undefined) patchPayload.name = customerData.name;
     if(customerData.phone !== undefined) patchPayload.phone = customerData.phone;
     if(customerData.status !== undefined) patchPayload.status = customerData.status;
-    if (customerData.address !== undefined) patchPayload.address = customerData.address.trim() === '' ? deleteField() : customerData.address.trim();
-    if (customerData.deliveryType !== undefined) patchPayload.deliveryType = customerData.deliveryType.trim() === '' ? deleteField() : customerData.deliveryType.trim();
-    if (customerData.region !== undefined) patchPayload.region = customerData.region.trim() === '' ? deleteField() : customerData.region.trim();
+    if (customerData.address !== undefined) {
+      patchPayload.address = customerData.address.trim() === '' ? deleteField() : customerData.address.trim();
+    }
+    if (customerData.deliveryType !== undefined) {
+      patchPayload.deliveryType = customerData.deliveryType.trim() === '' ? deleteField() : customerData.deliveryType.trim();
+    }
+    if (customerData.region !== undefined) {
+      patchPayload.region = customerData.region.trim() === '' ? deleteField() : customerData.region.trim();
+    }
+    // linkedUserId should not be directly editable here to prevent accidental unlinking/relinking by general edits.
+    // This should be managed by specific system processes if needed.
     try {
         if (Object.keys(patchPayload).length > 1) await updateDoc(customerRef, patchPayload);
     } catch (error) {
@@ -636,6 +644,12 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
          toast({ title: "خطأ", description: "لا يمكن حذف سجل العميل المرتبط بمالك المتجر.", variant: "destructive" });
          return;
     }
+    // Admins should not be able to delete customers linked to other users unless explicitly allowed by a more granular permission.
+    // For now, allow if canDeleteCustomers is true, but this could be refined.
+    if (currentUserRole !== 'owner' && customerToDelete?.linkedUserId && customerToDelete.linkedUserId !== user?.uid) {
+         // Potentially block admin from deleting other users' linked customer records
+    }
+
 
     const customerRef = doc(db, 'customers', customerId);
     try {
@@ -655,10 +669,10 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
         console.error(`FATAL: Error deleting customer ${customerId}: `, error);
         toast({ title: "🔴 فشل حذف العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast, activeStore.id, currentUserPermissions, customers]);
+  }, [toast, activeStore.id, currentUserPermissions, customers, currentUserRole, user?.uid]);
 
   const handleOpenAddTransactionModal = (customer: Customer) => {
-    if (!currentUserPermissions?.canAddCustomers) { // Assuming adding a transaction is part of customer management
+    if (!currentUserPermissions?.canAddCustomers) { 
         toast({title: "غير مصرح به", description: "ليس لديك صلاحية لإضافة معاملات للعملاء.", variant: "destructive"});
         return;
     }
@@ -707,15 +721,17 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       const transactionsQuery = query(collection(db, 'customers', customer.id, 'transactions'), where('storeId', '==', activeStore.id), orderBy('date', 'desc'));
       const transactionsSnapshot = await getDocs(transactionsQuery);
       setCustomerTransactionsList(transactionsSnapshot.docs.map(d => ({ id: d.id, ...d.data(), createdAt: (d.data().createdAt as Timestamp)?.toDate().toISOString() } as CustomerTransaction)));
+      
       const ordersQuery = query(collection(db, 'orders'), where('storeId', '==', activeStore.id), where('selectedCustomerId', '==', customer.id), orderBy('createdAt', 'desc'));
       const ordersSnapshot = await getDocs(ordersQuery);
       setCustomerOrdersAsClientList(ordersSnapshot.docs.map(d => ({ id: d.id, ...d.data(), createdAt: (d.data().createdAt as Timestamp)?.toDate().toISOString() } as Order)));
     } catch (error) {
       console.error("Error fetching customer details:", error);
-      if ((error as any).message?.includes('firestore/indexes?create_composite')) {
-        toast({ title: "🔴 مطلوب فهرس Firestore!", description: `يرجى إنشاء الفهرس المطلوب. الخطأ: ${(error as Error).message}`, variant: "destructive", duration: 60000 });
+      const errorMessage = (error as Error).message;
+      if (errorMessage.includes('firestore/indexes?create_composite') || errorMessage.includes('requires an index')) {
+        toast({ title: "🔴 مطلوب فهرس Firestore!", description: `يرجى إنشاء الفهرس المطلوب. الخطأ: ${errorMessage}`, variant: "destructive", duration: 60000 });
       } else {
-        toast({ title: "خطأ في جلب التفاصيل", description: (error as Error).message, variant: "destructive", duration: 15000 });
+        toast({ title: "خطأ في جلب التفاصيل", description: errorMessage, variant: "destructive", duration: 15000 });
       }
     } finally {
       setIsLoadingCustomerDetails(false);
@@ -725,18 +741,26 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const inventoryItems = items; 
   const noAccessibleTabs = currentUserPermissions && Object.values(currentUserPermissions).every(p => p === false);
 
-  // Filter orders for 'client' role for SalesTab and OverviewTab
-  const ordersForClientView = useMemo(() => {
+  const ordersForClientView = useMemo(async () => {
     if (currentUserRole === 'client' && user && activeStore) {
-        // This requires knowing the client's own customer ID
-        // This might be complex to get here directly, consider passing from AuthContext or fetching
-        // For now, we'll assume if it's a client, they should only see orders linked to them.
-        // This needs the `getCustomerIdForUser` to be efficient or data pre-linked.
-        // A simpler (but less secure if rules aren't tight) way is to filter by orderPlacerUserId
-        return orders.filter(o => o.orderPlacerUserId === user.uid || o.selectedCustomerId === user.uid); // Simplified for now
+        const customerId = await getCustomerIdForUser(user.uid, activeStore.id);
+        if (customerId) {
+            return orders.filter(o => o.selectedCustomerId === customerId || o.orderPlacerUserId === user.uid);
+        }
+        return orders.filter(o => o.orderPlacerUserId === user.uid); 
     }
     return orders;
-  }, [orders, currentUserRole, user, activeStore]);
+  }, [orders, currentUserRole, user, activeStore, getCustomerIdForUser]);
+
+  const [clientOrders, setClientOrders] = useState<Order[]>(orders);
+
+  useEffect(() => {
+    if (currentUserRole === 'client') {
+        ordersForClientView.then(filteredOrders => setClientOrders(filteredOrders));
+    } else {
+        setClientOrders(orders);
+    }
+  }, [ordersForClientView, currentUserRole, orders]);
 
 
   if (!isMounted || !activeStore || !currentUserPermissions || !user) { 
@@ -781,8 +805,8 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             <TabsContent value="overview">
               <OverviewTabContent 
                 items={items}
-                orders={currentUserRole === 'client' ? ordersForClientView : orders} // Pass filtered orders for client
-                customers={customers} // Customers list remains unfiltered for now for general stats
+                orders={currentUserRole === 'client' ? clientOrders : orders}
+                customers={customers} 
               />
             </TabsContent>
           )}
@@ -817,7 +841,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           {currentUserPermissions.canViewSales && (
             <TabsContent value="sales">
               <SalesTabContent 
-                orders={currentUserRole === 'client' ? ordersForClientView : orders} // Pass filtered orders
+                orders={currentUserRole === 'client' ? clientOrders : orders} 
                 inventoryItems={inventoryItems}
                 customers={customers} 
                 onUpdateOrderStatus={handleUpdateOrderStatus}
@@ -865,3 +889,4 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     </div>
   );
 }
+
