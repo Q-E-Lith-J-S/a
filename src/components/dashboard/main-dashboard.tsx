@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'; // Added useMemo
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, CustomerTransactionStatus, UserRole } from '@/types';
 import DashboardHeader from './dashboard-header';
 import OverviewTabContent from './OverviewTabContent'; 
@@ -42,7 +42,7 @@ interface MainDashboardProps {
 }
 
 export default function MainDashboard({ activeStore }: MainDashboardProps) {
-  const { currentUserPermissions, currentUserRole, user, getCustomerIdForUser } = useAuth(); 
+  const { currentUserPermissions, currentUserRole, user, activeUserCustomerId } = useAuth(); 
   const [activeTab, setActiveTab] = useState(''); 
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -741,26 +741,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const inventoryItems = items; 
   const noAccessibleTabs = currentUserPermissions && Object.values(currentUserPermissions).every(p => p === false);
 
-  const ordersForClientView = useMemo(async () => {
-    if (currentUserRole === 'client' && user && activeStore) {
-        const customerId = await getCustomerIdForUser(user.uid, activeStore.id);
-        if (customerId) {
-            return orders.filter(o => o.selectedCustomerId === customerId || o.orderPlacerUserId === user.uid);
-        }
-        return orders.filter(o => o.orderPlacerUserId === user.uid); 
+  // Filter orders for 'client' role for SalesTab and OverviewTab
+  const filteredOrders = useMemo(() => {
+    if (currentUserRole === 'client' && activeUserCustomerId) {
+        return orders.filter(o => o.selectedCustomerId === activeUserCustomerId);
     }
-    return orders;
-  }, [orders, currentUserRole, user, activeStore, getCustomerIdForUser]);
-
-  const [clientOrders, setClientOrders] = useState<Order[]>(orders);
-
-  useEffect(() => {
-    if (currentUserRole === 'client') {
-        ordersForClientView.then(filteredOrders => setClientOrders(filteredOrders));
-    } else {
-        setClientOrders(orders);
-    }
-  }, [ordersForClientView, currentUserRole, orders]);
+    return orders; // Admins, owners, etc., see all orders
+  }, [orders, currentUserRole, activeUserCustomerId]);
 
 
   if (!isMounted || !activeStore || !currentUserPermissions || !user) { 
@@ -805,7 +792,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             <TabsContent value="overview">
               <OverviewTabContent 
                 items={items}
-                orders={currentUserRole === 'client' ? clientOrders : orders}
+                orders={filteredOrders}
                 customers={customers} 
               />
             </TabsContent>
@@ -841,7 +828,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
           {currentUserPermissions.canViewSales && (
             <TabsContent value="sales">
               <SalesTabContent 
-                orders={currentUserRole === 'client' ? clientOrders : orders} 
+                orders={filteredOrders} 
                 inventoryItems={inventoryItems}
                 customers={customers} 
                 onUpdateOrderStatus={handleUpdateOrderStatus}
@@ -889,4 +876,3 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     </div>
   );
 }
-

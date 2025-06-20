@@ -36,7 +36,7 @@ const endBuyerOrderStatuses: CustomerTransactionStatus[] = ['قيد المعال
 
 export default function AddOrderModal({ isOpen, onClose, inventoryItems, customers, onAddOrder }: AddOrderModalProps) {
   const { toast } = useToast();
-  const { user, currentUserRole, activeStore, getCustomerIdForUser } = useAuth();
+  const { user, currentUserRole, activeUserCustomerId } = useAuth();
 
   const [finalBuyerName, setFinalBuyerName] = useState('');
   const [finalBuyerPhone, setFinalBuyerPhone] = useState('');
@@ -88,21 +88,17 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   useEffect(() => {
     if (isOpen) {
       resetForm();
-      if (currentUserRole === 'client' && user && activeStore) {
-        getCustomerIdForUser(user.uid, activeStore.id).then(customerId => {
-          if (customerId) {
-            const clientSelf = customers.find(c => c.id === customerId);
-            if (clientSelf) {
-                setSelectedClientId(clientSelf.id);
-                setClientNameInput(clientSelf.name);
-                setClientPhoneInput(clientSelf.phone || '');
-                setSaleChannel('client'); // Ensure sale channel is client
-            }
+      if (currentUserRole === 'client' && activeUserCustomerId) {
+          const clientSelf = customers.find(c => c.id === activeUserCustomerId);
+          if (clientSelf) {
+              setSelectedClientId(clientSelf.id);
+              setClientNameInput(clientSelf.name);
+              setClientPhoneInput(clientSelf.phone || '');
+              setSaleChannel('client'); // Ensure sale channel is client
           }
-        });
       }
     }
-  }, [isOpen, currentUserRole, user, activeStore, getCustomerIdForUser, customers]); // Added customers to dependency
+  }, [isOpen, currentUserRole, activeUserCustomerId, customers]);
 
   useEffect(() => {
     let subtotal = 0;
@@ -130,21 +126,15 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   const handleAddProductToOrder = (itemId: string) => {
     const itemToAdd = inventoryItems.find(item => item.id === itemId);
     if (itemToAdd && !selectedProducts.some(p => p.itemId === itemId && !p.isCustom) && itemToAdd.quantityInStock > 0) {
-      let priceForThisChannel = itemToAdd.customerSalePrice; // Default to customer
+      let priceForThisChannel = itemToAdd.customerSalePrice; 
       if (saleChannel === 'client') {
         priceForThisChannel = itemToAdd.clientSalePrice;
-      } else if (currentUserRole === 'client' && saleChannel === 'customer') {
-        // If user is 'client' but selected 'customer' channel (e.g. for direct sale not via them)
-        // they still effectively see 'clientSalePrice' as their cost, and 'customerSalePrice' as their selling price
-        // This needs careful handling in how prices are displayed vs used in calculation.
-        // For order items, priceAtSale should be what the *store* sells it for.
-        priceForThisChannel = itemToAdd.customerSalePrice;
       }
-
+      
       setSelectedProducts(prev => [...prev, {
         itemId: itemToAdd.id, itemName: itemToAdd.name, quantity: 1,
         priceAtSale: priceForThisChannel,
-        purchasePriceAtSale: itemToAdd.purchasePrice, // Store's actual purchase price
+        purchasePriceAtSale: itemToAdd.purchasePrice,
         imageUrl: itemToAdd.imageUrl, maxQuantity: itemToAdd.quantityInStock, isCustom: false,
       }]);
       setProductComboboxValue(""); setProductComboboxOpen(false);
@@ -186,7 +176,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         }
         return p;
     }));
-    if (value === 'customer' && currentUserRole !== 'client') { // Don't clear if user IS client and switches to customer
+    if (value === 'customer' && currentUserRole !== 'client') { 
       setSelectedClientId(undefined); setClientNameInput(''); setClientPhoneInput('');
       setIsIntermediarySale(false); setIntermediaryResalePrice(''); setIntermediaryDeliveryFee(''); setIntermediaryOrderStatus('قيد المعالجة'); setCalculatedIntermediaryProfit(0);
     }
@@ -200,12 +190,12 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!user || !activeStore) { toast({ title: "خطأ", description: "المستخدم أو المتجر غير محدد.", variant: "destructive"}); return; }
+    if (!user) { toast({ title: "خطأ", description: "المستخدم أو المتجر غير محدد.", variant: "destructive"}); return; }
     if (!finalBuyerName.trim()) { toast({ title: "خطأ", description: "اسم مستلم الطلب النهائي مطلوب.", variant: "destructive"}); return; }
     if (selectedProducts.length === 0) { toast({ title: "خطأ", description: "اختر منتجًا واحدًا على الأقل.", variant: "destructive" }); return; }
     if (finalBuyerPhone.trim() && !/^07[0-9]{9,}$/.test(finalBuyerPhone.trim())) { toast({ title: "خطأ", description: "رقم هاتف المستلم النهائي غير صالح.", variant: "destructive"}); return; }
     if (saleChannel === 'client' && clientPhoneInput.trim() && !/^07[0-9]{9,}$/.test(clientPhoneInput.trim())) { toast({ title: "خطأ", description: "رقم هاتف العميل الوسيط غير صالح.", variant: "destructive"}); return; }
-    if (currentUserRole !== 'client' && saleChannel === 'client' && !selectedClientId && !clientNameInput.trim()) {
+    if (saleChannel === 'client' && !selectedClientId && !clientNameInput.trim()) {
         toast({ title: "خطأ", description: "الرجاء اختيار عميل وسيط أو إدخال اسمه لطلبات العملاء.", variant: "destructive" }); return;
     }
 
@@ -259,14 +249,13 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         <form onSubmit={handleSubmit} className="grid gap-4 py-4" id="addOrderForm">
           <div>
             <Label htmlFor="saleChannel">جهة البيع <span className="text-red-500">*</span></Label>
-            <Select dir="rtl" value={saleChannel} onValueChange={handleSaleChannelChange} disabled={currentUserRole === 'client'}>
+            <Select dir="rtl" value={saleChannel} onValueChange={(value) => handleSaleChannelChange(value as 'client' | 'customer')}>
               <SelectTrigger id="saleChannel"><SelectValue placeholder="اختر جهة البيع" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="customer">زبون مباشر (سعر الزبون)</SelectItem>
                 <SelectItem value="client">عميل وسيط (سعر العميل)</SelectItem>
               </SelectContent>
             </Select>
-            {currentUserRole === 'client' && <p className="text-xs text-muted-foreground mt-1">يتم تعيين الطلبات تلقائيًا لك كعميل وسيط.</p>}
           </div>
           <div className="p-3 my-2 bg-background rounded-lg border border-primary/50 space-y-3">
              <h4 className="text-md font-semibold text-primary">تفاصيل مستلم الطلب النهائي:</h4>
@@ -276,12 +265,12 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
           </div>
           {saleChannel === 'client' && (
             <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-3">
-              <h4 className="text-md font-semibold">تفاصيل العميل الوسيط (اختياري لغير دور "العميل"):</h4>
+              <h4 className="text-md font-semibold">تفاصيل العميل الوسيط:</h4>
               <div>
                 <Label htmlFor="client-combobox-add">اختيار عميل وسيط مسجل</Label>
                 <Popover open={clientComboboxOpen} onOpenChange={setClientComboboxOpen}>
                   <PopoverTrigger asChild>
-                    <Button id="client-combobox-add" variant="outline" role="combobox" disabled={currentUserRole === 'client'} className="w-full justify-between">
+                    <Button id="client-combobox-add" variant="outline" role="combobox" className="w-full justify-between">
                       {selectedClientId && availableClientsForCombobox.find(c => c.value === selectedClientId)
                         ? availableClientsForCombobox.find(c => c.value === selectedClientId)?.label 
                         : (clientNameInput ? `${clientNameInput} (مدخل يدويًا)` : "اختر عميلاً وسيطًا أو أدخل بياناته...")}
@@ -304,8 +293,8 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
                   </PopoverContent>
                 </Popover>
               </div>
-              <div><Label htmlFor="clientNameInputForm">اسم العميل الوسيط</Label><Input id="clientNameInputForm" value={clientNameInput} onChange={(e) => { setClientNameInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} disabled={currentUserRole === 'client'}/></div>
-              <div><Label htmlFor="clientPhoneInputForm">هاتف العميل الوسيط</Label><Input id="clientPhoneInputForm" type="tel" value={clientPhoneInput} onChange={(e) => { setClientPhoneInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} disabled={currentUserRole === 'client'}/></div>
+              <div><Label htmlFor="clientNameInputForm">اسم العميل الوسيط</Label><Input id="clientNameInputForm" value={clientNameInput} onChange={(e) => { setClientNameInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} /></div>
+              <div><Label htmlFor="clientPhoneInputForm">هاتف العميل الوسيط</Label><Input id="clientPhoneInputForm" type="tel" value={clientPhoneInput} onChange={(e) => { setClientPhoneInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} /></div>
                <div className="flex items-center space-x-2 rtl:space-x-reverse pt-2">
                     <Checkbox id="isIntermediarySaleForm" checked={isIntermediarySale} onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))} disabled={!clientNameInput.trim() && !selectedClientId} />
                     <Label htmlFor="isIntermediarySaleForm">هل سيقوم العميل بإعادة بيع هذا الطلب؟</Label>

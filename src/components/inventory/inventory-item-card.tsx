@@ -3,7 +3,7 @@ import type { Item, UserRole } from '@/types';
 import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Pencil, PackageSearch, AlertTriangle, EyeOff } from 'lucide-react'; 
+import { Pencil, PackageSearch, AlertTriangle, EyeOff, DollarSign } from 'lucide-react'; 
 
 interface InventoryItemCardProps {
   item: Item;
@@ -35,10 +35,6 @@ export default function InventoryItemCard({
   const isLowStock = item.quantityInStock < LOW_STOCK_THRESHOLD && item.quantityInStock > 0;
   const isOutOfStock = item.quantityInStock <= 0;
 
-  // Determine prices based on role
-  const displayPurchasePrice = canSeePurchasePrices ? item.purchasePrice : item.clientSalePrice;
-  const displaySalePrice = canSeePurchasePrices ? item.customerSalePrice : item.customerSalePrice; // Customer sale price is always customer sale price
-
   return (
     <Card className="shadow-md flex flex-col">
       <CardHeader>
@@ -60,13 +56,26 @@ export default function InventoryItemCard({
           {isLowStock && <AlertTriangle className="h-5 w-5 text-orange-500 ml-1" title={`أقل من ${LOW_STOCK_THRESHOLD}`} />}
           {isOutOfStock && <AlertTriangle className="h-5 w-5 text-red-600 ml-1" title="نفذت الكمية" />}
         </p>
-        {canSeePurchasePrices ? (
-            <p>سعر الشراء: {item.purchasePrice.toLocaleString()} د.ع</p>
+        
+        {currentUserRole === 'client' ? (
+          <>
+            <p className="flex items-center"><DollarSign className="h-4 w-4 ml-1 text-green-600"/> <span className="font-semibold">سعر الشراء لك:</span> <span className="mr-1">{item.clientSalePrice.toLocaleString()} د.ع</span></p>
+            <p className="flex items-center"><DollarSign className="h-4 w-4 ml-1 text-blue-600"/> <span className="font-semibold">سعر البيع لزبونك:</span> <span className="mr-1">{item.customerSalePrice.toLocaleString()} د.ع</span></p>
+          </>
+        ) : canSeePurchasePrices ? (
+          <>
+            <p><span className="font-semibold">سعر الشراء:</span> {item.purchasePrice.toLocaleString()} د.ع</p>
+            <p><span className="font-semibold">سعر بيع العميل:</span> {item.clientSalePrice.toLocaleString()} د.ع</p>
+            <p><span className="font-semibold">سعر بيع الزبون:</span> {item.customerSalePrice.toLocaleString()} د.ع</p>
+          </>
         ) : (
+          <>
             <p className="flex items-center text-muted-foreground"><EyeOff className="h-4 w-4 mr-1 text-gray-400" /> سعر الشراء غير متاح</p>
+            <p><span className="font-semibold">سعر بيع العميل:</span> {item.clientSalePrice.toLocaleString()} د.ع</p>
+            <p><span className="font-semibold">سعر بيع الزبون:</span> {item.customerSalePrice.toLocaleString()} د.ع</p>
+          </>
         )}
-        <p>سعر بيع العميل: {item.clientSalePrice.toLocaleString()} د.ع</p>
-        <p>سعر بيع الزبون: {item.customerSalePrice.toLocaleString()} د.ع</p>
+
         {item.measurements && <p><span className="font-semibold">القياسات:</span> {item.measurements}</p>}
       </CardContent>
       <CardFooter className="mt-auto pt-4">

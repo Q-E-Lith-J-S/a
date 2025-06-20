@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Edit3, Users, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import type { Store, TabKey, StoreMemberPermissions, UserRole } from '@/types'; 
+import type { Store, TabKey, StoreMemberPermissions } from '@/types'; 
 
 interface DashboardHeaderProps {
   activeTab: string;
@@ -21,7 +21,7 @@ const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, perm
   { value: 'items', label: 'العناصر', icon: PackageOpen, permissionFlag: 'canViewItems' },
   { value: 'inventory', label: 'المخزون', icon: Warehouse, permissionFlag: 'canViewInventory' },
   { value: 'sales', label: 'المبيعات', icon: LineChart, permissionFlag: 'canViewSales' },
-  { value: 'customers', label: 'العملاء', icon: Users, permissionFlag: 'canViewCustomersTab' }, // Use canViewCustomersTab
+  { value: 'customers', label: 'العملاء', icon: Users, permissionFlag: 'canViewCustomersTab' },
 ];
 
 
@@ -61,12 +61,12 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
       </div>
       {visibleTabs.length > 0 && (
         <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-          <TabsList className={`grid w-full grid-cols-${Math.max(1, visibleTabs.length)} bg-black bg-opacity-20 p-2 rounded-lg`}>
+          <TabsList className="w-full bg-black bg-opacity-20 p-2 rounded-lg h-auto">
             {visibleTabs.map(tabConfig => (
                 <TabsTrigger 
                   key={tabConfig.value} 
                   value={tabConfig.value} 
-                  className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
+                  className="flex-1 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
                 >
                   <tabConfig.icon className="ms-2 h-4 w-4" /> {tabConfig.label}
                 </TabsTrigger>
