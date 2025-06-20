@@ -1,11 +1,10 @@
 
 
-
-// import type { Timestamp } from 'firebase/firestore'; // Not strictly needed if we convert to ISO string
+export type UserRole = 'owner' | 'admin' | 'assistant' | 'client';
 
 export interface Item {
-  id: string; // Firestore document ID
-  storeId: string; // Added: ID of the store this item belongs to
+  id: string; 
+  storeId: string; 
   name: string;
   purchasePrice: number;
   clientSalePrice: number;
@@ -13,26 +12,22 @@ export interface Item {
   measurements?: string;
   notes?: string;
   imageUrl?: string;
-  createdAt: string; // ISO date string (converted from Firestore Timestamp on read)
+  createdAt: string; 
   quantityInStock: number;
 }
 
-// Used for AddItemModal and EditItemModal (without id, createdAt)
-// Now includes quantityInStock for editing from inventory
-export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'storeId'>; // storeId will be added by handler
-
-// Used for EditItemModal (with all optional fields for partial updates)
+export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'storeId'>; 
 export type ItemPatchData = Partial<Omit<Item, 'id' | 'createdAt' | 'storeId'>>;
 
 
 export interface OrderItem {
-  itemId?: string; // Firestore document ID of the item, OPTIONAL for custom products
-  itemName: string; // Name of the item (from inventory or custom)
+  itemId?: string; 
+  itemName: string; 
   quantity: number;
-  priceAtSale: number; // Sale price per unit for this order (from inventory or custom)
-  purchasePriceAtSale: number; // Purchase price per unit for this order (from inventory or custom)
-  imageUrl?: string; // Only for inventory items
-  isCustom?: boolean; // Flag to identify custom products
+  priceAtSale: number; 
+  purchasePriceAtSale: number; 
+  imageUrl?: string; 
+  isCustom?: boolean; 
 }
 
 export type OrderStatus = 'pending' | 'delivered' | 'returned';
@@ -42,48 +37,42 @@ export type FilterableOrderStatus = OrderStatus | 'all';
 export type FilterableDivisionStatus = OrderDivisionStatus | 'all';
 
 export type SalesFilterType = OrderStatus | OrderDivisionStatus | 'all';
-
-// This type is specifically for the status of the intermediary's sale to their final buyer
 export type CustomerTransactionStatus = 'قيد المعالجة' | 'تم التوصيل' | 'راجع';
 
 
 export interface Order {
-  id: string; // Firestore document ID
+  id: string; 
   storeId: string;
+  orderPlacerUserId?: string; // ID of the user who placed the order
 
-  // Details of the FINAL buyer/recipient (ALWAYS PRESENT)
   finalBuyerName: string; 
   finalBuyerPhone?: string;
   finalBuyerAddress?: string;
   
-  // Details of the intermediary client, if applicable (when saleChannel is 'client')
-  selectedCustomerId?: string; // ID of the selected intermediary client
-  recipientName?: string; // Name of the intermediary client for THIS order (could be from selectedCustomerId or entered manually if client not in list)
-  recipientPhone?: string; // Phone of the intermediary client for THIS order
+  selectedCustomerId?: string; 
+  recipientName?: string; 
+  recipientPhone?: string; 
   
   saleChannel: 'client' | 'customer'; 
   items: OrderItem[];
   
   calculatedTotalItemSalePrice: number; 
   discountAmount?: number;
-  totalSalePrice: number; // Price store sells at (to client or direct customer)
+  totalSalePrice: number; 
   totalPurchaseCost: number; 
-  totalProfit: number; // Store's profit
+  totalProfit: number; 
 
   deliveryStatus: OrderStatus; 
   divisionStatus: OrderDivisionStatus;
   notes?: string; 
   createdAt: string; 
 
-  // Intermediary (Client's) resale details, if applicable (when saleChannel is 'client' AND isIntermediarySale is true)
   isIntermediarySale?: boolean; 
-  intermediaryResalePrice?: number; // Price the client resells at to finalBuyer
-  intermediaryDeliveryFee?: number; // Client's delivery fee to finalBuyer
+  intermediaryResalePrice?: number; 
+  intermediaryDeliveryFee?: number; 
   intermediaryOrderStatus?: CustomerTransactionStatus; 
 }
 
-
-// Data structure for editing an order
 export interface OrderEditFormData {
   finalBuyerName: string; 
   finalBuyerPhone?: string;  
@@ -104,16 +93,38 @@ export interface OrderEditFormData {
   intermediaryOrderStatus?: CustomerTransactionStatus; 
 }
 
-
-// Store Interface
-export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers'; // Added 'overview'
+export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers'; 
 
 export interface StoreMemberPermissions {
-  canViewOverview?: boolean; // Added
+  // View permissions (largely driven by role now, but can be fine-tuned)
+  canViewOverview: boolean;
   canViewItems: boolean;
   canViewInventory: boolean;
   canViewSales: boolean;
-  canViewCustomers: boolean;
+  canViewCustomersTab: boolean; // Specific for tab visibility
+
+  // Item related
+  canAddItems: boolean;
+  canEditItems: boolean;
+  canDeleteItems: boolean;
+  canSeePurchasePrices: boolean; // Crucial for inventory display
+
+  // Customer related
+  canAddCustomers: boolean;
+  canEditCustomers: boolean;
+  canDeleteCustomers: boolean;
+  
+  // Order related
+  canEditAllOrders: boolean; // Can edit orders not placed by them
+  canDeleteAllOrders: boolean; // Can delete orders not placed by them
+  canChangeOrderStatusForAll: boolean; // Can change status of orders not placed by them
+
+  // Store management
+  canManageStoreSettings: boolean; // e.g., edit store name
+  canManageMembers: boolean; // Add/remove members, change basic permissions (not roles)
+  canAssignRoles: boolean; // Change other users' roles (Owner, Admin)
+  canTransferOwnership: boolean; // Owner only
+  canSeeJoinCode: boolean; // Owner only
 }
 
 export interface Store {
@@ -122,23 +133,24 @@ export interface Store {
   ownerId: string;
   memberIds: string[]; 
   memberUsernames?: { [userId: string]: string }; 
-  memberPermissions?: {
+  memberRoles: { [userId: string]: UserRole }; // Role for each member
+  memberPermissions?: { // Optional: Fine-grained overrides, less used now
     [userId: string]: Partial<StoreMemberPermissions>; 
   };
   createdAt: string; 
   joinCode?: string; 
 }
 
-// Customer Interface - these are your intermediary clients primarily
 export interface Customer {
   id: string; 
   storeId: string;
-  name: string;
+  name: string; // Can be username if linked
   phone: string;
   address?: string;
   status: string; 
   deliveryType?: string; 
   region?: string; 
+  linkedUserId?: string; // ID of the Firebase user this customer record is linked to
   createdAt: string; 
   updatedAt?: string; 
   lastTransactionDate?: string; 
@@ -147,29 +159,27 @@ export interface Customer {
 export type CustomerFormData = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId' | 'lastTransactionDate'>;
 export type CustomerPatchData = Partial<Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'storeId' | 'lastTransactionDate'>>;
 
-
-// Customer Transaction Interface (Now primarily for non-order based financial entries)
 export interface CustomerTransaction {
   id: string; 
-  customerId: string; // ID of the intermediary client
+  customerId: string; 
   storeId: string; 
 
-  itemCost: number; // Original cost of item to the store owner
-  mySellingPriceToCustomer: number; // Price store owner sold to intermediary client
-  customerSellingPriceToBuyer: number; // Price intermediary client sold to final buyer
-  finalDeliveryFeeToBuyer: number; // Delivery fee charged by client to final buyer
+  itemCost: number; 
+  mySellingPriceToCustomer: number; 
+  customerSellingPriceToBuyer: number; 
+  finalDeliveryFeeToBuyer: number; 
 
   date: string; 
   description?: string;
   
-  buyerName?: string; // Final buyer's name (associated with this specific transaction)
-  buyerPhone?: string; // Final buyer's phone
-  buyerAddress?: string; // Final buyer's address
-  orderStatus: CustomerTransactionStatus; // Status of the client's sale to the final buyer
+  buyerName?: string; 
+  buyerPhone?: string; 
+  buyerAddress?: string; 
+  orderStatus: CustomerTransactionStatus; 
 
-  traderProfit: number; // Store owner's profit from sale to client
-  customerProfit: number; // Intermediary client's profit
-  totalValueToBuyer: number; // Total cost for the final buyer
+  traderProfit: number; 
+  customerProfit: number; 
+  totalValueToBuyer: number; 
   
   createdAt: string; 
 }

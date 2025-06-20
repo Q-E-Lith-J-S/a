@@ -10,29 +10,21 @@ interface ItemCardProps {
   onPurchase: (item: Item) => void;
   onEdit: (item: Item) => void;
   onDelete: (item: Item) => void;
+  canEdit: boolean;
+  canDelete: boolean;
 }
 
-// Helper function to get a safe image URL
 const getSafeImageUrl = (url: string | undefined | null, placeholder: string): string => {
-  if (!url || typeof url !== 'string' || url.trim() === "") {
-    return placeholder;
-  }
+  if (!url || typeof url !== 'string' || url.trim() === "") return placeholder;
   const trimmedUrl = url.trim();
-  // Check if it's a common web protocol or a root-relative path
   if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://') || trimmedUrl.startsWith('/')) {
-    try {
-      // For relative paths starting with '/', provide a dummy base to new URL constructor
-      new URL(trimmedUrl, trimmedUrl.startsWith('/') ? 'http://dummybase.com' : undefined);
-      return trimmedUrl; // Looks like a valid URL or path
-    } catch (e) {
-      return placeholder; // Invalid URL structure
-    }
+    try { new URL(trimmedUrl, trimmedUrl.startsWith('/') ? 'http://dummybase.com' : undefined); return trimmedUrl; }
+    catch (e) { return placeholder; }
   }
-  return placeholder; // Does not start with known schemes or root path
+  return placeholder;
 };
 
-
-export default function ItemCard({ item, onPurchase, onEdit, onDelete }: ItemCardProps) {
+export default function ItemCard({ item, onPurchase, onEdit, onDelete, canEdit, canDelete }: ItemCardProps) {
   const placeholderUrl = `https://placehold.co/600x400.png`;
   const imageUrl = getSafeImageUrl(item.imageUrl, placeholderUrl);
 
@@ -41,16 +33,9 @@ export default function ItemCard({ item, onPurchase, onEdit, onDelete }: ItemCar
       <CardHeader>
         <div className="relative w-full h-48 mb-4">
           <Image
-            src={imageUrl}
-            alt={item.name}
-            layout="fill"
-            objectFit="cover"
-            className="rounded-lg border"
-            data-ai-hint="product image"
-            onError={(e) => {
-              // @ts-ignore
-              e.currentTarget.src = placeholderUrl;
-            }}
+            src={imageUrl} alt={item.name} layout="fill" objectFit="cover"
+            className="rounded-lg border" data-ai-hint="product image"
+            onError={(e) => { (e.currentTarget as HTMLImageElement).src = placeholderUrl; }}
           />
         </div>
         <CardTitle className="text-xl font-bold text-gray-800 mb-2">{item.name}</CardTitle>
@@ -65,16 +50,19 @@ export default function ItemCard({ item, onPurchase, onEdit, onDelete }: ItemCar
       </CardContent>
       <CardFooter className="flex-col space-y-2">
         <Button onClick={() => onPurchase(item)} className="w-full bg-green-600 hover:bg-green-700">
-          <PlusCircle className="ms-2 h-4 w-4" />
-          شراء (إضافة للمخزون)
+          <PlusCircle className="ms-2 h-4 w-4" /> شراء (إضافة للمخزون)
         </Button>
         <div className="flex w-full space-x-2 rtl:space-x-reverse">
-            <Button onClick={() => onEdit(item)} variant="outline" className="flex-1">
-                <Pencil className="ms-1 h-4 w-4" /> تعديل
-            </Button>
-            <Button onClick={() => onDelete(item)} variant="destructive" className="flex-1">
-                <Trash2 className="ms-1 h-4 w-4" /> حذف
-            </Button>
+            {canEdit && (
+              <Button onClick={() => onEdit(item)} variant="outline" className="flex-1">
+                  <Pencil className="ms-1 h-4 w-4" /> تعديل
+              </Button>
+            )}
+            {canDelete && (
+              <Button onClick={() => onDelete(item)} variant="destructive" className="flex-1">
+                  <Trash2 className="ms-1 h-4 w-4" /> حذف
+              </Button>
+            )}
         </div>
       </CardFooter>
     </Card>

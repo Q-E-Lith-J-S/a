@@ -3,37 +3,60 @@
 
 import type React from 'react';
 import { useState, useEffect, useCallback } from 'react';
-import type { Store, StoreMemberPermissions, TabKey } from '@/types';
+import type { Store, StoreMemberPermissions, TabKey, UserRole } from '@/types'; // Added UserRole
 import type { User as FirebaseUser } from 'firebase/auth';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Trash2, UserMinus, Loader2, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Trash2, UserMinus, Loader2, ShieldCheck, ShieldAlert, ShieldQuestion, Users, UserCog } from 'lucide-react'; // Added icons
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '../ui/separator';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"; // Added Select
 
 interface ManageStoreMembersModalProps {
   isOpen: boolean;
   onClose: () => void;
   store: Store;
-  currentUser: FirebaseUser; // The currently logged-in user
+  currentUser: FirebaseUser; 
   onRemoveMember: (storeId: string, memberId: string) => Promise<boolean>;
-  onUpdatePermissions: (storeId: string, memberId: string, permissions: Partial<StoreMemberPermissions>) => Promise<boolean>;
+  // onUpdatePermissions: (storeId: string, memberId: string, permissions: Partial<StoreMemberPermissions>) => Promise<boolean>; // May be deprecated
+  onAssignRole: (storeId: string, memberId: string, role: UserRole) => Promise<boolean>; // New prop
   fetchUsername: (uid: string) => Promise<string | null>;
 }
 
-const TABS_CONFIG: { key: keyof StoreMemberPermissions; label: string }[] = [
+// Simplified TABS_CONFIG for display, actual permissions are role-based now.
+const PERMISSION_DISPLAY_CONFIG: { key: keyof StoreMemberPermissions; label: string }[] = [
+  { key: 'canViewOverview', label: 'النظرة العامة' },
   { key: 'canViewItems', label: 'العناصر' },
   { key: 'canViewInventory', label: 'المخزون' },
   { key: 'canViewSales', label: 'المبيعات' },
-  { key: 'canViewCustomers', label: 'العملاء' },
+  { key: 'canViewCustomersTab', label: 'العملاء' },
+  { key: 'canAddItems', label: 'إضافة/تعديل العناصر' },
+  { key: 'canAddCustomers', label: 'إضافة/تعديل العملاء' },
+  { key: 'canManageMembers', label: 'إدارة الأعضاء' },
+  { key: 'canAssignRoles', label: 'تعيين الأدوار' },
 ];
+
+const ROLE_OPTIONS: { value: UserRole; label: string; icon: React.ElementType }[] = [
+    { value: 'client', label: 'عميل', icon: Users },
+    { value: 'assistant', label: 'مساعد أدمن', icon: UserCog },
+    { value: 'admin', label: 'أدمن', icon: ShieldAlert },
+    // Owner role is not assignable here
+];
+
+const ROLE_DISPLAY_MAP: Record<UserRole, { label: string; icon: React.ElementType }> = {
+    owner: { label: 'مالك', icon: ShieldCheck },
+    admin: { label: 'أدمن', icon: ShieldAlert },
+    assistant: { label: 'مساعد أدمن', icon: UserCog },
+    client: { label: 'عميل', icon: Users },
+};
+
 
 export default function ManageStoreMembersModal({
   isOpen, onClose, store, currentUser,
-  onRemoveMember, onUpdatePermissions, fetchUsername
+  onRemoveMember, onAssignRole, fetchUsername
 }: ManageStoreMembersModalProps) {
   const { toast } = useToast();
   const [memberUsernames, setMemberUsernames] = useState<Record<string, string>>({});
@@ -45,59 +68,36 @@ export default function ManageStoreMembersModal({
     setIsLoadingUsernames(true);
     const usernames: Record<string, string> = {};
     for (const memberId of store.memberIds) {
-      if (store.memberUsernames?.[memberId]) {
-        usernames[memberId] = store.memberUsernames[memberId]!;
-      } else {
-        const fetchedName = await fetchUsername(memberId);
-        usernames[memberId] = fetchedName || memberId; // Fallback to UID
-      }
+      if (store.memberUsernames?.[memberId]) usernames[memberId] = store.memberUsernames[memberId]!;
+      else { const fetchedName = await fetchUsername(memberId); usernames[memberId] = fetchedName || memberId; }
     }
     setMemberUsernames(usernames);
     setIsLoadingUsernames(false);
   }, [isOpen, store, fetchUsername]);
 
-  useEffect(() => {
-    loadUsernames();
-  }, [loadUsernames]);
+  useEffect(() => { loadUsernames(); }, [loadUsernames]);
 
   const handleRemove = async (memberId: string) => {
-    if (currentUser.uid !== store.ownerId) {
-      toast({ title: "غير مصرح به", description: "فقط مالك المتجر يمكنه إزالة الأعضاء.", variant: "destructive" });
-      return;
+    if (currentUser.uid !== store.ownerId) { // Only owner can remove members for now (can be extended by admin role)
+      toast({ title: "غير مصرح به", description: "فقط مالك المتجر يمكنه إزالة الأعضاء.", variant: "destructive" }); return;
     }
-    if (memberId === store.ownerId) {
-      toast({ title: "خطأ", description: "لا يمكن إزالة مالك المتجر.", variant: "destructive" });
-      return;
+    if (memberId === store.ownerId) { toast({ title: "خطأ", description: "لا يمكن إزالة مالك المتجر.", variant: "destructive" }); return; }
+    setIsUpdating(true); await onRemoveMember(store.id, memberId); await loadUsernames(); setIsUpdating(false);
+  };
+
+  const handleRoleChange = async (memberId: string, newRole: UserRole) => {
+    if (currentUser.uid !== store.ownerId) { // Assuming only owner can assign roles for now
+        toast({ title: "غير مصرح به", description: "فقط مالك المتجر يمكنه تغيير الأدوار.", variant: "destructive" }); return;
+    }
+    if (memberId === store.ownerId && newRole !== 'owner') {
+        toast({ title: "خطأ", description: "لا يمكن تغيير دور المالك.", variant: "destructive" }); return;
     }
     setIsUpdating(true);
-    await onRemoveMember(store.id, memberId);
-    await loadUsernames(); // Refresh usernames after removal
+    const success = await onAssignRole(store.id, memberId, newRole);
+    if (success) { /* Store prop will update via refreshStores in AuthContext */ }
     setIsUpdating(false);
   };
 
-  const handlePermissionChange = async (memberId: string, permissionKey: keyof StoreMemberPermissions, checked: boolean) => {
-    if (currentUser.uid !== store.ownerId) {
-      toast({ title: "غير مصرح به", description: "فقط مالك المتجر يمكنه تعديل الصلاحيات.", variant: "destructive" });
-      return;
-    }
-     if (memberId === store.ownerId) {
-      toast({ title: "معلومة", description: "صلاحيات مالك المتجر كاملة ولا يمكن تغييرها.", variant: "default" });
-      return;
-    }
-
-    const currentPermissions = store.memberPermissions?.[memberId] || {
-      canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomers: true,
-    };
-    
-    const newPermissions: Partial<StoreMemberPermissions> = {
-      ...currentPermissions,
-      [permissionKey]: checked,
-    };
-    setIsUpdating(true);
-    await onUpdatePermissions(store.id, memberId, newPermissions);
-    // The parent (AuthContext) will call refreshStores, which should update the store prop here via StoreManager
-    setIsUpdating(false);
-  };
 
   if (!store) return null;
 
@@ -106,68 +106,63 @@ export default function ManageStoreMembersModal({
       <DialogContent className="sm:max-w-lg max-h-[80vh]">
         <DialogHeader>
           <DialogTitle>إدارة أعضاء وصلاحيات متجر: {store.name}</DialogTitle>
-          <DialogDescription>
-            يمكنك هنا إزالة الأعضاء وتحديد التبويبات التي يمكنهم الوصول إليها.
-          </DialogDescription>
+          <DialogDescription> يمكنك هنا إزالة الأعضاء وتغيير أدوارهم. الصلاحيات تعتمد على الدور. </DialogDescription>
         </DialogHeader>
         <ScrollArea className="max-h-[60vh] p-1">
           <div className="space-y-4 py-4">
             {isLoadingUsernames ? (
-              <div className="flex justify-center items-center p-6">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <p className="ms-2">جاري تحميل أسماء الأعضاء...</p>
-              </div>
+              <div className="flex justify-center items-center p-6"> <Loader2 className="h-8 w-8 animate-spin text-primary" /> <p className="ms-2">جاري تحميل الأعضاء...</p> </div>
             ) : store.memberIds.length === 0 ? (
-                <p className="text-center text-muted-foreground">لا يوجد أعضاء في هذا المتجر بعد.</p>
+                <p className="text-center text-muted-foreground">لا يوجد أعضاء.</p>
             ) : (
               store.memberIds.map(memberId => {
                 const memberName = memberUsernames[memberId] || memberId;
-                const isOwner = memberId === store.ownerId;
-                const memberSpecificPermissions = store.memberPermissions?.[memberId] || {
-                    canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomers: true,
-                };
+                const memberRole = store.memberRoles?.[memberId] || 'client'; // Default to client if no role
+                const RoleIcon = ROLE_DISPLAY_MAP[memberRole]?.icon || ShieldQuestion;
+                const roleLabel = ROLE_DISPLAY_MAP[memberRole]?.label || 'غير محدد';
+                const isCurrentUserOwner = currentUser.uid === store.ownerId;
 
                 return (
                   <div key={memberId} className="p-4 border rounded-md shadow-sm bg-card">
                     <div className="flex justify-between items-center mb-3">
                       <div className="flex items-center gap-2">
-                         {isOwner ? <ShieldCheck className="h-5 w-5 text-green-600" /> : <ShieldAlert className="h-5 w-5 text-yellow-600"/>}
+                         <RoleIcon className={`h-5 w-5 ${memberRole === 'owner' ? 'text-green-600' : memberRole === 'admin' ? 'text-red-500' : memberRole === 'assistant' ? 'text-blue-500' : 'text-yellow-600'}`} />
                         <span className="font-semibold">{memberName}</span>
-                        {isOwner && <span className="text-xs text-muted-foreground">(المالك)</span>}
+                        <span className="text-xs text-muted-foreground">({roleLabel})</span>
                       </div>
-                      {!isOwner && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRemove(memberId)}
-                          disabled={isUpdating}
-                          className="text-destructive hover:bg-destructive/10"
-                        >
-                          <UserMinus className="ms-1 h-4 w-4" />
-                          إزالة
+                      {isCurrentUserOwner && memberId !== store.ownerId && (
+                        <Button variant="ghost" size="sm" onClick={() => handleRemove(memberId)} disabled={isUpdating} className="text-destructive hover:bg-destructive/10">
+                          <UserMinus className="ms-1 h-4 w-4" /> إزالة
                         </Button>
                       )}
                     </div>
-                    {!isOwner && (
+                    {isCurrentUserOwner && memberId !== store.ownerId && (
                       <>
                         <Separator className="my-2"/>
-                        <p className="text-sm text-muted-foreground mb-2">صلاحيات الوصول للتبويبات:</p>
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                          {TABS_CONFIG.map(tab => (
-                            <div key={tab.key} className="flex items-center space-x-2 rtl:space-x-reverse">
-                              <Checkbox
-                                id={`${memberId}-${tab.key}`}
-                                checked={memberSpecificPermissions[tab.key]}
-                                onCheckedChange={(checked) => handlePermissionChange(memberId, tab.key, Boolean(checked))}
-                                disabled={isUpdating || isOwner}
-                              />
-                              <Label htmlFor={`${memberId}-${tab.key}`} className="text-sm font-normal">
-                                {tab.label}
-                              </Label>
-                            </div>
-                          ))}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 items-center">
+                            <Label htmlFor={`role-select-${memberId}`} className="text-sm">تغيير الدور:</Label>
+                            <Select
+                                dir="rtl"
+                                value={memberRole}
+                                onValueChange={(newRole: UserRole) => handleRoleChange(memberId, newRole)}
+                                disabled={isUpdating}
+                            >
+                                <SelectTrigger id={`role-select-${memberId}`} className="h-9">
+                                    <SelectValue placeholder="اختر دورًا" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {ROLE_OPTIONS.map(opt => (
+                                        <SelectItem key={opt.value} value={opt.value}>
+                                            <div className="flex items-center gap-2"> <opt.icon className="h-4 w-4 opacity-70"/> {opt.label} </div>
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                       </>
+                    )}
+                     {memberId === store.ownerId && (
+                        <p className="text-xs text-muted-foreground mt-1">المالك يمتلك جميع الصلاحيات ولا يمكن تغيير دوره من هنا.</p>
                     )}
                   </div>
                 );
@@ -176,11 +171,7 @@ export default function ManageStoreMembersModal({
           </div>
         </ScrollArea>
         <DialogFooter className="pt-4 border-t">
-          <DialogClose asChild>
-            <Button type="button" variant="outline" disabled={isUpdating}>
-              إغلاق
-            </Button>
-          </DialogClose>
+          <DialogClose asChild> <Button type="button" variant="outline" disabled={isUpdating}> إغلاق </Button> </DialogClose>
         </DialogFooter>
       </DialogContent>
     </Dialog>

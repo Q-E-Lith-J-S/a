@@ -3,7 +3,7 @@
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Item, ItemPatchData } from '@/types';
+import type { Item, ItemPatchData, ItemFormData } from '@/types'; // ItemFormData
 import ItemCard from './item-card';
 import AddItemModal from './add-item-modal';
 import PurchaseItemModal from './purchase-item-modal';
@@ -17,13 +17,19 @@ import { Plus, PackageOpen, Search, XCircle } from 'lucide-react';
 
 interface ItemsTabContentProps {
   items: Item[];
-  onAddItem: (itemData: Omit<Item, 'id' | 'createdAt' | 'quantityInStock'>) => void;
+  onAddItem: (itemData: ItemFormData) => void; // Corrected type
   onPurchaseItem: (item: Item, quantity: number) => void;
   onEditItem: (itemId: string, itemData: ItemPatchData) => void;
   onDeleteItem: (itemId: string) => void;
+  canAddItem: boolean;
+  canEditItems: boolean;
+  canDeleteItems: boolean;
 }
 
-export default function ItemsTabContent({ items, onAddItem, onPurchaseItem, onEditItem, onDeleteItem }: ItemsTabContentProps) {
+export default function ItemsTabContent({ 
+  items, onAddItem, onPurchaseItem, onEditItem, onDeleteItem,
+  canAddItem, canEditItems, canDeleteItems 
+}: ItemsTabContentProps) {
   const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
   const [selectedItemForPurchase, setSelectedItemForPurchase] = useState<Item | null>(null);
@@ -34,7 +40,6 @@ export default function ItemsTabContent({ items, onAddItem, onPurchaseItem, onEd
   const [isConfirmDeleteDialogOpen, setIsConfirmDeleteDialogOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<Item | null>(null);
 
-  // Filter states
   const [itemNameSearch, setItemNameSearch] = useState('');
   const [minPurchasePrice, setMinPurchasePrice] = useState('');
   const [maxPurchasePrice, setMaxPurchasePrice] = useState('');
@@ -50,11 +55,13 @@ export default function ItemsTabContent({ items, onAddItem, onPurchaseItem, onEd
   };
 
   const handleOpenEditModal = (item: Item) => {
+    if (!canEditItems) return;
     setSelectedItemForEdit(item);
     setIsEditItemModalOpen(true);
   };
 
   const handleOpenDeleteDialog = (item: Item) => {
+    if (!canDeleteItems) return;
     setItemToDelete(item);
     setIsConfirmDeleteDialogOpen(true);
   };
@@ -67,40 +74,28 @@ export default function ItemsTabContent({ items, onAddItem, onPurchaseItem, onEd
 
   const clearAllFilters = () => {
     setItemNameSearch('');
-    setMinPurchasePrice('');
-    setMaxPurchasePrice('');
-    setMinClientSalePrice('');
-    setMaxClientSalePrice('');
-    setMinCustomerSalePrice('');
-    setMaxCustomerSalePrice('');
+    setMinPurchasePrice(''); setMaxPurchasePrice('');
+    setMinClientSalePrice(''); setMaxClientSalePrice('');
+    setMinCustomerSalePrice(''); setMaxCustomerSalePrice('');
   };
 
   const activeFilterCount = [
-    itemNameSearch,
-    minPurchasePrice, maxPurchasePrice,
-    minClientSalePrice, maxClientSalePrice,
-    minCustomerSalePrice, maxCustomerSalePrice
+    itemNameSearch, minPurchasePrice, maxPurchasePrice,
+    minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice
   ].filter(Boolean).length;
 
   const displayedItems = useMemo(() => {
     return items.filter(item => {
       const nameMatch = itemNameSearch ? item.name.toLowerCase().includes(itemNameSearch.toLowerCase()) : true;
-      
-      const purchasePriceNum = item.purchasePrice;
       const minPP = minPurchasePrice ? parseFloat(minPurchasePrice) : -Infinity;
       const maxPP = maxPurchasePrice ? parseFloat(maxPurchasePrice) : Infinity;
-      const purchasePriceMatch = purchasePriceNum >= minPP && purchasePriceNum <= maxPP;
-
-      const clientSalePriceNum = item.clientSalePrice;
+      const purchasePriceMatch = item.purchasePrice >= minPP && item.purchasePrice <= maxPP;
       const minCSP = minClientSalePrice ? parseFloat(minClientSalePrice) : -Infinity;
       const maxCSP = maxClientSalePrice ? parseFloat(maxClientSalePrice) : Infinity;
-      const clientSalePriceMatch = clientSalePriceNum >= minCSP && clientSalePriceNum <= maxCSP;
-      
-      const customerSalePriceNum = item.customerSalePrice;
+      const clientSalePriceMatch = item.clientSalePrice >= minCSP && item.clientSalePrice <= maxCSP;
       const minCustSP = minCustomerSalePrice ? parseFloat(minCustomerSalePrice) : -Infinity;
       const maxCustSP = maxCustomerSalePrice ? parseFloat(maxCustomerSalePrice) : Infinity;
-      const customerSalePriceMatch = customerSalePriceNum >= minCustSP && customerSalePriceNum <= maxCustSP;
-
+      const customerSalePriceMatch = item.customerSalePrice >= minCustSP && item.customerSalePrice <= maxCustSP;
       return nameMatch && purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch;
     });
   }, [items, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice]);
@@ -113,65 +108,34 @@ export default function ItemsTabContent({ items, onAddItem, onPurchaseItem, onEd
           <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
             <PopoverTrigger asChild>
               <Button variant="outline">
-                <Search className="ms-2 h-4 w-4" />
-                بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`}
+                <Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-80" align="end">
               <div className="grid gap-4">
-                <div className="space-y-2">
-                  <h4 className="font-medium leading-none">فلاتر العناصر</h4>
-                  <p className="text-sm text-muted-foreground">
-                    قم بتعيين الفلاتر لعرض عناصر محددة.
-                  </p>
-                </div>
+                <div className="space-y-2"><h4 className="font-medium">فلاتر العناصر</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
                 <div className="grid gap-2">
-                  <div>
-                    <Label htmlFor="itemNameSearch">اسم العنصر</Label>
-                    <Input id="itemNameSearch" value={itemNameSearch} onChange={(e) => setItemNameSearch(e.target.value)} placeholder="ابحث بالاسم..." />
+                  <div><Label htmlFor="itemNameSearchFltr">اسم العنصر</Label><Input id="itemNameSearchFltr" value={itemNameSearch} onChange={(e) => setItemNameSearch(e.target.value)} /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><Label htmlFor="minPPFltr">أقل سعر شراء</Label><Input id="minPPFltr" type="number" value={minPurchasePrice} onChange={(e) => setMinPurchasePrice(e.target.value)} /></div>
+                    <div><Label htmlFor="maxPPFltr">أقصى سعر شراء</Label><Input id="maxPPFltr" type="number" value={maxPurchasePrice} onChange={(e) => setMaxPurchasePrice(e.target.value)} /></div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label htmlFor="minPurchasePrice">أقل سعر شراء</Label>
-                      <Input id="minPurchasePrice" type="number" value={minPurchasePrice} onChange={(e) => setMinPurchasePrice(e.target.value)} placeholder="من..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="maxPurchasePrice">أقصى سعر شراء</Label>
-                      <Input id="maxPurchasePrice" type="number" value={maxPurchasePrice} onChange={(e) => setMaxPurchasePrice(e.target.value)} placeholder="إلى..." />
-                    </div>
+                    <div><Label htmlFor="minCSPFltr">أقل سعر عميل</Label><Input id="minCSPFltr" type="number" value={minClientSalePrice} onChange={(e) => setMinClientSalePrice(e.target.value)} /></div>
+                    <div><Label htmlFor="maxCSPFltr">أقصى سعر عميل</Label><Input id="maxCSPFltr" type="number" value={maxClientSalePrice} onChange={(e) => setMaxClientSalePrice(e.target.value)} /></div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label htmlFor="minClientSalePrice">أقل سعر عميل</Label>
-                      <Input id="minClientSalePrice" type="number" value={minClientSalePrice} onChange={(e) => setMinClientSalePrice(e.target.value)} placeholder="من..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="maxClientSalePrice">أقصى سعر عميل</Label>
-                      <Input id="maxClientSalePrice" type="number" value={maxClientSalePrice} onChange={(e) => setMaxClientSalePrice(e.target.value)} placeholder="إلى..." />
-                    </div>
+                    <div><Label htmlFor="minCustSPFltr">أقل سعر زبون</Label><Input id="minCustSPFltr" type="number" value={minCustomerSalePrice} onChange={(e) => setMinCustomerSalePrice(e.target.value)} /></div>
+                    <div><Label htmlFor="maxCustSPFltr">أقصى سعر زبون</Label><Input id="maxCustSPFltr" type="number" value={maxCustomerSalePrice} onChange={(e) => setMaxCustomerSalePrice(e.target.value)} /></div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label htmlFor="minCustomerSalePrice">أقل سعر زبون</Label>
-                      <Input id="minCustomerSalePrice" type="number" value={minCustomerSalePrice} onChange={(e) => setMinCustomerSalePrice(e.target.value)} placeholder="من..." />
-                    </div>
-                    <div>
-                      <Label htmlFor="maxCustomerSalePrice">أقصى سعر زبون</Label>
-                      <Input id="maxCustomerSalePrice" type="number" value={maxCustomerSalePrice} onChange={(e) => setMaxCustomerSalePrice(e.target.value)} placeholder="إلى..." />
-                    </div>
-                  </div>
-                  <Button onClick={clearAllFilters} variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700">
-                    <XCircle className="ms-2 h-4 w-4" />
-                    مسح كل الفلاتر
-                  </Button>
+                  <Button onClick={clearAllFilters} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
                 </div>
               </div>
             </PopoverContent>
           </Popover>
-          <Button onClick={() => setIsAddItemModalOpen(true)}>
-            <Plus className="ms-2 h-4 w-4" />
-            إضافة عنصر جديد
-          </Button>
+          {canAddItem && (
+            <Button onClick={() => setIsAddItemModalOpen(true)}> <Plus className="ms-2 h-4 w-4" /> إضافة عنصر </Button>
+          )}
         </div>
       </div>
 
@@ -179,50 +143,26 @@ export default function ItemsTabContent({ items, onAddItem, onPurchaseItem, onEd
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {displayedItems.map((item) => (
             <ItemCard 
-              key={item.id} 
-              item={item} 
+              key={item.id} item={item} 
               onPurchase={handleOpenPurchaseModal}
               onEdit={handleOpenEditModal}
               onDelete={handleOpenDeleteDialog}
+              canEdit={canEditItems}
+              canDelete={canDeleteItems}
             />
           ))}
         </div>
       ) : (
-        <div className="col-span-full text-center py-12 text-muted-foreground">
+        <div className="text-center py-12 text-muted-foreground">
           <PackageOpen className="mx-auto h-16 w-16 mb-4" />
-          <p className="text-xl">
-            {items.length === 0 ? 'لا توجد عناصر مضافة بعد.' : 'لا توجد عناصر تطابق معايير البحث أو الفلترة الحالية.'}
-          </p>
-          <p>
-            {items.length === 0 ? 'ابدأ بإضافة عنصر جديد لعرضه هنا.' : 'جرّب تعديل الفلاتر أو إضافة عناصر جديدة.'}
-          </p>
+          <p className="text-xl">{items.length === 0 ? 'لا توجد عناصر.' : 'لا عناصر تطابق الفلترة.'}</p>
         </div>
       )}
 
-      <AddItemModal
-        isOpen={isAddItemModalOpen}
-        onClose={() => setIsAddItemModalOpen(false)}
-        onAddItem={onAddItem}
-      />
-      <PurchaseItemModal
-        item={selectedItemForPurchase}
-        isOpen={isPurchaseModalOpen}
-        onClose={() => setIsPurchaseModalOpen(false)}
-        onConfirmPurchase={onPurchaseItem}
-      />
-      <EditItemModal
-        isOpen={isEditItemModalOpen}
-        onClose={() => setIsEditItemModalOpen(false)}
-        itemToEdit={selectedItemForEdit}
-        onEditItem={onEditItem}
-      />
-      <ConfirmDeleteDialog
-        isOpen={isConfirmDeleteDialogOpen}
-        onClose={() => setIsConfirmDeleteDialogOpen(false)}
-        onConfirm={confirmDeleteItem}
-        title={`حذف العنصر: ${itemToDelete?.name || ''}`}
-        description="هل أنت متأكد أنك تريد حذف هذا العنصر؟ لا يمكن التراجع عن هذا الإجراء."
-      />
+      {canAddItem && <AddItemModal isOpen={isAddItemModalOpen} onClose={() => setIsAddItemModalOpen(false)} onAddItem={onAddItem} />}
+      <PurchaseItemModal item={selectedItemForPurchase} isOpen={isPurchaseModalOpen} onClose={() => setIsPurchaseModalOpen(false)} onConfirmPurchase={onPurchaseItem} />
+      {canEditItems && <EditItemModal isOpen={isEditItemModalOpen} onClose={() => setIsEditItemModalOpen(false)} itemToEdit={selectedItemForEdit} onEditItem={onEditItem} />}
+      {canDeleteItems && <ConfirmDeleteDialog isOpen={isConfirmDeleteDialogOpen} onClose={() => setIsConfirmDeleteDialogOpen(false)} onConfirm={confirmDeleteItem} title={`حذف: ${itemToDelete?.name || ''}`} description="متأكد من حذف العنصر؟" />}
     </div>
   );
 }
