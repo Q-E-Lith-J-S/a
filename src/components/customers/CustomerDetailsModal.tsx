@@ -2,14 +2,16 @@
 'use client';
 
 import type React from 'react';
-import type { Customer, CustomerTransaction, Order } from '@/types';
+import { useMemo } from 'react';
+import type { Customer, CustomerTransaction, Order, CustomerTransactionStatus } from '@/types';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '../ui/separator';
-import { Loader2, Package, FileText } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Loader2, Package, FileText, TrendingUp, DollarSign, ShoppingCart, ListChecks } from 'lucide-react';
 
 interface CustomerDetailsModalProps {
   isOpen: boolean;
@@ -21,7 +23,7 @@ interface CustomerDetailsModalProps {
 }
 
 const formatCurrency = (amount: number | undefined) => {
-  if (typeof amount !== 'number') return 'N/A';
+  if (typeof amount !== 'number' || isNaN(amount)) return '0 د.ع';
   return `${amount.toLocaleString()} د.ع`;
 };
 
@@ -59,13 +61,63 @@ export default function CustomerDetailsModal({
   ordersAsClient,
   isLoading,
 }: CustomerDetailsModalProps) {
+
+  const financialSummaryFromTransactions = useMemo(() => {
+    if (!transactions || transactions.length === 0) {
+      return { totalTraderProfit: 0, totalCustomerProfit: 0, totalValueToFinalBuyer: 0, count: 0 };
+    }
+    return transactions.reduce((acc, tx) => {
+      acc.totalTraderProfit += tx.traderProfit || 0;
+      acc.totalCustomerProfit += tx.customerProfit || 0;
+      acc.totalValueToFinalBuyer += tx.totalValueToBuyer || 0;
+      acc.count += 1;
+      return acc;
+    }, { totalTraderProfit: 0, totalCustomerProfit: 0, totalValueToFinalBuyer: 0, count: 0 });
+  }, [transactions]);
+
+  const financialSummaryFromOrdersAsClient = useMemo(() => {
+    if (!ordersAsClient || ordersAsClient.length === 0) {
+      return {
+        totalStoreSaleToClient: 0,
+        totalStoreProfitFromClient: 0,
+        totalClientResaleValue: 0,
+        totalClientProfitFromResale: 0,
+        count: 0,
+        resaleOrdersCount: 0,
+      };
+    }
+    return ordersAsClient.reduce((acc, order) => {
+      acc.totalStoreSaleToClient += order.totalSalePrice || 0;
+      acc.totalStoreProfitFromClient += order.totalProfit || 0;
+      acc.count += 1;
+
+      if (order.isIntermediarySale && typeof order.intermediaryResalePrice === 'number') {
+        acc.totalClientResaleValue += order.intermediaryResalePrice;
+        const clientCostForThisOrder = (order.totalSalePrice || 0) + (order.intermediaryDeliveryFee || 0);
+        acc.totalClientProfitFromResale += (order.intermediaryResalePrice - clientCostForThisOrder);
+        acc.resaleOrdersCount += 1;
+      }
+      return acc;
+    }, {
+      totalStoreSaleToClient: 0,
+      totalStoreProfitFromClient: 0,
+      totalClientResaleValue: 0,
+      totalClientProfitFromResale: 0,
+      count: 0,
+      resaleOrdersCount: 0,
+    });
+  }, [ordersAsClient]);
+
+
   if (!customer && !isLoading) return null;
 
   const renderCustomerInfo = () => {
     if (!customer) return null;
     return (
       <div className="p-4 border rounded-lg bg-muted/30 mb-4">
-        <h3 className="text-lg font-semibold mb-2 text-primary">معلومات العميل</h3>
+        <h3 className="text-lg font-semibold mb-2 text-primary flex items-center">
+          <DollarSign className="ms-2 h-5 w-5"/> معلومات العميل
+        </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-sm">
           <p><strong>الاسم:</strong> {customer.name}</p>
           <p><strong>الهاتف:</strong> {customer.phone}</p>
@@ -75,11 +127,50 @@ export default function CustomerDetailsModal({
           <p><strong>المنطقة/المحافظة:</strong> {customer.region || '-'}</p>
           <p><strong>تاريخ الإنشاء:</strong> {formatDate(customer.createdAt)}</p>
           <p><strong>آخر تحديث:</strong> {customer.updatedAt ? formatDate(customer.updatedAt) : '-'}</p>
-          <p><strong>آخر معاملة:</strong> {customer.lastTransactionDate ? formatDate(customer.lastTransactionDate) : 'لا يوجد'}</p>
+          <p><strong>آخر معاملة/طلب:</strong> {customer.lastTransactionDate ? formatDate(customer.lastTransactionDate) : 'لا يوجد'}</p>
         </div>
       </div>
     );
   };
+
+  const renderFinancialSummaries = () => {
+    return (
+        <div className="space-y-4">
+            <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-md font-semibold flex items-center text-primary">
+                        <TrendingUp className="ms-2 h-5 w-5"/>
+                        ملخص الإحصائيات من المعاملات المالية
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm space-y-1">
+                    <p><strong>عدد المعاملات:</strong> {financialSummaryFromTransactions.count}</p>
+                    <p><strong>إجمالي ربح المتجر (منها):</strong> <span className="font-bold text-green-600">{formatCurrency(financialSummaryFromTransactions.totalTraderProfit)}</span></p>
+                    <p><strong>إجمالي ربح العميل (منها):</strong> <span className="font-bold text-blue-600">{formatCurrency(financialSummaryFromTransactions.totalCustomerProfit)}</span></p>
+                    <p><strong>إجمالي قيمة البيع للزبائن النهائين (عبرها):</strong> {formatCurrency(financialSummaryFromTransactions.totalValueToFinalBuyer)}</p>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-md font-semibold flex items-center text-primary">
+                        <ShoppingCart className="ms-2 h-5 w-5"/>
+                        ملخص الإحصائيات من الطلبات كعميل وسيط
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm space-y-1">
+                    <p><strong>عدد الطلبات الكلي كعميل وسيط:</strong> {financialSummaryFromOrdersAsClient.count}</p>
+                    <p><strong>إجمالي مبيعات المتجر لهذا العميل:</strong> {formatCurrency(financialSummaryFromOrdersAsClient.totalStoreSaleToClient)}</p>
+                    <p><strong>إجمالي ربح المتجر من هذا العميل:</strong> <span className="font-bold text-green-600">{formatCurrency(financialSummaryFromOrdersAsClient.totalStoreProfitFromClient)}</span></p>
+                    <Separator className="my-2"/>
+                    <p><strong>عدد الطلبات التي أعاد بيعها:</strong> {financialSummaryFromOrdersAsClient.resaleOrdersCount}</p>
+                    <p><strong>إجمالي قيمة إعادة البيع للزبائن النهائين (عبره):</strong> {formatCurrency(financialSummaryFromOrdersAsClient.totalClientResaleValue)}</p>
+                    <p><strong>إجمالي ربح العميل الصافي من إعادة البيع:</strong> <span className="font-bold text-blue-600">{formatCurrency(financialSummaryFromOrdersAsClient.totalClientProfitFromResale)}</span></p>
+                </CardContent>
+            </Card>
+        </div>
+    );
+  }
 
   const renderTransactions = () => {
     if (transactions.length === 0) {
@@ -92,7 +183,7 @@ export default function CustomerDetailsModal({
             <TableRow>
               <TableHead>التاريخ</TableHead>
               <TableHead>الوصف</TableHead>
-              <TableHead>ربح التاجر</TableHead>
+              <TableHead>ربح المتجر</TableHead>
               <TableHead>ربح العميل</TableHead>
               <TableHead>الإجمالي للمشتري</TableHead>
               <TableHead>حالة الطلب للنهائي</TableHead>
@@ -130,10 +221,10 @@ export default function CustomerDetailsModal({
             <TableRow>
               <TableHead>تاريخ الطلب</TableHead>
               <TableHead>المستلم النهائي</TableHead>
-              <TableHead>إجمالي البيع للعميل</TableHead>
+              <TableHead>إجمالي بيع المتجر للعميل</TableHead>
               <TableHead>ربح المتجر</TableHead>
-              <TableHead>حالة التوصيل للمتجر</TableHead>
-              {/* Optionally add more relevant order details here */}
+              <TableHead>حالة توصيل المتجر</TableHead>
+              <TableHead>هل أعاد بيعه؟</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -148,6 +239,7 @@ export default function CustomerDetailsModal({
                      {deliveryStatusTextMap[order.deliveryStatus] || order.deliveryStatus}
                    </Badge>
                 </TableCell>
+                <TableCell>{order.isIntermediarySale ? 'نعم' : 'لا'}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -158,12 +250,12 @@ export default function CustomerDetailsModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
-      <DialogContent className="sm:max-w-3xl max-h-[90vh]">
+      <DialogContent className="sm:max-w-4xl max-h-[90vh]"> {/* Increased width */}
         <DialogHeader>
           <DialogTitle className="font-headline">
             تفاصيل العميل: {isLoading ? 'جاري التحميل...' : customer?.name}
           </DialogTitle>
-          {customer && <DialogDescription>عرض معلومات العميل وسجل معاملاته وطلباته.</DialogDescription>}
+          {customer && <DialogDescription>عرض معلومات العميل، ملخصاته المالية، وسجل معاملاته وطلباته.</DialogDescription>}
         </DialogHeader>
         <ScrollArea className="max-h-[calc(90vh-200px)] p-1">
           {isLoading ? (
@@ -174,6 +266,9 @@ export default function CustomerDetailsModal({
           ) : (
             <div className="space-y-6 py-4">
               {renderCustomerInfo()}
+              <Separator />
+              {renderFinancialSummaries()}
+              <Separator />
               
               <div>
                 <h3 className="text-lg font-semibold mb-2 text-primary flex items-center">
@@ -202,3 +297,4 @@ export default function CustomerDetailsModal({
     </Dialog>
   );
 }
+
