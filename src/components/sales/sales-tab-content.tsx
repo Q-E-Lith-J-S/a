@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -125,7 +124,7 @@ export default function SalesTabContent({
       <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
         <h2 className="text-3xl font-bold">المبيعات والإحصائيات</h2>
         <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
-            <PopoverTrigger asChild> <Button variant="outline" className="mt-4 sm:mt-0"> <Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`} </Button> </PopoverTrigger>
+            <PopoverTrigger asChild><Button variant="outline" className="mt-4 sm:mt-0"><Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`}</Button></PopoverTrigger>
             <PopoverContent className="w-96" align="end">
               <div className="grid gap-4">
                 <div className="space-y-2"><h4 className="font-medium">بحث وفلترة الطلبات</h4><p className="text-sm text-muted-foreground">استخدم الحقول أدناه.</p></div>
@@ -134,8 +133,8 @@ export default function SalesTabContent({
                   <div><Label htmlFor="phoneSearchFilterSales">بحث بالهاتف</Label><Input id="phoneSearchFilterSales" type="tel" value={phoneSearchInput} onChange={(e) => setPhoneSearchInput(e.target.value)} /></div>
                   <div><Label htmlFor="orderIdSearchFilterSales">معرف الطلب</Label><Input id="orderIdSearchFilterSales" value={orderIdSearch} onChange={(e) => setOrderIdSearch(e.target.value)} /></div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div> <Label htmlFor="dateFromFilterSales">من تاريخ</Label> <Popover><PopoverTrigger asChild><Button id="dateFromFilterSales" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}> <CalendarDays className="ml-2 h-4 w-4" /> {dateFrom ? format(dateFrom, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover> </div>
-                    <div> <Label htmlFor="dateToFilterSales">إلى تاريخ</Label> <Popover><PopoverTrigger asChild><Button id="dateToFilterSales" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}> <CalendarDays className="ml-2 h-4 w-4" /> {dateTo ? format(dateTo, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover> </div>
+                    <div> <Label htmlFor="dateFromFilterSales">من تاريخ</Label> <Popover><PopoverTrigger asChild><Button id="dateFromFilterSales" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" /> {dateFrom ? format(dateFrom, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover> </div>
+                    <div> <Label htmlFor="dateToFilterSales">إلى تاريخ</Label> <Popover><PopoverTrigger asChild><Button id="dateToFilterSales" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" /> {dateTo ? format(dateTo, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover> </div>
                   </div>
                   <div><Label htmlFor="deliveryFilterSelectPopSales">حالة التوصيل</Label> <Select dir="rtl" value={deliveryFilter} onValueChange={(v: FilterableOrderStatus) => setDeliveryFilter(v)}><SelectTrigger id="deliveryFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
                   <div><Label htmlFor="divisionFilterSelectPopSales">حالة التقسيم</Label> <Select dir="rtl" value={divisionFilter} onValueChange={(v: FilterableDivisionStatus) => setDivisionFilter(v)}><SelectTrigger id="divisionFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableDivisionStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
