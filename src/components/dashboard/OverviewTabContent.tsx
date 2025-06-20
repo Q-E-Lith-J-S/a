@@ -3,9 +3,13 @@
 
 import type React from 'react';
 import { useMemo } from 'react';
-import type { Item, Order, Customer } from '@/types';
+import type { Item, Order, Customer, OrderStatus, OrderDivisionStatus } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Package, Users, ShoppingCart, DollarSign, TrendingUp, BarChart, AlertTriangle } from 'lucide-react';
+import { 
+  Package, Users, ShoppingCart, DollarSign, TrendingUp, BarChart, AlertTriangle,
+  Truck, PackageCheck, PackageX, Divide, CircleSlash, CalendarClock, UserCheck, UserX, UserRoundSearch
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface OverviewTabContentProps {
   items: Item[];
@@ -13,31 +17,98 @@ interface OverviewTabContentProps {
   customers: Customer[];
 }
 
-const formatCurrencyForStat = (amount: number) => {
+const formatCurrencyForStat = (amount: number | undefined) => {
+  if (typeof amount !== 'number' || isNaN(amount)) return '0 د.ع';
   return `${amount.toLocaleString()} د.ع`;
 };
 
-const LOW_STOCK_THRESHOLD = 5; // Consistent with inventory card
+const LOW_STOCK_THRESHOLD = 5; 
+
+interface SalesStats {
+  count: number;
+  totalSalePrice: number;
+  totalProfit: number;
+}
+
+const calculateOrderStats = (
+  ordersToCalc: Order[],
+  filterDeliveryStatus?: OrderStatus, 
+  filterDivisionStatus?: OrderDivisionStatus
+): SalesStats => {
+  let filtered = ordersToCalc;
+  if (filterDeliveryStatus) {
+    filtered = filtered.filter(o => o.deliveryStatus === filterDeliveryStatus);
+  }
+  if (filterDivisionStatus) {
+    filtered = filtered.filter(o => (o.divisionStatus || 'not_divided') === filterDivisionStatus);
+  }
+  return filtered.reduce((acc, order) => {
+    acc.count += 1;
+    acc.totalSalePrice += order.totalSalePrice;
+    acc.totalProfit += order.totalProfit;
+    return acc;
+  }, { count: 0, totalSalePrice: 0, totalProfit: 0 });
+};
+
 
 export default function OverviewTabContent({ items, orders, customers }: OverviewTabContentProps) {
   const totalItemsCount = useMemo(() => items.length, [items]);
   const totalCustomersCount = useMemo(() => customers.length, [customers]);
 
-  const overallSalesStats = useMemo(() => {
-    return orders.reduce(
-      (acc, order) => {
-        acc.totalOrdersCount += 1;
-        acc.totalSalesValue += order.totalSalePrice;
-        acc.totalProfit += order.totalProfit;
-        return acc;
-      },
-      { totalOrdersCount: 0, totalSalesValue: 0, totalProfit: 0 }
-    );
-  }, [orders]);
-
   const lowStockItemsCount = useMemo(() => {
     return items.filter(item => item.quantityInStock > 0 && item.quantityInStock < LOW_STOCK_THRESHOLD).length;
   }, [items]);
+
+  const outOfStockItemsCount = useMemo(() => {
+    return items.filter(item => item.quantityInStock <= 0).length;
+  }, [items]);
+
+  // Overall Sales Stats
+  const overallSalesStats = useMemo(() => calculateOrderStats(orders), [orders]);
+
+  // Detailed Sales Stats
+  const pendingOrdersStats = useMemo(() => calculateOrderStats(orders, 'pending'), [orders]);
+  const deliveredOrdersStats = useMemo(() => calculateOrderStats(orders, 'delivered'), [orders]);
+  const returnedOrdersStats = useMemo(() => calculateOrderStats(orders, 'returned'), [orders]);
+  const dividedOrdersStats = useMemo(() => calculateOrderStats(orders, undefined, 'divided'), [orders]);
+  const notDividedOrdersStats = useMemo(() => calculateOrderStats(orders, undefined, 'not_divided'), [orders]);
+
+  // Customer Stats
+  const activeCustomersCount = useMemo(() => customers.filter(c => c.status === 'نشط').length, [customers]);
+  const inactiveCustomersCount = useMemo(() => customers.filter(c => c.status === 'غير نشط').length, [customers]);
+  const prospectiveCustomersCount = useMemo(() => customers.filter(c => c.status === 'متوقع').length, [customers]);
+  
+  // Last 30 Days Stats
+  const salesLast30DaysStats = useMemo(() => {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    const recentOrders = orders.filter(order => new Date(order.createdAt) >= thirtyDaysAgo);
+    return calculateOrderStats(recentOrders);
+  }, [orders]);
+
+  const StatCard: React.FC<{
+    title: string;
+    value: string | number;
+    subValue1?: string;
+    subValue2?: string;
+    icon?: React.ReactNode;
+    className?: string;
+    description?: string;
+    valueClassName?: string;
+  }> = ({ title, value, subValue1, subValue2, icon, className, description, valueClassName }) => (
+    <Card className={cn("shadow-md text-card-foreground", className)}>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium">{title}</CardTitle>
+        {icon}
+      </CardHeader>
+      <CardContent>
+        <div className={cn("text-2xl font-bold", valueClassName)}>{value}</div>
+        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+        {subValue1 && <p className="text-xs text-muted-foreground/80 mt-1">{subValue1}</p>}
+        {subValue2 && <p className="text-xs text-muted-foreground/70">{subValue2}</p>}
+      </CardContent>
+    </Card>
+  );
 
   return (
     <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
@@ -45,72 +116,53 @@ export default function OverviewTabContent({ items, orders, customers }: Overvie
         <h2 className="text-3xl font-bold text-card-foreground font-headline">نظرة عامة على المتجر</h2>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">إجمالي العناصر المعرّفة</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalItemsCount.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">عنصر مختلف في كتالوجك</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">إجمالي العملاء المسجلين</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalCustomersCount.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">عميل مسجل في النظام</p>
-          </CardContent>
-        </Card>
-         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">إجمالي عدد الطلبات (الكلي)</CardTitle>
-            <ShoppingCart className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{overallSalesStats.totalOrdersCount.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">طلب تم إنشاؤه</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">إجمالي قيمة المبيعات (الكلي)</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrencyForStat(overallSalesStats.totalSalesValue)}</div>
-            <p className="text-xs text-muted-foreground">من جميع الطلبات</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">إجمالي قيمة الأرباح (الكلي)</CardTitle>
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrencyForStat(overallSalesStats.totalProfit)}</div>
-            <p className="text-xs text-muted-foreground">من جميع الطلبات</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">منتجات منخفضة المخزون</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-orange-500" />
-          </CardHeader>
-          <CardContent>
-            <div className={`text-2xl font-bold ${lowStockItemsCount > 0 ? 'text-orange-600' : ''}`}>{lowStockItemsCount.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">عناصر كميتها أقل من {LOW_STOCK_THRESHOLD} وأكبر من 0</p>
-          </CardContent>
-        </Card>
+      <h3 className="text-xl font-semibold text-primary mb-3 mt-6">ملخصات رئيسية</h3>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+        <StatCard title="إجمالي العناصر المعرّفة" value={totalItemsCount.toLocaleString()} icon={<Package className="h-4 w-4 text-muted-foreground" />} />
+        <StatCard title="إجمالي العملاء المسجلين" value={totalCustomersCount.toLocaleString()} icon={<Users className="h-4 w-4 text-muted-foreground" />} />
+        <StatCard title="عناصر منخفضة المخزون" value={lowStockItemsCount.toLocaleString()} description={`أقل من ${LOW_STOCK_THRESHOLD} قطع`} icon={<AlertTriangle className="h-4 w-4 text-orange-500" />} valueClassName={lowStockItemsCount > 0 ? "text-orange-600" : ""} />
+        <StatCard title="عناصر نفذت كميتها" value={outOfStockItemsCount.toLocaleString()} icon={<PackageX className="h-4 w-4 text-red-500" />} valueClassName={outOfStockItemsCount > 0 ? "text-red-600" : ""} />
       </div>
 
-      <div className="text-center py-10 text-muted-foreground">
-        <p className="text-lg">مزيد من الإحصائيات التفصيلية والرسوم البيانية ستتوفر هنا قريبًا.</p>
-        <p>مثل: إحصائيات آخر 30 يومًا، المنتجات الأكثر مبيعًا، العملاء الأكثر نشاطًا.</p>
+      <h3 className="text-xl font-semibold text-primary mb-3 mt-8">ملخص المبيعات الكلي</h3>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+        <StatCard title="إجمالي عدد الطلبات" value={overallSalesStats.count.toLocaleString()} icon={<ShoppingCart className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" />
+        <StatCard title="إجمالي قيمة المبيعات" value={formatCurrencyForStat(overallSalesStats.totalSalePrice)} icon={<DollarSign className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" />
+        <StatCard title="إجمالي قيمة الأرباح" value={formatCurrencyForStat(overallSalesStats.totalProfit)} icon={<TrendingUp className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" valueClassName={overallSalesStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+      </div>
+      
+      <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات المبيعات المفصلة</h3>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+        <StatCard title="طلبات قيد التوصيل" value={pendingOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(pendingOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(pendingOrdersStats.totalProfit)}`} icon={<Truck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-yellow-400 to-yellow-600 text-primary-foreground" valueClassName={pendingOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'} />
+        <StatCard title="طلبات واصلة" value={deliveredOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(deliveredOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(deliveredOrdersStats.totalProfit)}`} icon={<PackageCheck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-green-500 to-green-700 text-primary-foreground" valueClassName={deliveredOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        <StatCard title="طلبات راجعة" value={returnedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(returnedOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(returnedOrdersStats.totalProfit)}`} icon={<PackageX className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-red-500 to-red-700 text-primary-foreground" valueClassName={returnedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        <StatCard title="طلبات تم تقسيمها" value={dividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(dividedOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(dividedOrdersStats.totalProfit)}`} icon={<Divide className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-blue-500 to-blue-700 text-primary-foreground" valueClassName={dividedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        <StatCard title="طلبات لم يتم تقسيمها" value={notDividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(notDividedOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(notDividedOrdersStats.totalProfit)}`} icon={<CircleSlash className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-slate-500 to-slate-700 text-primary-foreground" valueClassName={notDividedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+      </div>
+
+      <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات العملاء</h3>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+        <StatCard title="عملاء نشطون" value={activeCustomersCount.toLocaleString()} icon={<UserCheck className="h-4 w-4 text-green-600" />} className="bg-green-50 border-green-200" valueClassName="text-green-700" />
+        <StatCard title="عملاء غير نشطين" value={inactiveCustomersCount.toLocaleString()} icon={<UserX className="h-4 w-4 text-red-600" />} className="bg-red-50 border-red-200" valueClassName="text-red-700"/>
+        <StatCard title="عملاء متوقعون" value={prospectiveCustomersCount.toLocaleString()} icon={<UserRoundSearch className="h-4 w-4 text-yellow-600" />} className="bg-yellow-50 border-yellow-200" valueClassName="text-yellow-700"/>
+      </div>
+
+      <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات آخر 30 يومًا</h3>
+       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+         <StatCard 
+            title="طلبات آخر 30 يوم" 
+            value={salesLast30DaysStats.count.toLocaleString()} 
+            subValue1={`إجمالي البيع: ${formatCurrencyForStat(salesLast30DaysStats.totalSalePrice)}`}
+            subValue2={`إجمالي الربح: ${formatCurrencyForStat(salesLast30DaysStats.totalProfit)}`}
+            icon={<CalendarClock className="h-5 w-5 text-white/80" />} 
+            className="bg-gradient-to-br from-teal-500 to-cyan-600 text-primary-foreground"
+            valueClassName={salesLast30DaysStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}
+        />
+        {/* يمكن إضافة المزيد من إحصائيات آخر 30 يوم هنا لاحقًا */}
+      </div>
+      
+      <div className="text-center py-6 text-muted-foreground">
+        <p className="text-sm">إحصائيات إضافية مثل المنتجات الأكثر مبيعًا والعملاء الأكثر نشاطًا ستتوفر هنا قريبًا.</p>
       </div>
     </div>
   );

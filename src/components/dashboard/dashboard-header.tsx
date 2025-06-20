@@ -71,15 +71,22 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
       </div>
       {visibleTabs.length > 0 && (
         <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-          <TabsList className={`grid w-full grid-cols-${Math.max(1, visibleTabs.length)} bg-black bg-opacity-20 p-2 rounded-lg`}>
-            {visibleTabs.map(tab => (
-              <TabsTrigger 
-                key={tab.value} 
-                value={tab.value} 
-                className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
-              >
-                <tab.icon className="ms-2 h-4 w-4" /> {tab.label}
-              </TabsTrigger>
+          <TabsList className="grid w-full grid-cols-5 bg-black bg-opacity-20 p-2 rounded-lg">
+            {/* Reverted to a fixed number of columns (5) as the number of tabs is fixed.
+                If the number of visible tabs can be less than 5 due to permissions,
+                this might still lead to uneven spacing for users with fewer permissions.
+                A flex-based approach might be more robust if that becomes an issue.
+            */}
+            {TABS_CONFIG.map(tabConfig => (
+              (resolvedPermissions[tabConfig.permissionKey as keyof StoreMemberPermissions] ?? true) && (
+                <TabsTrigger 
+                  key={tabConfig.value} 
+                  value={tabConfig.value} 
+                  className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
+                >
+                  <tabConfig.icon className="ms-2 h-4 w-4" /> {tabConfig.label}
+                </TabsTrigger>
+              )
             ))}
           </TabsList>
         </Tabs>
