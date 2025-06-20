@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -64,13 +63,14 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
       name: name.trim(),
       phone: phone.trim(),
       status,
-      deliveryType, // Already a string from Select
+      deliveryType, 
     };
 
     if (address.trim()) customerPayload.address = address.trim();
     if (region.trim()) customerPayload.region = region.trim();
     
     onAddCustomer(customerPayload);
+    // Success toast removed
     onClose();
   };
 
@@ -135,4 +135,3 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
     </Dialog>
   );
 }
-

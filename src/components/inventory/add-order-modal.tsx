@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -37,15 +36,15 @@ const endBuyerOrderStatuses: CustomerTransactionStatus[] = ['قيد المعال
 export default function AddOrderModal({ isOpen, onClose, inventoryItems, customers, onAddOrder }: AddOrderModalProps) {
   const { toast } = useToast();
 
-  // Intermediary Client State (if saleChannel is 'client')
-  const [selectedClientId, setSelectedClientId] = useState<string | undefined>(undefined);
-  const [clientNameInput, setClientNameInput] = useState(''); 
-  const [clientPhoneInput, setClientPhoneInput] = useState(''); 
-
   // Final Buyer State (Always visible)
   const [finalBuyerName, setFinalBuyerName] = useState('');
   const [finalBuyerPhone, setFinalBuyerPhone] = useState('');
   const [finalBuyerAddress, setFinalBuyerAddress] = useState('');
+  
+  // Intermediary Client State (if saleChannel is 'client')
+  const [selectedClientId, setSelectedClientId] = useState<string | undefined>(undefined);
+  const [clientNameInput, setClientNameInput] = useState(''); 
+  const [clientPhoneInput, setClientPhoneInput] = useState(''); 
 
   // Item Selection State
   const [saleChannel, setSaleChannel] = useState<'customer' | 'client'>('customer'); 
@@ -81,12 +80,12 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
 
 
   const resetForm = () => {
-    setSelectedClientId(undefined);
-    setClientNameInput('');
-    setClientPhoneInput('');
     setFinalBuyerName('');
     setFinalBuyerPhone('');
     setFinalBuyerAddress('');
+    setSelectedClientId(undefined);
+    setClientNameInput('');
+    setClientPhoneInput('');
     setSaleChannel('customer');
     setSelectedProducts([]);
     setDiscount('');
@@ -94,7 +93,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     setNotes('');
     setCalculatedSubtotal(0);
     setPriceAfterDiscount(0);
-    setIsIntermediarySale(false);
+    setIsIntermediarySale(false); 
     setIntermediaryResalePrice('');
     setIntermediaryDeliveryFee('');
     setIntermediaryOrderStatus('قيد المعالجة');
@@ -130,17 +129,15 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   }, [selectedProducts, discount, manualTotalSalePrice]);
 
   useEffect(() => {
-    // Calculate intermediary profit only if it's an intermediary sale and all relevant prices are entered
     if (saleChannel === 'client' && isIntermediarySale) {
       const storeSalePriceToClientNum = parseFloat(manualTotalSalePrice || '0'); 
       const clientResaleToFinalBuyerNum = parseFloat(intermediaryResalePrice || '0');
       const clientDeliveryFeeToFinalBuyerNum = parseFloat(intermediaryDeliveryFee || '0');
       
-      // Ensure all numbers are valid for calculation
       if (!isNaN(storeSalePriceToClientNum) && !isNaN(clientResaleToFinalBuyerNum) && !isNaN(clientDeliveryFeeToFinalBuyerNum)) {
         setCalculatedIntermediaryProfit(clientResaleToFinalBuyerNum - storeSalePriceToClientNum - clientDeliveryFeeToFinalBuyerNum);
       } else {
-        setCalculatedIntermediaryProfit(0); // Or some indicator of incomplete data
+        setCalculatedIntermediaryProfit(0); 
       }
     } else {
       setCalculatedIntermediaryProfit(0);
@@ -222,7 +219,6 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     }));
 
     if (value === 'customer') {
-      // Reset client-specific fields when switching to direct customer
       setSelectedClientId(undefined);
       setClientNameInput('');
       setClientPhoneInput('');
@@ -289,7 +285,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     };
 
     if (saleChannel === 'client') {
-      orderPayload.selectedCustomerId = selectedClientId; // Can be undefined if clientNameInput is manual
+      orderPayload.selectedCustomerId = selectedClientId; 
       orderPayload.recipientName = clientNameInput.trim() || undefined; 
       orderPayload.recipientPhone = clientPhoneInput.trim() || undefined;
       orderPayload.isIntermediarySale = isIntermediarySale;
@@ -306,7 +302,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     }
 
     onAddOrder(orderPayload);
-    toast({ title: "تم إنشاء الطلب", description: `تم إنشاء طلب جديد للمستلم ${orderPayload.finalBuyerName}.` });
+    // Removed success toast
     onClose();
   };
 
@@ -345,7 +341,6 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
             </Select>
           </div>
           
-          {/* Final Buyer Details - Always Visible */}
           <div className="p-3 my-2 bg-background rounded-lg border border-primary/50 space-y-3">
              <h4 className="text-md font-semibold text-primary">تفاصيل مستلم الطلب النهائي:</h4>
             <div>
@@ -362,7 +357,6 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
             </div>
           </div>
 
-          {/* Client (Intermediary) Details - Only if saleChannel is 'client' */}
           {saleChannel === 'client' && (
             <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-3">
               <h4 className="text-md font-semibold">تفاصيل العميل الوسيط (اختياري):</h4>
@@ -396,12 +390,38 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
               </div>
               <div>
                 <Label htmlFor="clientNameInput">اسم العميل الوسيط (إن لم يكن من القائمة أو للتأكيد)</Label>
-                <Input id="clientNameInput" value={clientNameInput} onChange={(e) => { setClientNameInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} placeholder="اسم العميل الوسيط"/>
+                <Input id="clientNameInput" value={clientNameInput} onChange={(e) => { setClientNameInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} placeholder="اسم العميل المستلم (محدد أو يدوي)"/>
               </div>
               <div>
                 <Label htmlFor="clientPhoneInput">هاتف العميل الوسيط</Label>
-                <Input id="clientPhoneInput" type="tel" value={clientPhoneInput} onChange={(e) => { setClientPhoneInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} placeholder="رقم هاتف العميل الوسيط"/>
+                <Input id="clientPhoneInput" type="tel" value={clientPhoneInput} onChange={(e) => { setClientPhoneInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} placeholder="هاتف العميل المستلم (محدد أو يدوي) (اختياري)"/>
               </div>
+               <div className="flex items-center space-x-2 rtl:space-x-reverse pt-2">
+                    <Checkbox
+                        id="isIntermediarySale"
+                        checked={isIntermediarySale}
+                        onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))}
+                        disabled={!clientNameInput.trim() && !selectedClientId} 
+                    />
+                    <Label htmlFor="isIntermediarySale" className="text-sm font-medium">
+                        هل هذا العميل الوسيط سيقوم بإعادة بيع هذا الطلب للمستلم النهائي المذكور أعلاه؟
+                    </Label>
+                </div>
+            
+                {isIntermediarySale && (clientNameInput.trim() || selectedClientId) && (
+                    <div className="p-4 border rounded-md bg-blue-50 space-y-3 mt-2">
+                    <h4 className="text-md font-semibold text-blue-700">تفاصيل إعادة بيع الوسيط (للمستلم النهائي المذكور أعلاه):</h4>
+                    <div><Label htmlFor="intermediaryResalePrice">إجمالي سعر بيع الوسيط للمستلم النهائي <span className="text-red-500">*</span></Label><Input id="intermediaryResalePrice" type="number" value={intermediaryResalePrice} onChange={(e) => setIntermediaryResalePrice(e.target.value)} required={isIntermediarySale} min="0"/></div>
+                    <div><Label htmlFor="intermediaryDeliveryFee">رسوم توصيل الوسيط للمستلم النهائي (إن وجدت)</Label><Input id="intermediaryDeliveryFee" type="number" value={intermediaryDeliveryFee} onChange={(e) => setIntermediaryDeliveryFee(e.target.value)} min="0"/></div>
+                    <div><Label htmlFor="intermediaryOrderStatus">حالة طلب الوسيط مع المستلم النهائي</Label>
+                        <Select dir="rtl" value={intermediaryOrderStatus} onValueChange={(value: CustomerTransactionStatus) => setIntermediaryOrderStatus(value)} required={isIntermediarySale}>
+                        <SelectTrigger><SelectValue placeholder="اختر الحالة" /></SelectTrigger>
+                        <SelectContent>{endBuyerOrderStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                        </Select>
+                    </div>
+                    <div className="font-semibold text-blue-700">ربح الوسيط المتوقع: {calculatedIntermediaryProfit.toLocaleString()} د.ع</div>
+                    </div>
+                )}
             </div>
           )}
 
@@ -474,38 +494,6 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
           <div><Label htmlFor="discount">خصم المتجر (اختياري)</Label><Input id="discount" type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="أدخل قيمة الخصم" min="0"/></div>
           <div><Label htmlFor="manualTotalSalePrice">مجموع سعر بيع المتجر النهائي (المحسوب: <span className="font-bold text-primary">{priceAfterDiscount >= 0 ? priceAfterDiscount.toLocaleString() : '0'} د.ع</span>)</Label><Input id="manualTotalSalePrice" type="number" value={manualTotalSalePrice} onChange={(e) => setManualTotalSalePrice(e.target.value)} placeholder="يمكنك تغيير السعر النهائي هنا" min="0"/></div>
           <div><Label htmlFor="notes">ملاحظات الطلب (للمتجر - اختياري)</Label><Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
-
-          {/* Intermediary (Client's) Resale Section - Only if saleChannel is 'client' */}
-          {saleChannel === 'client' && (
-            <div className="space-y-2 mt-4 border-t pt-4">
-              <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                <Checkbox
-                    id="isIntermediarySale"
-                    checked={isIntermediarySale}
-                    onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))}
-                    disabled={!clientNameInput.trim() && !selectedClientId} // Disable if no client chosen/entered
-                />
-                <Label htmlFor="isIntermediarySale" className="text-sm font-medium">
-                    هل هذا العميل الوسيط سيقوم بإعادة بيع هذا الطلب للمستلم النهائي المذكور أعلاه؟
-                </Label>
-              </div>
-            
-              {isIntermediarySale && (clientNameInput.trim() || selectedClientId) && (
-                <div className="p-4 border rounded-md bg-blue-50 space-y-3 mt-2">
-                  <h4 className="text-md font-semibold text-blue-700">تفاصيل إعادة بيع الوسيط (للمستلم النهائي المذكور أعلاه):</h4>
-                  <div><Label htmlFor="intermediaryResalePrice">إجمالي سعر بيع الوسيط للمستلم النهائي <span className="text-red-500">*</span></Label><Input id="intermediaryResalePrice" type="number" value={intermediaryResalePrice} onChange={(e) => setIntermediaryResalePrice(e.target.value)} required={isIntermediarySale} min="0"/></div>
-                  <div><Label htmlFor="intermediaryDeliveryFee">رسوم توصيل الوسيط للمستلم النهائي (إن وجدت)</Label><Input id="intermediaryDeliveryFee" type="number" value={intermediaryDeliveryFee} onChange={(e) => setIntermediaryDeliveryFee(e.target.value)} min="0"/></div>
-                  <div><Label htmlFor="intermediaryOrderStatus">حالة طلب الوسيط مع المستلم النهائي</Label>
-                    <Select dir="rtl" value={intermediaryOrderStatus} onValueChange={(value: CustomerTransactionStatus) => setIntermediaryOrderStatus(value)} required={isIntermediarySale}>
-                      <SelectTrigger><SelectValue placeholder="اختر الحالة" /></SelectTrigger>
-                      <SelectContent>{endBuyerOrderStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-                    </Select>
-                  </div>
-                  <div className="font-semibold text-blue-700">ربح الوسيط المتوقع: {calculatedIntermediaryProfit.toLocaleString()} د.ع</div>
-                </div>
-              )}
-            </div>
-          )}
         </form>
         </ScrollArea>
         <DialogFooter className="pt-4 border-t">
@@ -516,4 +504,3 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     </Dialog>
   );
 }
-

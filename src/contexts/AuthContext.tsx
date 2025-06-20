@@ -71,8 +71,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const { toast } = useToast();
 
   const getUserPermissionsForStore = useCallback((store: Store | null, currentUserId: string | null): StoreMemberPermissions => {
-    if (!store || !currentUserId) return defaultPermissions; // Default if no store or user
-    if (store.ownerId === currentUserId) return defaultPermissions; // Owner has all permissions
+    if (!store || !currentUserId) return defaultPermissions; 
+    if (store.ownerId === currentUserId) return defaultPermissions; 
     
     const userPerms = store.memberPermissions?.[currentUserId];
     return {
@@ -159,7 +159,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       if (!user && pathname !== '/login' && pathname !== '/signup') {
         router.push('/login');
       } else if (user && (pathname === '/login' || pathname === '/signup')) {
-         // If user is logged in and on auth pages, redirect based on store status
         if (stores.length === 0 || !activeStore) {
           router.push('/stores');
         } else {
@@ -189,7 +188,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const loginWithEmail = async (constructedEmail: string, pass: string) => {
     try {
       await signInWithEmailAndPassword(auth, constructedEmail, pass);
-      // fetchStoresForUser will be called by onAuthStateChanged, then redirect logic in useEffect handles it
     } catch (error: any) {
       console.error("Login error", error);
       let description = "حدث خطأ غير متوقع أثناء محاولة تسجيل الدخول.";
@@ -219,11 +217,10 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const firebaseUser = userCredential.user;
 
       await setDoc(doc(db, "users", firebaseUser.uid), {
-        username: actualUsername, // Store the actual username
-        email: constructedEmail, // The dummy email
+        username: actualUsername, 
+        email: constructedEmail, 
         createdAt: serverTimestamp()
       });
-      // fetchStoresForUser will be called by onAuthStateChanged
     } catch (error: any) {
       console.error("Signup error", error);
       let description = "حدث خطأ غير متوقع أثناء محاولة إنشاء الحساب.";
@@ -243,7 +240,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const logoutUser = async () => {
     try {
       await signOut(auth);
-      // State will be cleared by onAuthStateChanged
       router.push('/login'); 
     } catch (error: any) {
       console.error("Logout error", error);
@@ -256,12 +252,12 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const userDocRef = doc(db, "users", uid);
       const userDocSnap = await getDoc(userDocRef);
       if (userDocSnap.exists()) {
-        return userDocSnap.data()?.username || uid; // Fallback to UID if username not found
+        return userDocSnap.data()?.username || uid; 
       }
-      return uid; // Fallback to UID if doc not found
+      return uid; 
     } catch (error) {
       console.error("Error fetching username by UID:", error);
-      return uid; // Fallback to UID on error
+      return uid; 
     }
   };
 
@@ -270,7 +266,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       toast({ title: "خطأ", description: "يجب أن تكون مسجلاً للدخول لإنشاء متجر.", variant: "destructive" });
       return null;
     }
-    const actualUsername = user.email?.split('@')[0] ?? user.uid; // Get username from dummy email or UID
+    const actualUsername = user.email?.split('@')[0] ?? user.uid; 
 
     if (!storeName.trim()) {
       toast({ title: "خطأ في الإدخال", description: "الرجاء إدخال اسم للمتجر.", variant: "destructive" });
@@ -284,9 +280,9 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         name: storeName.trim(),
         ownerId: user.uid,
         memberIds: [user.uid],
-        memberUsernames: { [user.uid]: actualUsername }, // Store creator's username
+        memberUsernames: { [user.uid]: actualUsername }, 
         memberPermissions: {
-          [user.uid]: defaultPermissions // Owner gets all permissions
+          [user.uid]: defaultPermissions 
         },
         joinCode: joinCode,
         createdAt: serverTimestamp(),
@@ -303,10 +299,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         createdAt: new Date().toISOString(), 
       };
 
-      await refreshStores(); // This will set stores and activeStore correctly
-      // setActiveStore(newStoreData); // refreshStores should handle this
-
-      toast({ title: "نجاح", description: `تم إنشاء متجر "${storeName}" بنجاح!`, variant: "default" });
+      await refreshStores(); 
+      // Success toast removed
       return newStoreData;
     } catch (error) {
       console.error("Error creating store:", error);
@@ -318,7 +312,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   };
 
   const updateStoreName = async (storeId: string, newName: string): Promise<boolean> => {
-    if (!user || !activeStore || activeStore.id !== storeId || activeStore.ownerId !== user.uid) {
+    if (!user || !stores.find(s => s.id === storeId && s.ownerId === user.uid)) {
       toast({ title: "غير مصرح به", description: "لا يمكنك تعديل هذا المتجر.", variant: "destructive" });
       return false;
     }
@@ -329,8 +323,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     try {
       const storeRef = doc(db, "stores", storeId);
       await updateDoc(storeRef, { name: newName.trim() });
-      await refreshStores(); // Refresh to get updated store list and active store
-      toast({ title: "نجاح", description: "تم تحديث اسم المتجر بنجاح." });
+      await refreshStores(); 
+      // Success toast removed
       return true;
     } catch (error) {
       console.error("Error updating store name:", error);
@@ -340,28 +334,19 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   };
 
   const deleteStore = async (storeId: string): Promise<boolean> => {
-     if (!user || !activeStore || activeStore.id !== storeId || activeStore.ownerId !== user.uid) {
-      // This check might be too restrictive if we allow deleting non-active stores.
-      // For now, assume we are deleting the active store or one from a list where user is owner.
-      const storeToDelete = stores.find(s => s.id === storeId);
-      if (!storeToDelete || storeToDelete.ownerId !== user.uid) {
-        toast({ title: "غير مصرح به", description: "لا يمكنك حذف هذا المتجر.", variant: "destructive" });
-        return false;
-      }
+     if (!user || !stores.find(s => s.id === storeId && s.ownerId === user.uid)) {
+      toast({ title: "غير مصرح به", description: "لا يمكنك حذف هذا المتجر.", variant: "destructive" });
+      return false;
     }
-
-    // TODO: Consider implications: what happens to items, orders, customers in this store?
-    // For now, it just deletes the store document. A more robust solution would use Firebase Functions for cascading deletes.
     try {
       const storeRef = doc(db, "stores", storeId);
       await deleteDoc(storeRef);
       
-      // If the deleted store was the active one, clear it.
       if (activeStore && activeStore.id === storeId) {
         setActiveStore(null);
       }
-      await refreshStores(); // Refresh store list
-      toast({ title: "نجاح", description: "تم حذف المتجر بنجاح." });
+      await refreshStores(); 
+      // Success toast removed
       return true;
     } catch (error) {
       console.error("Error deleting store:", error);
@@ -401,7 +386,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         memberPermissions: newMemberPermissions
       });
       await refreshStores();
-      toast({ title: "نجاح", description: "تمت إزالة العضو من المتجر." });
+      // Success toast removed
       return true;
     } catch (error) {
       console.error("Error removing user from store:", error);
@@ -423,23 +408,23 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         return false;
       }
       if (memberId === user.uid) {
-         toast({ title: "خطأ", description: "لا يمكن تعديل صلاحيات مالك المتجر.", variant: "destructive" });
+         // Info toast removed
         return false;
       }
       
       const newPermissions = {
         ...storeData.memberPermissions,
         [memberId]: {
-          ...(storeData.memberPermissions?.[memberId] || defaultPermissions), // Start with defaults or existing
-          ...permissions // Apply new partial permissions
+          ...(storeData.memberPermissions?.[memberId] || defaultPermissions), 
+          ...permissions 
         }
       };
       
       await updateDoc(storeRef, {
         [`memberPermissions.${memberId}`]: newPermissions[memberId]
       });
-      await refreshStores(); // Refresh to update activeStore with new permissions if current user is affected (though unlikely here)
-      toast({ title: "نجاح", description: "تم تحديث صلاحيات العضو." });
+      await refreshStores(); 
+      // Success toast removed
       return true;
     } catch (error) {
       console.error("Error updating member permissions:", error);
@@ -475,7 +460,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const storeToJoin = { id: storeDoc.id, ...storeDoc.data() } as Store;
 
       if (storeToJoin.memberIds.includes(user.uid)) {
-        toast({ title: "معلومة", description: "أنت عضو بالفعل في هذا المتجر.", variant: "default" });
+        // Info toast removed
         setActiveStore(storeToJoin);
         router.push('/');
         return true;
@@ -487,7 +472,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       };
       const updatedMemberPermissions = {
         ...(storeToJoin.memberPermissions || {}),
-        [user.uid]: defaultPermissions // New members get default full permissions
+        [user.uid]: defaultPermissions 
       };
 
       await updateDoc(doc(db, "stores", storeToJoin.id), {
@@ -500,9 +485,9 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const joinedStoreFromList = stores.find(s => s.id === storeToJoin.id) || 
                                   (await getDoc(doc(db, "stores", storeToJoin.id))).data() as Store | undefined;
       if(joinedStoreFromList) setActiveStore(joinedStoreFromList);
-      else setActiveStore(null); // Fallback
+      else setActiveStore(null); 
       
-      toast({ title: "نجاح", description: `لقد انضممت إلى متجر "${storeToJoin.name}" بنجاح!`, variant: "default" });
+      // Success toast removed
       router.push('/');
       return true;
     } catch (error) {

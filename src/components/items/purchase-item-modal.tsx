@@ -40,10 +40,7 @@ export default function PurchaseItemModal({ item, isOpen, onClose, onConfirmPurc
       return;
     }
     onConfirmPurchase(item, numQuantity);
-    toast({
-      title: "تم الشراء",
-      description: `تم شراء ${numQuantity} من "${item.name}" وإضافتها للمخزون.`,
-    });
+    // Removed success toast
     onClose();
   };
 

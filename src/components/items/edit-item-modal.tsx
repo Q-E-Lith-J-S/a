@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -81,25 +80,18 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
     if (parseFloat(clientSalePrice) !== itemToEdit.clientSalePrice) updatedItemData.clientSalePrice = parseFloat(clientSalePrice);
     if (parseFloat(customerSalePrice) !== itemToEdit.customerSalePrice) updatedItemData.customerSalePrice = parseFloat(customerSalePrice);
     if (numQuantityInStock !== itemToEdit.quantityInStock) updatedItemData.quantityInStock = numQuantityInStock;
-    if (imageUrl !== (itemToEdit.imageUrl || '')) updatedItemData.imageUrl = imageUrl || undefined;
+    if (imageUrl !== (itemToEdit.imageUrl || '')) updatedItemData.imageUrl = imageUrl || undefined; // Send undefined to delete if cleared
     if (measurements !== (itemToEdit.measurements || '')) updatedItemData.measurements = measurements || undefined;
     if (notes !== (itemToEdit.notes || '')) updatedItemData.notes = notes || undefined;
     
     if (Object.keys(updatedItemData).length === 0) {
-        toast({
-            title: "لا تغييرات",
-            description: "لم يتم إجراء أي تغييرات على تفاصيل العنصر.",
-        });
+        // Removed info toast for "No changes"
         onClose();
         return;
     }
 
     onEditItem(itemToEdit.id, updatedItemData);
-    
-    toast({
-      title: "نجاح تعديل العنصر",
-      description: `تم تعديل تفاصيل العنصر "${name}" بنجاح.`,
-    });
+    // Removed success toast
     onClose();
   };
 
@@ -155,4 +147,3 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
     </Dialog>
   );
 }
-

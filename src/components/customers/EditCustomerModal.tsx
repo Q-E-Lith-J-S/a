@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -41,7 +40,6 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
       setDeliveryType(customerToEdit.deliveryType || deliveryTypes[0]);
       setRegion(customerToEdit.region || '');
     } else if (!isOpen) {
-      // Reset form when closing if not saving
       setName('');
       setPhone('');
       setAddress('');
@@ -75,18 +73,22 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
     const patchData: CustomerPatchData = {};
     if (name.trim() !== customerToEdit.name) patchData.name = name.trim();
     if (phone.trim() !== customerToEdit.phone) patchData.phone = phone.trim();
-    if ((address.trim() || undefined) !== (customerToEdit.address || undefined)) patchData.address = address.trim() || undefined; 
+    
+    // Handle optional fields correctly: update if changed, set to undefined if cleared and was previously set
+    if ((address.trim() || undefined) !== (customerToEdit.address || undefined)) patchData.address = address.trim() || undefined;
     if (status !== customerToEdit.status) patchData.status = status;
-    if (deliveryType !== (customerToEdit.deliveryType || undefined)) patchData.deliveryType = deliveryType || undefined;
+    if ((deliveryType || undefined) !== (customerToEdit.deliveryType || undefined)) patchData.deliveryType = deliveryType || undefined;
     if ((region.trim() || undefined) !== (customerToEdit.region || undefined)) patchData.region = region.trim() || undefined;
 
+
     if (Object.keys(patchData).length === 0) {
-      toast({ title: "لا تغييرات", description: "لم يتم إجراء أي تغييرات على بيانات العميل." });
+      // Removed info toast for "No changes"
       onClose();
       return;
     }
     
     onEditCustomer(customerToEdit.id, patchData);
+    // Removed success toast
     onClose();
   };
 
@@ -151,4 +153,3 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
     </Dialog>
   );
 }
-

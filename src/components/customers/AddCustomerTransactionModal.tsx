@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -26,7 +25,7 @@ interface AddCustomerTransactionModalProps {
 
 const transactionStatuses: CustomerTransactionStatus[] = ['قيد المعالجة', 'تم التوصيل', 'راجع'];
 
-// Helper function to calculate profits (from old system)
+// Helper function to calculate profits
 const calculateTransactionDerivedValues = (
   itemCost: number,
   mySellingPriceToCustomer: number,
@@ -71,7 +70,6 @@ export default function AddCustomerTransactionModal({
 
   useEffect(() => {
     if (isOpen) {
-      // Reset form when modal opens
       setItemCost('');
       setMySellingPriceToCustomer('');
       setCustomerSellingPriceToBuyer('');
@@ -87,7 +85,6 @@ export default function AddCustomerTransactionModal({
   }, [isOpen]);
 
   useEffect(() => {
-    // Update profit preview when relevant fields change
     const cost = parseFloat(itemCost || '0');
     const mySale = parseFloat(mySellingPriceToCustomer || '0');
     const custSale = parseFloat(customerSellingPriceToBuyer || '0');
@@ -138,7 +135,6 @@ export default function AddCustomerTransactionModal({
       transactionData.buyerAddress = trimmedBuyerAddress;
     }
     
-    // Validation (similar to old system)
     if (isNaN(transactionData.itemCost) || transactionData.itemCost < 0) {
       toast({ title: "خطأ", description: "تكلفة البند يجب أن تكون رقمًا موجبًا.", variant: "destructive" }); return;
     }
@@ -167,6 +163,7 @@ export default function AddCustomerTransactionModal({
     );
 
     onAddTransaction(customer.id, transactionData, calculatedProfits);
+    // Success toast removed
     onClose();
   };
 
@@ -258,5 +255,3 @@ export default function AddCustomerTransactionModal({
     </Dialog>
   );
 }
-
-        
