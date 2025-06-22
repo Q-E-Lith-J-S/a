@@ -1,10 +1,9 @@
-
 'use client';
 import React from 'react';
 import Link from 'next/link';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Edit3, Users, LayoutDashboard } from 'lucide-react';
+import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Users, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Store, TabKey, StoreMemberPermissions } from '@/types'; 
 
@@ -31,20 +30,20 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
   const visibleTabs = TABS_CONFIG.filter(tab => currentUserPermissions && currentUserPermissions[tab.permissionFlag]);
 
   return (
-    <header className="bg-gradient-to-r from-primary to-purple-800 text-primary-foreground p-5 rounded-xl shadow-lg mb-8">
+    <header className="bg-gradient-to-r from-primary to-purple-800 text-primary-foreground p-4 sm:p-5 rounded-xl shadow-lg mb-8">
       <div className="flex flex-col sm:flex-row justify-between items-center mb-4">
         <h1 className="text-3xl font-bold font-headline">
           {activeStore ? `لوحة تحكم: ${activeStore.name}` : 'لوحة تحكم أعمالي'}
         </h1>
-        <div className="flex items-center gap-3 mt-3 sm:mt-0">
+        <div className="flex items-center gap-2 sm:gap-3 mt-3 sm:mt-0">
           {user && (
             <span className="text-sm hidden md:inline">{user.email?.split('@')[0]}</span>
           )}
-          {activeStore && currentUserPermissions?.canManageStoreSettings && (
+          {activeStore && (
              <Link href="/stores" passHref>
                 <Button variant="ghost" size="sm" className="text-primary-foreground hover:bg-white/20">
-                    <Edit3 className="ms-1 h-4 w-4" />
-                    إدارة المتاجر
+                    <StoreIcon className="ms-1 h-4 w-4" />
+                    إدارة/تبديل المتاجر
                 </Button>
              </Link>
           )}
@@ -61,12 +60,12 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
       </div>
       {visibleTabs.length > 0 && (
         <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-          <TabsList className="w-full bg-black bg-opacity-20 p-2 rounded-lg h-auto">
+          <TabsList className="h-auto w-full justify-start rounded-lg bg-black bg-opacity-20 p-1 overflow-x-auto">
             {visibleTabs.map(tabConfig => (
                 <TabsTrigger 
                   key={tabConfig.value} 
                   value={tabConfig.value} 
-                  className="flex-1 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
+                  className="whitespace-nowrap px-3 py-1.5 sm:px-4 sm:py-2 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
                 >
                   <tabConfig.icon className="ms-2 h-4 w-4" /> {tabConfig.label}
                 </TabsTrigger>
