@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -11,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '../ui/separator';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, Package, FileText, TrendingUp, DollarSign, ShoppingCart, ListChecks } from 'lucide-react';
+import { Loader2, Package, FileText, TrendingUp, DollarSign, ShoppingCart } from 'lucide-react';
 
 interface CustomerDetailsModalProps {
   isOpen: boolean;

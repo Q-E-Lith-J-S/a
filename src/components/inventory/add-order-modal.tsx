@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -198,8 +197,8 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     if (!user) { toast({ title: "خطأ", description: "المستخدم أو المتجر غير محدد.", variant: "destructive"}); return; }
     if (!finalBuyerName.trim()) { toast({ title: "خطأ", description: "اسم مستلم الطلب النهائي مطلوب.", variant: "destructive"}); return; }
     if (selectedProducts.length === 0) { toast({ title: "خطأ", description: "اختر منتجًا واحدًا على الأقل.", variant: "destructive" }); return; }
-    if (finalBuyerPhone.trim() && !/^07[0-9]{9,}$/.test(finalBuyerPhone.trim())) { toast({ title: "خطأ", description: "رقم هاتف المستلم النهائي غير صالح.", variant: "destructive"}); return; }
-    if (saleChannel === 'client' && clientPhoneInput.trim() && !/^07[0-9]{9,}$/.test(clientPhoneInput.trim())) { toast({ title: "خطأ", description: "رقم هاتف العميل الوسيط غير صالح.", variant: "destructive"}); return; }
+    if (finalBuyerPhone.trim() && !/^07[0-9]{9}$/.test(finalBuyerPhone.trim())) { toast({ title: "خطأ", description: "رقم هاتف المستلم النهائي غير صالح.", variant: "destructive"}); return; }
+    if (saleChannel === 'client' && clientPhoneInput.trim() && !/^07[0-9]{9}$/.test(clientPhoneInput.trim())) { toast({ title: "خطأ", description: "رقم هاتف العميل الوسيط غير صالح.", variant: "destructive"}); return; }
     if (saleChannel === 'client' && !selectedClientId && !clientNameInput.trim()) {
         toast({ title: "خطأ", description: "الرجاء اختيار عميل وسيط أو إدخال اسمه لطلبات العملاء.", variant: "destructive" }); return;
     }

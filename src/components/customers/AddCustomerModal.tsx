@@ -50,7 +50,7 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
       });
       return;
     }
-    if (!/^07[0-9]{9,}$/.test(phone.trim())) {
+    if (!/^07[0-9]{9}$/.test(phone.trim())) {
         toast({
             title: "خطأ في رقم الهاتف",
             description: "الرجاء إدخال رقم هاتف عراقي صالح (يبدأ بـ 07 ويتكون من 11 رقماً).",

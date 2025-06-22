@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -288,11 +287,11 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
       });
       return;
     }
-     if (finalBuyerPhoneInput.trim() && !/^07[0-9]{9,}$/.test(finalBuyerPhoneInput.trim())) {
+     if (finalBuyerPhoneInput.trim() && !/^07[0-9]{9}$/.test(finalBuyerPhoneInput.trim())) {
         toast({ title: "خطأ في رقم هاتف المستلم النهائي", description: "الرجاء إدخال رقم هاتف عراقي صالح.", variant: "destructive"});
         return;
     }
-    if (saleChannel === 'client' && intermediaryClientPhoneInput.trim() && !/^07[0-9]{9,}$/.test(intermediaryClientPhoneInput.trim())) {
+    if (saleChannel === 'client' && intermediaryClientPhoneInput.trim() && !/^07[0-9]{9}$/.test(intermediaryClientPhoneInput.trim())) {
         toast({ title: "خطأ في رقم هاتف العميل الوسيط", description: "الرجاء إدخال رقم هاتف عراقي صالح.", variant: "destructive"});
         return;
     }

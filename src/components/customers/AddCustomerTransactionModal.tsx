@@ -150,7 +150,7 @@ export default function AddCustomerTransactionModal({
     if (!transactionData.date) {
       toast({ title: "خطأ", description: "الرجاء إدخال تاريخ المعاملة.", variant: "destructive" }); return;
     }
-     if (transactionData.buyerPhone && !/^07[0-9]{9,}$/.test(transactionData.buyerPhone)) {
+     if (transactionData.buyerPhone && !/^07[0-9]{9}$/.test(transactionData.buyerPhone)) {
         toast({ title: "خطأ في رقم الهاتف", description: "الرجاء إدخال رقم هاتف زبون نهائي عراقي صالح (يبدأ بـ 07 ويتكون من 11 رقماً).", variant: "destructive" });
         return;
     }
