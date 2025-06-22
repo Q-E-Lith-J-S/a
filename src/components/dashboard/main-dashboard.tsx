@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, CustomerTransactionStatus, UserRole } from '@/types';
+import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, UserRole } from '@/types';
 import DashboardHeader from './dashboard-header';
 import OverviewTabContent from './OverviewTabContent'; 
 import ItemsTabContent from '../items/items-tab-content';
@@ -324,14 +324,15 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             if (orderData.selectedCustomerId) finalOrderDataForFirestore.selectedCustomerId = orderData.selectedCustomerId;
             if (orderData.recipientName?.trim()) finalOrderDataForFirestore.recipientName = orderData.recipientName.trim();
             if (orderData.recipientPhone?.trim()) finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone.trim();
-            finalOrderDataForFirestore.isIntermediarySale = orderData.isIntermediarySale || false; 
-            if (orderData.isIntermediarySale) {
-                if(typeof orderData.intermediaryResalePrice === 'number') finalOrderDataForFirestore.intermediaryResalePrice = orderData.intermediaryResalePrice; 
-                if(typeof orderData.intermediaryDeliveryFee === 'number') finalOrderDataForFirestore.intermediaryDeliveryFee = orderData.intermediaryDeliveryFee; 
-                if(orderData.intermediaryOrderStatus) finalOrderDataForFirestore.intermediaryOrderStatus = orderData.intermediaryOrderStatus;
+            finalOrderDataForFirestore.isSecondarySale = orderData.isSecondarySale || false; 
+            if (orderData.isSecondarySale) {
+                if(typeof orderData.primaryClientSalePriceToSecondary === 'number') finalOrderDataForFirestore.primaryClientSalePriceToSecondary = orderData.primaryClientSalePriceToSecondary; 
+                if(orderData.secondaryClientId) finalOrderDataForFirestore.secondaryClientId = orderData.secondaryClientId;
+                if(orderData.secondaryClientName) finalOrderDataForFirestore.secondaryClientName = orderData.secondaryClientName;
+                if(orderData.secondaryClientPhone) finalOrderDataForFirestore.secondaryClientPhone = orderData.secondaryClientPhone;
             }
         } else {
-            finalOrderDataForFirestore.isIntermediarySale = false;
+            finalOrderDataForFirestore.isSecondarySale = false;
         }
 
         batch.set(newOrderDocRef, finalOrderDataForFirestore); 
@@ -500,18 +501,25 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             orderUpdatePayload.selectedCustomerId = formData.selectedCustomerId || deleteField();
             orderUpdatePayload.recipientName = formData.intermediaryClientName?.trim() ? formData.intermediaryClientName.trim() : deleteField();
             orderUpdatePayload.recipientPhone = formData.intermediaryClientPhone?.trim() ? formData.intermediaryClientPhone.trim() : deleteField();
-            orderUpdatePayload.isIntermediarySale = formData.isIntermediarySale || false;
-            if (formData.isIntermediarySale) {
-                orderUpdatePayload.intermediaryResalePrice = typeof formData.intermediaryResalePrice === 'number' ? formData.intermediaryResalePrice : deleteField();
-                orderUpdatePayload.intermediaryDeliveryFee = typeof formData.intermediaryDeliveryFee === 'number' ? formData.intermediaryDeliveryFee : 0; 
-                orderUpdatePayload.intermediaryOrderStatus = formData.intermediaryOrderStatus || 'قيد المعالجة'; 
+            orderUpdatePayload.isSecondarySale = formData.isSecondarySale || false;
+            if (formData.isSecondarySale) {
+                orderUpdatePayload.primaryClientSalePriceToSecondary = typeof formData.primaryClientSalePriceToSecondary === 'number' ? formData.primaryClientSalePriceToSecondary : deleteField();
+                orderUpdatePayload.secondaryClientId = formData.secondaryClientId || deleteField();
+                orderUpdatePayload.secondaryClientName = formData.secondaryClientName?.trim() ? formData.secondaryClientName.trim() : deleteField();
+                orderUpdatePayload.secondaryClientPhone = formData.secondaryClientPhone?.trim() ? formData.secondaryClientPhone.trim() : deleteField();
             } else {
-                orderUpdatePayload.intermediaryResalePrice = deleteField(); orderUpdatePayload.intermediaryDeliveryFee = deleteField(); orderUpdatePayload.intermediaryOrderStatus = deleteField();
+                orderUpdatePayload.primaryClientSalePriceToSecondary = deleteField(); 
+                orderUpdatePayload.secondaryClientId = deleteField();
+                orderUpdatePayload.secondaryClientName = deleteField();
+                orderUpdatePayload.secondaryClientPhone = deleteField();
             }
         } else { 
             orderUpdatePayload.selectedCustomerId = deleteField(); orderUpdatePayload.recipientName = deleteField(); orderUpdatePayload.recipientPhone = deleteField();
-            orderUpdatePayload.isIntermediarySale = false; 
-            orderUpdatePayload.intermediaryResalePrice = deleteField(); orderUpdatePayload.intermediaryDeliveryFee = deleteField(); orderUpdatePayload.intermediaryOrderStatus = deleteField();
+            orderUpdatePayload.isSecondarySale = false; 
+            orderUpdatePayload.primaryClientSalePriceToSecondary = deleteField(); 
+            orderUpdatePayload.secondaryClientId = deleteField();
+            orderUpdatePayload.secondaryClientName = deleteField();
+            orderUpdatePayload.secondaryClientPhone = deleteField();
         }
         
         transaction.update(orderRef, orderUpdatePayload);

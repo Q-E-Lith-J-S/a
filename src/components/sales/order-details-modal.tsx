@@ -2,18 +2,11 @@
 'use client';
 
 import type React from 'react';
-import type { Order, OrderDivisionStatus, CustomerTransactionStatus } from '@/types';
+import type { Order, OrderDivisionStatus } from '@/types';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import Image from 'next/image';
-import { Separator } from '../ui/separator';
-
-interface OrderDetailsModalProps {
-  order: Order | null;
-  isOpen: boolean;
-  onClose: () => void;
-}
 
 // Helper function to get a safe image URL
 const getSafeImageUrl = (url: string | undefined | null, placeholder: string): string => {
@@ -32,13 +25,6 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
   return placeholder; 
 };
 
-const endBuyerOrderStatusTextMap: Record<CustomerTransactionStatus, string> = {
-  'قيد المعالجة': 'قيد المعالجة',
-  'تم التوصيل': 'تم التوصيل',
-  'راجع': 'راجع',
-};
-
-
 export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetailsModalProps) {
   if (!order) return null;
 
@@ -55,9 +41,9 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
 
   const placeholderItemUrl = `https://placehold.co/64x64.png`;
 
-  let intermediaryProfit: number | null = null;
-  if (order.saleChannel === 'client' && order.isIntermediarySale && typeof order.intermediaryResalePrice === 'number' && typeof order.totalSalePrice === 'number') {
-    intermediaryProfit = order.intermediaryResalePrice - order.totalSalePrice - (order.intermediaryDeliveryFee || 0);
+  let primaryClientProfit: number | null = null;
+  if (order.isSecondarySale && typeof order.primaryClientSalePriceToSecondary === 'number') {
+    primaryClientProfit = order.primaryClientSalePriceToSecondary - order.totalSalePrice;
   }
 
   return (
@@ -81,10 +67,22 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
             
             {order.saleChannel === 'client' && (
                  <div className="p-4 bg-muted/40 rounded-lg space-y-2">
-                    <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">معلومات العميل الوسيط (إن وجد):</h4>
-                    <p><strong>اسم العميل الوسيط:</strong> {order.recipientName || 'غير محدد (بيع مباشر لزبون)'}</p>
-                    <p><strong>هاتف العميل الوسيط:</strong> {order.recipientPhone || 'غير متوفر'}</p>
+                    <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">معلومات العميل الوسيط (الأول):</h4>
+                    <p><strong>اسم العميل:</strong> {order.recipientName || 'غير محدد (بيع مباشر لزبون)'}</p>
+                    <p><strong>هاتف العميل:</strong> {order.recipientPhone || 'غير متوفر'}</p>
                     {order.selectedCustomerId && <p><strong>معرف العميل المسجل:</strong> <span className="text-xs font-mono">{order.selectedCustomerId}</span></p>}
+                 </div>
+            )}
+
+            {order.isSecondarySale && (
+                 <div className="mt-4 p-4 border-t border-blue-200 bg-blue-50 rounded-lg space-y-2">
+                    <h4 className="text-md font-bold text-blue-700">تفاصيل البيع للعميل الثاني:</h4>
+                    <p><strong>اسم العميل الثاني:</strong> {order.secondaryClientName || 'غير محدد'}</p>
+                    <p><strong>هاتف العميل الثاني:</strong> {order.secondaryClientPhone || 'غير متوفر'}</p>
+                    <p><strong>سعر بيع العميل الأول للثاني:</strong> {(order.primaryClientSalePriceToSecondary || 0).toLocaleString()} د.ع</p>
+                    {primaryClientProfit !== null && (
+                        <p className="font-semibold text-blue-700">ربح العميل الأول من هذه العملية: <span className={primaryClientProfit >= 0 ? 'text-green-700' : 'text-red-700'}>{primaryClientProfit.toLocaleString()} د.ع</span></p>
+                    )}
                  </div>
             )}
             
@@ -106,19 +104,6 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
               <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">إجمالي البيع (للمتجر)</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
               <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">ربح المتجر</strong>{order.totalProfit.toLocaleString()} د.ع</div>
             </div>
-
-            {order.saleChannel === 'client' && order.isIntermediarySale && (
-              <div className="mt-6 p-4 border-t border-blue-200 bg-blue-50 rounded-lg space-y-2">
-                <h4 className="text-md font-bold text-blue-700">تفاصيل إعادة بيع الوسيط (للمستلم النهائي):</h4>
-                <p><strong>سعر بيع الوسيط للنهائي:</strong> {(order.intermediaryResalePrice || 0).toLocaleString()} د.ع</p>
-                <p><strong>رسوم توصيل الوسيط:</strong> {(order.intermediaryDeliveryFee || 0).toLocaleString()} د.ع</p>
-                <p><strong>حالة طلب الوسيط مع النهائي:</strong> {order.intermediaryOrderStatus ? endBuyerOrderStatusTextMap[order.intermediaryOrderStatus] : 'غير محدد'}</p>
-                {intermediaryProfit !== null && (
-                    <p className="font-semibold text-blue-700">ربح الوسيط من هذه العملية: <span className={intermediaryProfit >= 0 ? 'text-green-700' : 'text-red-700'}>{intermediaryProfit.toLocaleString()} د.ع</span></p>
-                )}
-              </div>
-            )}
-
 
             <h4 className="text-lg font-bold mt-6 mb-2 border-b pb-2 text-foreground">المنتجات في الطلب:</h4>
             <ul className="space-y-3">
@@ -162,5 +147,6 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
 }
 
     
+
 
 

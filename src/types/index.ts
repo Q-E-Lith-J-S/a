@@ -67,10 +67,11 @@ export interface Order {
   notes?: string; 
   createdAt: string; 
 
-  isIntermediarySale?: boolean; 
-  intermediaryResalePrice?: number; 
-  intermediaryDeliveryFee?: number; 
-  intermediaryOrderStatus?: CustomerTransactionStatus; 
+  isSecondarySale?: boolean;
+  secondaryClientId?: string;
+  secondaryClientName?: string;
+  secondaryClientPhone?: string;
+  primaryClientSalePriceToSecondary?: number;
 }
 
 export interface OrderEditFormData {
@@ -87,10 +88,11 @@ export interface OrderEditFormData {
   intermediaryClientName?: string; 
   intermediaryClientPhone?: string; 
   
-  isIntermediarySale?: boolean; 
-  intermediaryResalePrice?: number; 
-  intermediaryDeliveryFee?: number; 
-  intermediaryOrderStatus?: CustomerTransactionStatus; 
+  isSecondarySale?: boolean;
+  secondaryClientId?: string;
+  secondaryClientName?: string;
+  secondaryClientPhone?: string;
+  primaryClientSalePriceToSecondary?: number;
 }
 
 export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers'; 

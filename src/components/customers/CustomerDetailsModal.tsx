@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -79,10 +80,9 @@ export default function CustomerDetailsModal({
       return {
         totalStoreSaleToClient: 0,
         totalStoreProfitFromClient: 0,
-        totalClientResaleValue: 0,
-        totalClientProfitFromResale: 0,
+        totalClientProfitFromSecondarySales: 0,
         count: 0,
-        resaleOrdersCount: 0,
+        secondarySalesCount: 0,
       };
     }
     return ordersAsClient.reduce((acc, order) => {
@@ -90,20 +90,18 @@ export default function CustomerDetailsModal({
       acc.totalStoreProfitFromClient += order.totalProfit || 0;
       acc.count += 1;
 
-      if (order.isIntermediarySale && typeof order.intermediaryResalePrice === 'number') {
-        acc.totalClientResaleValue += order.intermediaryResalePrice;
-        const clientCostForThisOrder = (order.totalSalePrice || 0) + (order.intermediaryDeliveryFee || 0);
-        acc.totalClientProfitFromResale += (order.intermediaryResalePrice - clientCostForThisOrder);
-        acc.resaleOrdersCount += 1;
+      if (order.isSecondarySale && typeof order.primaryClientSalePriceToSecondary === 'number') {
+        const clientCostForThisOrder = order.totalSalePrice || 0;
+        acc.totalClientProfitFromSecondarySales += (order.primaryClientSalePriceToSecondary - clientCostForThisOrder);
+        acc.secondarySalesCount += 1;
       }
       return acc;
     }, {
       totalStoreSaleToClient: 0,
       totalStoreProfitFromClient: 0,
-      totalClientResaleValue: 0,
-      totalClientProfitFromResale: 0,
+      totalClientProfitFromSecondarySales: 0,
       count: 0,
-      resaleOrdersCount: 0,
+      secondarySalesCount: 0,
     });
   }, [ordersAsClient]);
 
@@ -162,9 +160,8 @@ export default function CustomerDetailsModal({
                     <p><strong>إجمالي مبيعات المتجر لهذا العميل:</strong> {formatCurrency(financialSummaryFromOrdersAsClient.totalStoreSaleToClient)}</p>
                     <p><strong>إجمالي ربح المتجر من هذا العميل:</strong> <span className="font-bold text-green-600">{formatCurrency(financialSummaryFromOrdersAsClient.totalStoreProfitFromClient)}</span></p>
                     <Separator className="my-2"/>
-                    <p><strong>عدد الطلبات التي أعاد بيعها:</strong> {financialSummaryFromOrdersAsClient.resaleOrdersCount}</p>
-                    <p><strong>إجمالي قيمة إعادة البيع للزبائن النهائين (عبره):</strong> {formatCurrency(financialSummaryFromOrdersAsClient.totalClientResaleValue)}</p>
-                    <p><strong>إجمالي ربح العميل الصافي من إعادة البيع:</strong> <span className="font-bold text-blue-600">{formatCurrency(financialSummaryFromOrdersAsClient.totalClientProfitFromResale)}</span></p>
+                    <p><strong>عدد الطلبات التي باعها لعميل آخر:</strong> {financialSummaryFromOrdersAsClient.secondarySalesCount}</p>
+                    <p><strong>إجمالي ربح العميل الصافي من بيعه لعملاء آخرين:</strong> <span className="font-bold text-blue-600">{formatCurrency(financialSummaryFromOrdersAsClient.totalClientProfitFromSecondarySales)}</span></p>
                 </CardContent>
             </Card>
         </div>
@@ -223,7 +220,7 @@ export default function CustomerDetailsModal({
               <TableHead>إجمالي بيع المتجر للعميل</TableHead>
               <TableHead>ربح المتجر</TableHead>
               <TableHead>حالة توصيل المتجر</TableHead>
-              <TableHead>هل أعاد بيعه؟</TableHead>
+              <TableHead>هل باعه لعميل آخر؟</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -238,7 +235,7 @@ export default function CustomerDetailsModal({
                      {deliveryStatusTextMap[order.deliveryStatus] || order.deliveryStatus}
                    </Badge>
                 </TableCell>
-                <TableCell>{order.isIntermediarySale ? 'نعم' : 'لا'}</TableCell>
+                <TableCell>{order.isSecondarySale ? 'نعم' : 'لا'}</TableCell>
               </TableRow>
             ))}
           </TableBody>
