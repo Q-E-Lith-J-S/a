@@ -71,8 +71,6 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
   }
 
   switch (role) {
-    case 'owner':
-      return getBasePermissionsForRole('owner', true);
     case 'admin':
       return {
         ...allFalse,
@@ -118,9 +116,9 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   const deriveUserPermissions = useCallback((store: Store | null, currentUserId: string | null): StoreMemberPermissions => {
     if (!store || !currentUserId) return getBasePermissionsForRole('client');
-    const userRole = store.memberRoles?.[currentUserId] || 'client';
     const isOwner = store.ownerId === currentUserId;
-    return getBasePermissionsForRole(userRole, isOwner);
+    const role = isOwner ? 'owner' : (store.memberRoles?.[currentUserId] || 'client');
+    return getBasePermissionsForRole(role, isOwner);
   }, []);
 
   const getCustomerIdForUser = useCallback(async (userId: string, storeId: string): Promise<string | null> => {
@@ -176,7 +174,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       if(currentActiveStore) localStorage.setItem(ACTIVE_STORE_LS_KEY, currentActiveStore.id);
       else localStorage.removeItem(ACTIVE_STORE_LS_KEY);
       
-      const role = currentActiveStore?.memberRoles?.[firebaseUser.uid] || 'client';
+      const isOwner = currentActiveStore?.ownerId === firebaseUser.uid;
+      const role = isOwner ? 'owner' : (currentActiveStore?.memberRoles?.[firebaseUser.uid] || 'client');
       setCurrentUserRole(role);
       setCurrentUserPermissions(deriveUserPermissions(currentActiveStore, firebaseUser.uid));
       
@@ -237,7 +236,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     setActiveStoreState(store);
     if (store && user) {
       localStorage.setItem(ACTIVE_STORE_LS_KEY, store.id);
-      const role = store.memberRoles?.[user.uid] || 'client';
+      const isOwner = store.ownerId === user.uid;
+      const role = isOwner ? 'owner' : (store.memberRoles?.[user.uid] || 'client');
       setCurrentUserRole(role);
       setCurrentUserPermissions(deriveUserPermissions(store, user.uid));
       const customerId = await getCustomerIdForUser(user.uid, store.id);
