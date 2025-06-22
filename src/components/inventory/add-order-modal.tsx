@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -330,7 +329,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
             <div className="mt-2">
                  <Label htmlFor="product-combobox-add">إضافة منتج من المخزون</Label>
                 <Popover open={productComboboxOpen} onOpenChange={setProductComboboxOpen}>
-                    <PopoverTrigger asChild> <Button id="product-combobox-add" variant="outline" role="combobox" className="w-full justify-between"> {productComboboxValue && availableProductsForCombobox.find((p) => p.value === productComboboxValue)?.label || "اختر منتجًا..."} <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" /> </Button> </PopoverTrigger>
+                    <PopoverTrigger asChild><Button id="product-combobox-add" variant="outline" role="combobox" className="w-full justify-between"> {productComboboxValue && availableProductsForCombobox.find((p) => p.value === productComboboxValue)?.label || "اختر منتجًا..."} <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" /> </Button></PopoverTrigger>
                     <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
                         <Command filter={(value, search) => !!availableProductsForCombobox.find(p => p.value === value)?.label.toLowerCase().includes(search.toLowerCase())}>
                         <CommandInput placeholder="ابحث عن منتج..." value={productComboboxValue} onValueChange={setProductComboboxValue} />
