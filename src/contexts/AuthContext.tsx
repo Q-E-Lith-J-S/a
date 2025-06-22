@@ -274,6 +274,9 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(actualUsername)) {
         toast({ title: "خطأ في اسم المستخدم", description: "اسم المستخدم يجب أن يتكون من 3-20 حرفًا/رقمًا/شرطة سفلية.", variant: "destructive" }); return;
       }
+      if (pass.length < 6) {
+        toast({ title: "كلمة المرور ضعيفة", description: "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.", variant: "destructive" }); return;
+      }
       const userCredential = await createUserWithEmailAndPassword(auth, constructedEmail, pass);
       const firebaseUser = userCredential.user;
       await setDoc(doc(db, "users", firebaseUser.uid), { username: actualUsername, email: constructedEmail, createdAt: serverTimestamp() });
@@ -300,34 +303,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     } catch (error) { console.error("Error fetching username:", error); return uid; }
   };
   
-  const createOrGetCustomerForUser = async (
-    transaction: any, // Firestore Transaction
-    userId: string,
-    username: string,
-    storeId: string
-  ): Promise<string> => {
-    const customersColRef = collection(db, 'customers');
-    const q = query(customersColRef, where('linkedUserId', '==', userId), where('storeId', '==', storeId));
-    const snapshot = await transaction.get(q);
-
-    if (!snapshot.empty) {
-      return snapshot.docs[0].id;
-    } else {
-      const newCustomerRef = doc(collection(db, 'customers'));
-      const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string } = {
-        name: username,
-        phone: '',
-        status: 'نشط',
-        storeId: storeId,
-        linkedUserId: userId,
-        createdAt: serverTimestamp(),
-      };
-      transaction.set(newCustomerRef, customerData);
-      return newCustomerRef.id;
-    }
-  };
-
-
   const createStore = async (storeName: string): Promise<Store | null> => {
     if (!user) return null;
     const actualUsername = user.email?.split('@')[0] ?? user.uid; 
@@ -338,6 +313,10 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const newStoreRef = doc(collection(db, 'stores'));
       
       await runTransaction(db, async (transaction) => {
+        // Since this is a new store, a customer record linked to it for the owner cannot exist yet.
+        // We can safely write both documents without a prior read.
+        
+        // 1. Define store data to write
         const storeData: Omit<Store, 'id' | 'createdAt'> & { createdAt: any } = {
             name: storeName.trim(),
             ownerId: user.uid,
@@ -347,16 +326,28 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
             joinCode: joinCode,
             createdAt: serverTimestamp(),
         };
+
+        // 2. Define customer data for the owner
+        const newCustomerRef = doc(collection(db, 'customers'));
+        const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string } = {
+          name: actualUsername,
+          phone: '',
+          status: 'نشط',
+          storeId: newStoreRef.id,
+          linkedUserId: user.uid,
+          createdAt: serverTimestamp(),
+        };
+        
+        // 3. Perform all writes
         transaction.set(newStoreRef, storeData);
-        await createOrGetCustomerForUser(transaction, user.uid, actualUsername, newStoreRef.id);
+        transaction.set(newCustomerRef, customerData);
       });
 
       await refreshStores();
-      const createdStore = stores.find(s => s.name === storeName.trim() && s.ownerId === user.uid && s.joinCode === joinCode) || 
-                           (await getDoc(newStoreRef)).data() as Store | undefined;
-      if (createdStore) {
-        const newStoreWithId = { ...createdStore, id: newStoreRef.id };
-        setActiveStore(newStoreWithId);
+      const createdStoreDoc = await getDoc(newStoreRef);
+      if (createdStoreDoc.exists()) {
+        const newStoreWithId = { id: newStoreRef.id, ...createdStoreDoc.data() } as Store;
+        await setActiveStore(newStoreWithId);
         return newStoreWithId;
       }
       return null;
@@ -523,28 +514,50 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       }
       
       await runTransaction(db, async (transaction) => {
-        const storeRefTransaction = doc(db, "stores", storeToJoin.id);
-        const storeSnapTransaction = await transaction.get(storeRefTransaction);
-        if (!storeSnapTransaction.exists()) throw new Error("المتجر لم يعد موجودًا.");
+        const storeRef = doc(db, "stores", storeToJoin.id);
+
+        // --- All reads first ---
+        const storeSnap = await transaction.get(storeRef);
+        if (!storeSnap.exists()) throw new Error("المتجر لم يعد موجودًا.");
         
-        const currentStoreData = storeSnapTransaction.data() as Store;
+        const customersColRef = collection(db, 'customers');
+        const customerQuery = query(customersColRef, where('linkedUserId', '==', user.uid), where('storeId', '==', storeToJoin.id));
+        const customerSnapshot = await transaction.get(customerQuery);
+
+        // --- All writes next ---
+        const currentStoreData = storeSnap.data() as Store;
         const updatedMemberUsernames = { ...(currentStoreData.memberUsernames || {}), [user.uid]: actualUsername };
         const updatedMemberRoles = { ...(currentStoreData.memberRoles || {}), [user.uid]: 'client' as UserRole };
 
-        transaction.update(storeRefTransaction, {
+        // 1. Update store
+        transaction.update(storeRef, {
             memberIds: arrayUnion(user.uid),
             memberUsernames: updatedMemberUsernames,
             memberRoles: updatedMemberRoles,
         });
-        await createOrGetCustomerForUser(transaction, user.uid, actualUsername, storeToJoin.id);
+
+        // 2. Create customer if not exists
+        if (customerSnapshot.empty) {
+            const newCustomerRef = doc(collection(db, 'customers'));
+            const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string } = {
+                name: actualUsername,
+                phone: '',
+                status: 'نشط',
+                storeId: storeToJoin.id,
+                linkedUserId: user.uid,
+                createdAt: serverTimestamp(),
+            };
+            transaction.set(newCustomerRef, customerData);
+        }
       });
 
       await refreshStores();
-      const joinedStores = (await getDocs(query(collection(db, 'stores'), where('memberIds', 'array-contains', user.uid)))).docs.map(d => ({id: d.id, ...d.data()} as Store));
-      const joinedStoreFromList = joinedStores.find(s => s.id === storeToJoin.id);
-
-      await setActiveStore(joinedStoreFromList || null);
-      if (joinedStoreFromList) router.push('/');
+      const joinedStoreDoc = await getDoc(doc(db, "stores", storeToJoin.id));
+      if (joinedStoreDoc.exists()) {
+          const joinedStoreData = { id: joinedStoreDoc.id, ...joinedStoreDoc.data() } as Store;
+          await setActiveStore(joinedStoreData);
+          router.push('/');
+      }
       return true;
     } catch (error) {
       console.error("Error joining store:", error);
