@@ -3,7 +3,7 @@
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Customer, CustomerFormData, CustomerPatchData } from '@/types';
+import type { Customer, CustomerFormData, CustomerPatchData, Store } from '@/types';
 import AddCustomerModal from './AddCustomerModal';
 import EditCustomerModal from './EditCustomerModal';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 
 interface CustomersTabContentProps {
   customers: Customer[];
+  activeStore: Store;
   onAddCustomer: (customerData: CustomerFormData) => void;
   onEditCustomer: (customerId: string, customerData: CustomerPatchData) => void;
   onDeleteCustomer: (customerId: string) => void;
@@ -28,7 +29,7 @@ interface CustomersTabContentProps {
 }
 
 export default function CustomersTabContent({
-  customers, onAddCustomer, onEditCustomer, onDeleteCustomer, onAddTransaction, onViewCustomerDetails,
+  customers, activeStore, onAddCustomer, onEditCustomer, onDeleteCustomer, onAddTransaction, onViewCustomerDetails,
   canAddCustomers, canEditCustomers, canDeleteCustomers
 }: CustomersTabContentProps) {
   const [isAddCustomerModalOpen, setIsAddCustomerModalOpen] = useState(false);
@@ -94,7 +95,7 @@ export default function CustomersTabContent({
         <h2 className="text-3xl font-bold text-card-foreground font-headline">إدارة العملاء</h2>
         <div className="flex items-center gap-2 mt-4 sm:mt-0">
           <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
-            <PopoverTrigger asChild> <Button variant="outline"> <Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`} </Button> </PopoverTrigger>
+            <PopoverTrigger asChild><Button variant="outline"><Search className="ms-2 h-4 w-4" />بحث وفلترة{activeFilterCount > 0 && `(${activeFilterCount})`}</Button></PopoverTrigger>
             <PopoverContent className="w-80" align="end">
               <div className="grid gap-4">
                 <div className="space-y-2"><h4 className="font-medium">فلاتر العملاء</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
@@ -158,3 +159,6 @@ export default function CustomersTabContent({
     </div>
   );
 }
+
+
+    
