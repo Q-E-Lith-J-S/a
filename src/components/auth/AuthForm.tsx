@@ -21,11 +21,17 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [fullName, setFullName] = useState(''); // New state
-  const [phone, setPhone] = useState(''); // New state
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [weakPasswordConfirmed, setWeakPasswordConfirmed] = useState(false); // State for weak password confirmation
   const { loginWithEmail, signupWithEmail } = useAuth();
   const { toast } = useToast();
+
+  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setPassword(e.target.value);
+    setWeakPasswordConfirmed(false); // Reset confirmation when password changes
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -35,15 +41,19 @@ export default function AuthForm({ mode }: AuthFormProps) {
     if (mode === 'login') {
       await loginWithEmail(dummyEmail, password);
     } else {
-      if (password.length < 6) {
+      // Show a warning for weak passwords but allow submission on the second attempt
+      if (password.length < 6 && !weakPasswordConfirmed) {
         toast({
-          title: "كلمة المرور ضعيفة",
-          description: "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.",
-          variant: "destructive",
+          title: "تحذير: كلمة المرور ضعيفة",
+          description: "كلمة المرور قصيرة جدًا. اضغط على 'إنشاء الحساب' مرة أخرى للتأكيد والمتابعة.",
+          variant: "default", // Use default variant for a warning, not destructive
+          duration: 6000,
         });
+        setWeakPasswordConfirmed(true);
         setIsLoading(false);
         return;
       }
+      
       if (password !== confirmPassword) {
         toast({
           title: "خطأ",
@@ -53,7 +63,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         setIsLoading(false);
         return;
       }
-      // New phone validation
+      
       if (phone.trim() && !/^07[0-9]{9}$/.test(phone.trim())) {
         toast({
             title: "خطأ في رقم الهاتف",
@@ -64,7 +74,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
         return;
       }
 
-      // Pass the new fields to signupWithEmail
       await signupWithEmail(dummyEmail, password, username, fullName, phone); 
     }
     setIsLoading(false);
@@ -118,7 +127,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 type="text"
                 placeholder="مثال: laith_ali" 
                 value={username}
-                onChange={(e) => setUsername(e.target.value.trim())}
+                onChange={(e) => setUsername(e.target.value)}
                 required
                 className="text-lg"
                 autoCapitalize="none"
@@ -131,7 +140,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 type="password"
                 placeholder="********"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={handlePasswordChange}
                 required
                 className="text-lg"
               />

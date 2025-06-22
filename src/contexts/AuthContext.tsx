@@ -272,9 +272,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   const signupWithEmail = async (constructedEmail: string, pass: string, actualUsername: string, fullName: string, phone: string) => {
     try {
-      if (!/^[a-zA-Z0-9_]{3,20}$/.test(actualUsername)) {
-        toast({ title: "خطأ في اسم المستخدم", description: "اسم المستخدم يجب أن يتكون من 3-20 حرفًا/رقمًا/شرطة سفلية.", variant: "destructive" }); return;
-      }
       if (!fullName.trim()) {
         toast({ title: "خطأ في الإدخال", description: "الرجاء إدخال الاسم الكامل.", variant: "destructive" }); return;
       }
@@ -299,7 +296,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       if (error.code === 'auth/configuration-not-found') description = "فشل المصادقة. تحقق من إعدادات Firebase.";
       else if (error.code === 'auth/email-already-in-use') description = `اسم المستخدم '${actualUsername}' مسجل بالفعل.`
       else if (error.code === 'auth/weak-password') description = "كلمة المرور ضعيفة (6 أحرف على الأقل)."
-      else if (error.code === 'auth/invalid-email') description = `اسم المستخدم (${actualUsername}) غير صالح.`;
+      else if (error.code === 'auth/invalid-email') description = `اسم المستخدم (${actualUsername}) غير صالح. تأكد من عدم وجود مسافات أو رموز غير مسموح بها.`;
       toast({ title: "خطأ في إنشاء الحساب", description, variant: "destructive" });
     }
   };
@@ -325,17 +322,18 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   
   const createStore = async (storeName: string): Promise<Store | null> => {
     if (!user) return null;
-    const userDocSnap = await getDoc(doc(db, "users", user.uid));
-    const userData = userDocSnap.data();
-    const displayName = userData?.fullName || userData?.username || user.uid;
-    const phone = userData?.phone || '';
-
+    
     if (!storeName.trim()) return null;
     setLoadingStores(true);
     const joinCode = generateJoinCode();
     const newStoreRef = doc(collection(db, 'stores'));
     
     try {
+      const userDocSnap = await getDoc(doc(db, "users", user.uid));
+      const userData = userDocSnap.data();
+      const displayName = userData?.fullName || userData?.username || user.uid;
+      const phone = userData?.phone || '';
+      
       const newCustomerRef = doc(collection(db, 'customers'));
       await runTransaction(db, async (transaction) => {
         const storeData: Omit<Store, 'id' | 'createdAt'> & { createdAt: any } = {
