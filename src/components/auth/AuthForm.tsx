@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -19,9 +18,11 @@ interface AuthFormProps {
 const DUMMY_DOMAIN = "ledger.app"; // Domain for constructing dummy emails
 
 export default function AuthForm({ mode }: AuthFormProps) {
-  const [username, setUsername] = useState(''); // Changed from email
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [fullName, setFullName] = useState(''); // New state
+  const [phone, setPhone] = useState(''); // New state
   const [isLoading, setIsLoading] = useState(false);
   const { loginWithEmail, signupWithEmail } = useAuth();
   const { toast } = useToast();
@@ -52,8 +53,19 @@ export default function AuthForm({ mode }: AuthFormProps) {
         setIsLoading(false);
         return;
       }
-      // Pass the original username as well for potential future storage
-      await signupWithEmail(dummyEmail, password, username); 
+      // New phone validation
+      if (phone.trim() && !/^07[0-9]{9}$/.test(phone.trim())) {
+        toast({
+            title: "خطأ في رقم الهاتف",
+            description: "الرجاء إدخال رقم هاتف عراقي صالح (يبدأ بـ 07 ويتكون من 11 رقماً).",
+            variant: "destructive"
+        });
+        setIsLoading(false);
+        return;
+      }
+
+      // Pass the new fields to signupWithEmail
+      await signupWithEmail(dummyEmail, password, username, fullName, phone); 
     }
     setIsLoading(false);
   };
@@ -70,22 +82,50 @@ export default function AuthForm({ mode }: AuthFormProps) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'signup' && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="fullName">الاسم الكامل <span className="text-red-500">*</span></Label>
+                  <Input
+                    id="fullName"
+                    type="text"
+                    placeholder="مثال: ليث علي محمد"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                    className="text-lg"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="phone">رقم الهاتف <span className="text-red-500">*</span></Label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    placeholder="07xxxxxxxxx"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    required
+                    className="text-lg"
+                  />
+                </div>
+              </>
+            )}
             <div className="space-y-2">
-              <Label htmlFor="username">اسم المستخدم</Label> {/* Changed from email */}
+              <Label htmlFor="username">اسم المستخدم <span className="text-red-500">*</span></Label>
               <Input
                 id="username"
-                type="text" // Changed from email
+                type="text"
                 placeholder="مثال: laith_ali" 
                 value={username}
-                onChange={(e) => setUsername(e.target.value.trim())} // Trim whitespace
+                onChange={(e) => setUsername(e.target.value.trim())}
                 required
                 className="text-lg"
                 autoCapitalize="none"
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">كلمة المرور</Label>
+              <Label htmlFor="password">كلمة المرور <span className="text-red-500">*</span></Label>
               <Input
                 id="password"
                 type="password"
@@ -98,7 +138,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
             </div>
             {mode === 'signup' && (
               <div className="space-y-2">
-                <Label htmlFor="confirmPassword">تأكيد كلمة المرور</Label>
+                <Label htmlFor="confirmPassword">تأكيد كلمة المرور <span className="text-red-500">*</span></Label>
                 <Input
                   id="confirmPassword"
                   type="password"
@@ -110,7 +150,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 />
               </div>
             )}
-            <Button type="submit" className="w-full text-lg py-3" disabled={isLoading || (mode === 'signup' && !username)}>
+            <Button type="submit" className="w-full text-lg py-3" disabled={isLoading || (mode === 'signup' && (!username || !fullName || !phone))}>
               {isLoading && <Loader2 className="me-2 h-5 w-5 animate-spin" />}
               {mode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب'}
             </Button>

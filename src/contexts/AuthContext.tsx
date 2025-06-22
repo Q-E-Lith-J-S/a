@@ -27,7 +27,7 @@ interface AuthContextType {
   currentUserPermissions: StoreMemberPermissions | null;
   setActiveStore: (store: Store | null) => void;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
-  signupWithEmail: (email: string, pass: string, username: string) => Promise<void>;
+  signupWithEmail: (email: string, pass: string, username: string, fullName: string, phone: string) => Promise<void>;
   logoutUser: () => Promise<void>;
   createStore: (storeName: string) => Promise<Store | null>;
   updateStoreName: (storeId: string, newName: string) => Promise<boolean>;
@@ -270,17 +270,29 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   };
 
-  const signupWithEmail = async (constructedEmail: string, pass: string, actualUsername: string) => {
+  const signupWithEmail = async (constructedEmail: string, pass: string, actualUsername: string, fullName: string, phone: string) => {
     try {
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(actualUsername)) {
         toast({ title: "خطأ في اسم المستخدم", description: "اسم المستخدم يجب أن يتكون من 3-20 حرفًا/رقمًا/شرطة سفلية.", variant: "destructive" }); return;
       }
-      if (pass.length < 6) {
-        toast({ title: "كلمة المرور ضعيفة", description: "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.", variant: "destructive" }); return;
+      if (!fullName.trim()) {
+        toast({ title: "خطأ في الإدخال", description: "الرجاء إدخال الاسم الكامل.", variant: "destructive" }); return;
       }
+      if (!phone.trim()) {
+        toast({ title: "خطأ في الإدخال", description: "الرجاء إدخال رقم الهاتف.", variant: "destructive" }); return;
+      }
+      
       const userCredential = await createUserWithEmailAndPassword(auth, constructedEmail, pass);
       const firebaseUser = userCredential.user;
-      await setDoc(doc(db, "users", firebaseUser.uid), { username: actualUsername, email: constructedEmail, createdAt: serverTimestamp() });
+      
+      await setDoc(doc(db, "users", firebaseUser.uid), { 
+        username: actualUsername, 
+        email: constructedEmail,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        createdAt: serverTimestamp() 
+      });
+
     } catch (error: any) {
       console.error("Signup error", error);
       let description = "حدث خطأ غير متوقع.";
@@ -300,42 +312,51 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const fetchUsernameByUid = async (uid: string): Promise<string | null> => {
     try {
       const userDocSnap = await getDoc(doc(db, "users", uid));
-      return userDocSnap.exists() ? userDocSnap.data()?.username || uid : uid; 
-    } catch (error) { console.error("Error fetching username:", error); return uid; }
+      if (userDocSnap.exists()) {
+        const userData = userDocSnap.data();
+        return userData?.fullName || userData?.username || uid;
+      }
+      return uid;
+    } catch (error) { 
+      console.error("Error fetching username:", error); 
+      return uid;
+    }
   };
   
   const createStore = async (storeName: string): Promise<Store | null> => {
     if (!user) return null;
-    const actualUsername = user.email?.split('@')[0] ?? user.uid; 
+    const userDocSnap = await getDoc(doc(db, "users", user.uid));
+    const userData = userDocSnap.data();
+    const displayName = userData?.fullName || userData?.username || user.uid;
+    const phone = userData?.phone || '';
+
     if (!storeName.trim()) return null;
     setLoadingStores(true);
     const joinCode = generateJoinCode();
     const newStoreRef = doc(collection(db, 'stores'));
-
+    
     try {
-        const customersColRef = collection(db, 'customers');
-        const newCustomerRef = doc(customersColRef);
+      const newCustomerRef = doc(collection(db, 'customers'));
       await runTransaction(db, async (transaction) => {
-        
         const storeData: Omit<Store, 'id' | 'createdAt'> & { createdAt: any } = {
-            name: storeName.trim(),
-            ownerId: user.uid,
-            memberIds: [user.uid],
-            memberUsernames: { [user.uid]: actualUsername },
-            memberRoles: { [user.uid]: 'owner' },
-            joinCode: joinCode,
-            createdAt: serverTimestamp(),
+          name: storeName.trim(),
+          ownerId: user.uid,
+          memberIds: [user.uid],
+          memberUsernames: { [user.uid]: displayName },
+          memberRoles: { [user.uid]: 'owner' },
+          joinCode: joinCode,
+          createdAt: serverTimestamp(),
         };
 
         const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string } = {
-          name: actualUsername,
-          phone: '',
+          name: displayName,
+          phone: phone,
           status: 'نشط',
           storeId: newStoreRef.id,
           linkedUserId: user.uid,
           createdAt: serverTimestamp(),
         };
-        
+
         transaction.set(newStoreRef, storeData);
         transaction.set(newCustomerRef, customerData);
       });
@@ -493,8 +514,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   const joinStoreByCode = async (joinCodeInput: string): Promise<boolean> => {
     if (!user) return false;
-    const actualUsername = user.email?.split('@')[0] ?? user.uid;
-    if (!joinCodeInput.trim()) return false;
+    
     setLoadingStores(true);
     try {
       const storesRef = collection(db, "stores");
@@ -510,6 +530,12 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         await setActiveStore(storeToJoin); router.push('/'); return true;
       }
 
+      // --- All reads first ---
+      const userDocSnap = await getDoc(doc(db, "users", user.uid));
+      const userData = userDocSnap.data();
+      const displayName = userData?.fullName || userData?.username || user.uid;
+      const phone = userData?.phone || '';
+
       const customersColRef = collection(db, 'customers');
       const customerQuery = query(customersColRef, where('linkedUserId', '==', user.uid), where('storeId', '==', storeToJoin.id));
       const customerSnapshot = await getDocs(customerQuery);
@@ -517,12 +543,12 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       
       await runTransaction(db, async (transaction) => {
         const storeRef = doc(db, "stores", storeToJoin.id);
-
         const storeSnap = await transaction.get(storeRef);
         if (!storeSnap.exists()) throw new Error("المتجر لم يعد موجودًا.");
         
+        // --- All writes next ---
         const currentStoreData = storeSnap.data() as Store;
-        const updatedMemberUsernames = { ...(currentStoreData.memberUsernames || {}), [user.uid]: actualUsername };
+        const updatedMemberUsernames = { ...(currentStoreData.memberUsernames || {}), [user.uid]: displayName };
         const updatedMemberRoles = { ...(currentStoreData.memberRoles || {}), [user.uid]: 'client' as UserRole };
 
         transaction.update(storeRef, {
@@ -533,9 +559,9 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
         if (!customerExists) {
             const newCustomerRef = doc(collection(db, 'customers'));
-            const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string } = {
-                name: actualUsername,
-                phone: '',
+            const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string, phone: string } = {
+                name: displayName,
+                phone: phone,
                 status: 'نشط',
                 storeId: storeToJoin.id,
                 linkedUserId: user.uid,
@@ -578,6 +604,3 @@ export const useAuth = () => {
   if (context === undefined) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };
-
-    
-    
