@@ -117,8 +117,9 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const deriveUserPermissions = useCallback((store: Store | null, currentUserId: string | null): StoreMemberPermissions => {
     if (!store || !currentUserId) return getBasePermissionsForRole('client');
     const isOwner = store.ownerId === currentUserId;
-    const role = isOwner ? 'owner' : (store.memberRoles?.[currentUserId] || 'client');
-    return getBasePermissionsForRole(role, isOwner);
+    if (isOwner) return getBasePermissionsForRole('owner', true); // Explicitly handle owner
+    const role = store.memberRoles?.[currentUserId] || 'client';
+    return getBasePermissionsForRole(role, false);
   }, []);
 
   const getCustomerIdForUser = useCallback(async (userId: string, storeId: string): Promise<string | null> => {
@@ -309,14 +310,13 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     if (!storeName.trim()) return null;
     setLoadingStores(true);
     const joinCode = generateJoinCode();
+    const newStoreRef = doc(collection(db, 'stores'));
+
     try {
-      const newStoreRef = doc(collection(db, 'stores'));
-      
+        const customersColRef = collection(db, 'customers');
+        const newCustomerRef = doc(customersColRef);
       await runTransaction(db, async (transaction) => {
-        // Since this is a new store, a customer record linked to it for the owner cannot exist yet.
-        // We can safely write both documents without a prior read.
         
-        // 1. Define store data to write
         const storeData: Omit<Store, 'id' | 'createdAt'> & { createdAt: any } = {
             name: storeName.trim(),
             ownerId: user.uid,
@@ -327,8 +327,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
             createdAt: serverTimestamp(),
         };
 
-        // 2. Define customer data for the owner
-        const newCustomerRef = doc(collection(db, 'customers'));
         const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string } = {
           name: actualUsername,
           phone: '',
@@ -338,7 +336,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
           createdAt: serverTimestamp(),
         };
         
-        // 3. Perform all writes
         transaction.set(newStoreRef, storeData);
         transaction.set(newCustomerRef, customerData);
       });
@@ -512,32 +509,29 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       if (storeToJoin.memberIds.includes(user.uid)) {
         await setActiveStore(storeToJoin); router.push('/'); return true;
       }
+
+      const customersColRef = collection(db, 'customers');
+      const customerQuery = query(customersColRef, where('linkedUserId', '==', user.uid), where('storeId', '==', storeToJoin.id));
+      const customerSnapshot = await getDocs(customerQuery);
+      const customerExists = !customerSnapshot.empty;
       
       await runTransaction(db, async (transaction) => {
         const storeRef = doc(db, "stores", storeToJoin.id);
 
-        // --- All reads first ---
         const storeSnap = await transaction.get(storeRef);
         if (!storeSnap.exists()) throw new Error("المتجر لم يعد موجودًا.");
         
-        const customersColRef = collection(db, 'customers');
-        const customerQuery = query(customersColRef, where('linkedUserId', '==', user.uid), where('storeId', '==', storeToJoin.id));
-        const customerSnapshot = await transaction.get(customerQuery);
-
-        // --- All writes next ---
         const currentStoreData = storeSnap.data() as Store;
         const updatedMemberUsernames = { ...(currentStoreData.memberUsernames || {}), [user.uid]: actualUsername };
         const updatedMemberRoles = { ...(currentStoreData.memberRoles || {}), [user.uid]: 'client' as UserRole };
 
-        // 1. Update store
         transaction.update(storeRef, {
             memberIds: arrayUnion(user.uid),
             memberUsernames: updatedMemberUsernames,
             memberRoles: updatedMemberRoles,
         });
 
-        // 2. Create customer if not exists
-        if (customerSnapshot.empty) {
+        if (!customerExists) {
             const newCustomerRef = doc(collection(db, 'customers'));
             const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string } = {
                 name: actualUsername,
@@ -584,3 +578,6 @@ export const useAuth = () => {
   if (context === undefined) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };
+
+    
+    
