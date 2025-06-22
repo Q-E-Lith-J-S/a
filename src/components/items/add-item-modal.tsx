@@ -7,13 +7,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { ItemFormData } from '@/types'; // Corrected type import
+import type { ItemFormData } from '@/types'; 
 import { useToast } from '@/hooks/use-toast';
 
 interface AddItemModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAddItem: (item: ItemFormData) => void; // Corrected type
+  onAddItem: (item: ItemFormData) => void; 
 }
 
 export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModalProps) {
@@ -37,12 +37,12 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
       return;
     }
 
-    const itemPayload: ItemFormData = { // Corrected type
+    const itemPayload: ItemFormData = { 
       name,
       purchasePrice: parseFloat(purchasePrice),
       clientSalePrice: parseFloat(clientSalePrice),
       customerSalePrice: parseFloat(customerSalePrice),
-      quantityInStock: 0, // Default quantity for a new item definition
+      quantityInStock: 0,
     };
 
     if (imageUrl) {
@@ -57,8 +57,6 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
 
     onAddItem(itemPayload);
     
-    // Removed success toast
-    // Reset form and close
     setName('');
     setPurchasePrice('');
     setClientSalePrice('');

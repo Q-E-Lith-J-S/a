@@ -1,9 +1,8 @@
-
 'use client';
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Item, ItemPatchData, ItemFormData } from '@/types'; // ItemFormData
+import type { Item, ItemPatchData, ItemFormData } from '@/types';
 import ItemCard from './item-card';
 import AddItemModal from './add-item-modal';
 import PurchaseItemModal from './purchase-item-modal';
@@ -17,7 +16,7 @@ import { Plus, PackageOpen, Search, XCircle } from 'lucide-react';
 
 interface ItemsTabContentProps {
   items: Item[];
-  onAddItem: (itemData: ItemFormData) => void; // Corrected type
+  onAddItem: (itemData: ItemFormData) => void; 
   onPurchaseItem: (item: Item, quantity: number) => void;
   onEditItem: (itemId: string, itemData: ItemPatchData) => void;
   onDeleteItem: (itemId: string) => void;

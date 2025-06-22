@@ -74,7 +74,6 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
     if (name.trim() !== customerToEdit.name) patchData.name = name.trim();
     if (phone.trim() !== customerToEdit.phone) patchData.phone = phone.trim();
     
-    // Handle optional fields correctly: update if changed, set to undefined if cleared and was previously set
     if ((address.trim() || undefined) !== (customerToEdit.address || undefined)) patchData.address = address.trim() || undefined;
     if (status !== customerToEdit.status) patchData.status = status;
     if ((deliveryType || undefined) !== (customerToEdit.deliveryType || undefined)) patchData.deliveryType = deliveryType || undefined;
@@ -82,13 +81,11 @@ export default function EditCustomerModal({ isOpen, onClose, customerToEdit, onE
 
 
     if (Object.keys(patchData).length === 0) {
-      // Removed info toast for "No changes"
       onClose();
       return;
     }
     
     onEditCustomer(customerToEdit.id, patchData);
-    // Removed success toast
     onClose();
   };
 

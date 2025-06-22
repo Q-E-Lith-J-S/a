@@ -70,7 +70,6 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
     if (region.trim()) customerPayload.region = region.trim();
     
     onAddCustomer(customerPayload);
-    // Success toast removed
     onClose();
   };
 

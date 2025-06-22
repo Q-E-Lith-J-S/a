@@ -2,7 +2,7 @@
 
 import type React from 'react';
 import { useState, type FormEvent, useEffect, useCallback, useMemo } from 'react';
-import type { Order, OrderItem, Item, OrderEditFormData, Customer, CustomerTransactionStatus } from '@/types'; 
+import type { Order, OrderItem, Item, OrderEditFormData, Customer, CustomerTransactionStatus, UserRole } from '@/types'; 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 
 
 interface EditOrderModalProps {
@@ -37,27 +38,23 @@ const endBuyerOrderStatuses: CustomerTransactionStatus[] = ['قيد المعال
 
 export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, inventoryItems, customers }: EditOrderModalProps) {
   const { toast } = useToast();
+  const { currentUserRole, activeUserCustomerId } = useAuth();
   
-  // Final Buyer State
   const [finalBuyerNameInput, setFinalBuyerNameInput] = useState(''); 
   const [finalBuyerPhoneInput, setFinalBuyerPhoneInput] = useState(''); 
   const [finalBuyerAddressInput, setFinalBuyerAddressInput] = useState('');
 
-  // Sale Channel and Intermediary Client State
   const [saleChannel, setSaleChannel] = useState<'client' | 'customer'>('customer');
   const [selectedClientId, setSelectedClientId] = useState<string | undefined>(undefined);
   const [intermediaryClientNameInput, setIntermediaryClientNameInput] = useState('');
   const [intermediaryClientPhoneInput, setIntermediaryClientPhoneInput] = useState('');
   
-  // Intermediary Resale State
   const [isIntermediarySale, setIsIntermediarySale] = useState(false);
   const [intermediaryResalePriceInput, setIntermediaryResalePriceInput] = useState('');
   const [intermediaryDeliveryFeeInput, setIntermediaryDeliveryFeeInput] = useState('');
   const [intermediaryOrderStatusInput, setIntermediaryOrderStatusInput] = useState<CustomerTransactionStatus>('قيد المعالجة');
   const [calculatedIntermediaryProfit, setCalculatedIntermediaryProfit] = useState(0);
 
-
-  // Order Items and Pricing State
   const [notes, setNotes] = useState('');
   const [discountAmountInput, setDiscountAmountInput] = useState('0');
   const [editedItems, setEditedItems] = useState<EditableOrderItem[]>([]);
@@ -65,7 +62,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
   const [manualTotalSalePriceInput, setManualTotalSalePriceInput] = useState(''); 
 
-  // Combobox and Custom Product States
   const [showCustomProductFormEdit, setShowCustomProductFormEdit] = useState(false);
   const [customProductNameEdit, setCustomProductNameEdit] = useState('');
   const [customProductPurchasePriceEdit, setCustomProductPurchasePriceEdit] = useState('');
@@ -172,11 +168,15 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const handleAddProductToOrderEdit = (itemId: string) => {
     const itemToAdd = inventoryItems.find(item => item.id === itemId);
     if (itemToAdd && !editedItems.some(p => p.itemId === itemId && !p.isCustom) && itemToAdd.quantityInStock > 0) {
+      let priceForThisChannel = itemToAdd.customerSalePrice;
+       if (saleChannel === 'client') {
+          priceForThisChannel = (currentUserRole === 'client') ? itemToAdd.customerSalePrice : itemToAdd.clientSalePrice;
+      }
       setEditedItems(prev => [...prev, {
         itemId: itemToAdd.id,
         itemName: itemToAdd.name,
         quantity: 1,
-        priceAtSale: saleChannel === 'client' ? itemToAdd.clientSalePrice : itemToAdd.customerSalePrice,
+        priceAtSale: priceForThisChannel,
         purchasePriceAtSale: itemToAdd.purchasePrice,
         imageUrl: itemToAdd.imageUrl,
         isCustom: false,
@@ -247,7 +247,11 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         if (p.isCustom || !p.itemId) return p; 
         const inventoryItem = inventoryItems.find(item => item.id === p.itemId);
         if (inventoryItem) {
-            return { ...p, priceAtSale: value === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice };
+          let newPrice = value === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
+            if (currentUserRole === 'client' && value === 'client') {
+              newPrice = inventoryItem.customerSalePrice;
+            }
+            return { ...p, priceAtSale: newPrice };
         }
         return p;
     }));
@@ -341,15 +345,24 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         const stockAvailableForAdding = item.quantityInStock + currentOrderQtyForItem - (itemInOrder?.quantity || 0);
         return (!itemInOrder || itemInOrder.quantity === 0 || stockAvailableForAdding > 0) && item.quantityInStock > 0 ;
       })
-      .map(item => ({
-          value: item.id,
-          label: `${item.name} (متوفر: ${item.quantityInStock}) (سعر ${saleChannel === 'client' ? 'العميل' : 'الزبون'}: ${saleChannel === 'client' ? item.clientSalePrice.toLocaleString() : item.customerSalePrice.toLocaleString()} د.ع)`
-      }));
-  }, [inventoryItems, editedItems, saleChannel]);
+      .map(item => {
+        let priceForThisChannel = item.customerSalePrice;
+        if (saleChannel === 'client') {
+            priceForThisChannel = (currentUserRole === 'client') ? item.customerSalePrice : item.clientSalePrice;
+        }
+        return {
+            value: item.id,
+            label: `${item.name} (متوفر: ${item.quantityInStock}) (سعر: ${priceForThisChannel.toLocaleString()} د.ع)`
+        }
+      });
+  }, [inventoryItems, editedItems, saleChannel, currentUserRole]);
 
   const availableClientsForComboboxEdit = useMemo(() => { 
-    return customers.map(cust => ({ value: cust.id, label: `${cust.name} (${cust.phone})` }));
+    return customers.map(cust => ({ value: cust.id, label: `${cust.name} (${cust.phone || 'لا يوجد هاتف'})` }));
   }, [customers]);
+
+  const canChangeSaleChannel = currentUserRole === 'owner' || currentUserRole === 'admin';
+  const showResellCheckbox = currentUserRole === 'assistant' || currentUserRole === 'admin' || currentUserRole === 'owner';
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
@@ -379,16 +392,18 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                 </div>
             </div>
 
-             <div>
-                <Label htmlFor="edit-saleChannel">جهة البيع (لتسعير المنتجات) <span className="text-red-500">*</span></Label>
-                <Select dir="rtl" value={saleChannel} onValueChange={handleSaleChannelChangeEdit}>
-                <SelectTrigger id="edit-saleChannel"><SelectValue placeholder="اختر جهة البيع" /></SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="customer">زبون مباشر (سعر الزبون)</SelectItem>
-                    <SelectItem value="client">عميل وسيط (سعر العميل)</SelectItem>
-                </SelectContent>
-                </Select>
-            </div>
+            {canChangeSaleChannel && (
+                <div>
+                    <Label htmlFor="edit-saleChannel">جهة البيع (لتسعير المنتجات) <span className="text-red-500">*</span></Label>
+                    <Select dir="rtl" value={saleChannel} onValueChange={handleSaleChannelChangeEdit}>
+                    <SelectTrigger id="edit-saleChannel"><SelectValue placeholder="اختر جهة البيع" /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="customer">زبون مباشر (سعر الزبون)</SelectItem>
+                        <SelectItem value="client">عميل وسيط (سعر العميل)</SelectItem>
+                    </SelectContent>
+                    </Select>
+                </div>
+            )}
             
             {saleChannel === 'client' && (
                 <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-3">
@@ -397,7 +412,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                         <Label htmlFor="client-combobox-edit">اختيار عميل وسيط مسجل</Label>
                         <Popover open={clientComboboxOpenEdit} onOpenChange={setClientComboboxOpenEdit}>
                         <PopoverTrigger asChild>
-                            <Button id="client-combobox-edit" variant="outline" role="combobox" aria-expanded={clientComboboxOpenEdit} className="w-full justify-between">
+                            <Button id="client-combobox-edit" variant="outline" role="combobox" aria-expanded={clientComboboxOpenEdit} className="w-full justify-between" disabled={!canChangeSaleChannel}>
                             {selectedClientId && availableClientsForComboboxEdit.find(c => c.value === selectedClientId)
                                 ? availableClientsForComboboxEdit.find(c => c.value === selectedClientId)?.label 
                                 : (intermediaryClientNameInput ? `${intermediaryClientNameInput} (مدخل يدويًا)` : "اختر عميلاً وسيطًا أو أدخل بياناته أدناه...")}
@@ -423,22 +438,24 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                     </div>
                     <div>
                         <Label htmlFor="edit-intermediaryClientName">اسم العميل الوسيط (محدد أو يدوي)</Label>
-                        <Input id="edit-intermediaryClientName" value={intermediaryClientNameInput} onChange={(e) => { setIntermediaryClientNameInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} />
+                        <Input id="edit-intermediaryClientName" value={intermediaryClientNameInput} onChange={(e) => { setIntermediaryClientNameInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} disabled={!canChangeSaleChannel}/>
                     </div>
                     <div>
                         <Label htmlFor="edit-intermediaryClientPhone">هاتف العميل الوسيط</Label>
-                        <Input id="edit-intermediaryClientPhone" type="tel" value={intermediaryClientPhoneInput} onChange={(e) => { setIntermediaryClientPhoneInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} placeholder="مثال: 07xxxxxxxxx"/>
+                        <Input id="edit-intermediaryClientPhone" type="tel" value={intermediaryClientPhoneInput} onChange={(e) => { setIntermediaryClientPhoneInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} placeholder="مثال: 07xxxxxxxxx" disabled={!canChangeSaleChannel}/>
                     </div>
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse pt-2">
-                        <Checkbox
-                            id="edit-isIntermediarySale"
-                            checked={isIntermediarySale}
-                            onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))}
-                        />
-                        <Label htmlFor="edit-isIntermediarySale" className="text-sm font-medium">
-                            هل هذا العميل الوسيط سيقوم بإعادة بيع هذا الطلب للمستلم النهائي؟
-                        </Label>
-                    </div>
+                    {showResellCheckbox && (
+                        <div className="flex items-center space-x-2 rtl:space-x-reverse pt-2">
+                            <Checkbox
+                                id="edit-isIntermediarySale"
+                                checked={isIntermediarySale}
+                                onCheckedChange={(checked) => setIsIntermediarySale(Boolean(checked))}
+                            />
+                            <Label htmlFor="edit-isIntermediarySale" className="text-sm font-medium">
+                                هل هذا العميل الوسيط سيقوم بإعادة بيع هذا الطلب للمستلم النهائي؟
+                            </Label>
+                        </div>
+                    )}
                     {isIntermediarySale && (
                         <div className="p-3 mt-2 border rounded-md bg-blue-50 space-y-2">
                             <h5 className="text-sm font-semibold text-blue-700">تفاصيل إعادة بيع الوسيط:</h5>

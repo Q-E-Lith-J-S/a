@@ -43,7 +43,7 @@ export type CustomerTransactionStatus = 'قيد المعالجة' | 'تم الت
 export interface Order {
   id: string; 
   storeId: string;
-  orderPlacerUserId: string; // ID of the user who placed the order
+  orderPlacerUserId: string; 
 
   finalBuyerName: string; 
   finalBuyerPhone?: string;
@@ -96,34 +96,25 @@ export interface OrderEditFormData {
 export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers'; 
 
 export interface StoreMemberPermissions {
-  // View permissions
   canViewOverview: boolean;
   canViewItems: boolean;
   canViewInventory: boolean;
   canViewSales: boolean;
   canViewCustomersTab: boolean;
-
-  // Item related
   canAddItems: boolean;
   canEditItems: boolean;
   canDeleteItems: boolean;
   canSeePurchasePrices: boolean;
-
-  // Customer related
   canAddCustomers: boolean;
   canEditCustomers: boolean;
   canDeleteCustomers: boolean;
-  
-  // Order related
-  canEditAllOrders: boolean; // Can edit orders not placed by them
-  canDeleteAllOrders: boolean; // Can delete orders not placed by them
-  canChangeOrderStatusForAll: boolean; // Can change status of orders not placed by them
-
-  // Store management
-  canManageStoreSettings: boolean; // e.g., edit store name
-  canManageMembers: boolean; // Add/remove members
-  canAssignRoles: boolean; // Change other users' roles
-  canTransferOwnership: boolean; // Owner only
+  canEditAllOrders: boolean;
+  canDeleteAllOrders: boolean;
+  canChangeOrderStatusForAll: boolean;
+  canManageStoreSettings: boolean;
+  canManageMembers: boolean;
+  canAssignRoles: boolean;
+  canTransferOwnership: boolean;
   canSeeJoinCode: boolean;
 }
 
@@ -133,8 +124,8 @@ export interface Store {
   ownerId: string;
   memberIds: string[]; 
   memberUsernames?: { [userId: string]: string }; 
-  memberRoles?: { [userId: string]: UserRole }; // Changed to optional for backward compatibility during transitions
-  memberPermissions?: { // Kept for potential future fine-grained overrides, but role is primary
+  memberRoles?: { [userId: string]: UserRole }; 
+  memberPermissions?: { 
     [userId: string]: Partial<StoreMemberPermissions>; 
   };
   createdAt: string; 
@@ -144,13 +135,13 @@ export interface Store {
 export interface Customer {
   id: string; 
   storeId: string;
-  name: string; // Can be username if linked
+  name: string; 
   phone: string;
   address?: string;
   status: string; 
   deliveryType?: string; 
   region?: string; 
-  linkedUserId?: string; // ID of the Firebase user this customer record is linked to
+  linkedUserId?: string; 
   createdAt: string; 
   updatedAt?: string; 
   lastTransactionDate?: string; 
