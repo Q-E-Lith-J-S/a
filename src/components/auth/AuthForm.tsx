@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
 interface AuthFormProps {
   mode: 'login' | 'signup';
@@ -23,6 +24,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { loginWithEmail, signupWithEmail } = useAuth();
+  const { toast } = useToast();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -32,8 +34,21 @@ export default function AuthForm({ mode }: AuthFormProps) {
     if (mode === 'login') {
       await loginWithEmail(dummyEmail, password);
     } else {
+      if (password.length < 6) {
+        toast({
+          title: "كلمة المرور ضعيفة",
+          description: "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.",
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        return;
+      }
       if (password !== confirmPassword) {
-        alert("كلمتا المرور غير متطابقتين!");
+        toast({
+          title: "خطأ",
+          description: "كلمتا المرور غير متطابقتين!",
+          variant: "destructive",
+        });
         setIsLoading(false);
         return;
       }
