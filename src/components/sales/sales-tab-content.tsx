@@ -1,8 +1,9 @@
+
 'use client';
 
 import type React from 'react';
 import { useState, useMemo } from 'react';
-import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, Item, OrderEditFormData, Customer, StoreMemberPermissions } from '@/types';
+import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, Item, OrderEditFormData, Customer, StoreMemberPermissions, UserRole } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
 import EditOrderModal from './edit-order-modal';
@@ -26,8 +27,9 @@ interface SalesTabContentProps {
   onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => void;
   onDeleteOrder: (orderId: string) => void;
   onEditOrder: (orderId: string, formData: OrderEditFormData) => void;
-  currentUserPermissions: StoreMemberPermissions | null; // Added
-  currentUserId: string | null; // Added
+  currentUserPermissions: StoreMemberPermissions | null;
+  currentUserId: string | null;
+  currentUserRole: UserRole | null;
 }
 
 const statusTextMap: Record<OrderStatus, string> = { pending: 'قيد التوصيل', delivered: 'واصل', returned: 'راجع' };
@@ -37,7 +39,7 @@ const filterableDivisionStatusTextMap: Record<FilterableDivisionStatus, string> 
 
 export default function SalesTabContent({
   orders, inventoryItems, customers, onUpdateOrderStatus, onUpdateOrderDivisionStatus, onDeleteOrder, onEditOrder,
-  currentUserPermissions, currentUserId // Destructure new props
+  currentUserPermissions, currentUserId, currentUserRole
 }: SalesTabContentProps) {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
@@ -58,15 +60,11 @@ export default function SalesTabContent({
 
   const handleOpenDetailsModal = (order: Order) => { setSelectedOrderForDetails(order); setIsDetailsModalOpen(true); };
   const handleOpenEditModal = (order: Order) => { 
-    if (!currentUserPermissions) return;
-    const canEdit = currentUserPermissions.canEditAllOrders || (order.orderPlacerUserId === currentUserId);
-    if (!canEdit) return; // Optionally show a toast message
+    if (!currentUserPermissions?.canEditAllOrders) return;
     setSelectedOrderForEdit(order); setIsEditOrderModalOpen(true); 
   };
   const handleOpenDeleteOrderDialog = (order: Order) => {
-    if (!currentUserPermissions) return;
-    const canDelete = currentUserPermissions.canDeleteAllOrders || (order.orderPlacerUserId === currentUserId);
-    if (!canDelete) return; // Optionally show a toast message
+    if (!currentUserPermissions?.canDeleteAllOrders) return;
     setOrderToDelete(order); setIsConfirmDeleteOrderDialogOpen(true); 
   };
   const confirmDeleteOrder = () => { if (orderToDelete) onDeleteOrder(orderToDelete.id); };
@@ -124,7 +122,7 @@ export default function SalesTabContent({
       <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
         <h2 className="text-3xl font-bold">المبيعات والإحصائيات</h2>
         <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
-            <PopoverTrigger asChild><Button variant="outline" className="mt-4 sm:mt-0"><Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`}</Button></PopoverTrigger>
+            <PopoverTrigger asChild><Button variant="outline" className="mt-4 sm:mt-0"><Search className="ms-2 h-4 w-4" />بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`}</Button></PopoverTrigger>
             <PopoverContent className="w-96" align="end">
               <div className="grid gap-4">
                 <div className="space-y-2"><h4 className="font-medium">بحث وفلترة الطلبات</h4><p className="text-sm text-muted-foreground">استخدم الحقول أدناه.</p></div>
@@ -133,11 +131,11 @@ export default function SalesTabContent({
                   <div><Label htmlFor="phoneSearchFilterSales">بحث بالهاتف</Label><Input id="phoneSearchFilterSales" type="tel" value={phoneSearchInput} onChange={(e) => setPhoneSearchInput(e.target.value)} /></div>
                   <div><Label htmlFor="orderIdSearchFilterSales">معرف الطلب</Label><Input id="orderIdSearchFilterSales" value={orderIdSearch} onChange={(e) => setOrderIdSearch(e.target.value)} /></div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div> <Label htmlFor="dateFromFilterSales">من تاريخ</Label> <Popover><PopoverTrigger asChild><Button id="dateFromFilterSales" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" /> {dateFrom ? format(dateFrom, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover> </div>
-                    <div> <Label htmlFor="dateToFilterSales">إلى تاريخ</Label> <Popover><PopoverTrigger asChild><Button id="dateToFilterSales" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" /> {dateTo ? format(dateTo, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover> </div>
+                    <div><Label htmlFor="dateFromFilterSales">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterSales" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
+                    <div><Label htmlFor="dateToFilterSales">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterSales" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
                   </div>
-                  <div><Label htmlFor="deliveryFilterSelectPopSales">حالة التوصيل</Label> <Select dir="rtl" value={deliveryFilter} onValueChange={(v: FilterableOrderStatus) => setDeliveryFilter(v)}><SelectTrigger id="deliveryFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
-                  <div><Label htmlFor="divisionFilterSelectPopSales">حالة التقسيم</Label> <Select dir="rtl" value={divisionFilter} onValueChange={(v: FilterableDivisionStatus) => setDivisionFilter(v)}><SelectTrigger id="divisionFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableDivisionStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
+                  <div><Label htmlFor="deliveryFilterSelectPopSales">حالة التوصيل</Label><Select dir="rtl" value={deliveryFilter} onValueChange={(v: FilterableOrderStatus) => setDeliveryFilter(v)}><SelectTrigger id="deliveryFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
+                  <div><Label htmlFor="divisionFilterSelectPopSales">حالة التقسيم</Label><Select dir="rtl" value={divisionFilter} onValueChange={(v: FilterableDivisionStatus) => setDivisionFilter(v)}><SelectTrigger id="divisionFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableDivisionStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
                   <Button onClick={() => clearAllFilters(true)} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
                 </div>
               </div>
@@ -146,7 +144,7 @@ export default function SalesTabContent({
       </div>
       <SalesDashboardStats orders={orders} onStatCardClick={handleStatCardClick} />
       <div className="flex flex-col sm:flex-row justify-between items-center my-6">
-        <h3 className="text-2xl font-bold flex items-center"> <Filter className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات {activeFilterCount > 0 && <Badge variant="secondary" className="mr-2 text-xs"> {getActiveFilterDisplayNames()} ({displayedOrders.length}) </Badge>}</h3>
+        <h3 className="text-2xl font-bold flex items-center"> <Filter className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات {activeFilterCount > 0 && <Badge variant="secondary" className="mr-2 text-xs">{getActiveFilterDisplayNames()} ({displayedOrders.length})</Badge>}</h3>
       </div>
       {displayedOrders.length > 0 ? (
         <div className="overflow-x-auto rounded-lg shadow-md border">
@@ -154,21 +152,25 @@ export default function SalesTabContent({
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead>المستلم النهائي</TableHead><TableHead>جهة البيع / الوسيط</TableHead>
-                <TableHead>الإجمالي</TableHead><TableHead>الربح</TableHead><TableHead>التاريخ</TableHead>
+                <TableHead>الإجمالي</TableHead>
+                {currentUserRole !== 'client' && <TableHead>الربح</TableHead>}
+                <TableHead>التاريخ</TableHead>
                 <TableHead>التوصيل</TableHead><TableHead>التقسيم</TableHead><TableHead className="text-center">إجراءات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {displayedOrders.map((order) => {
-                  const canModifyThisOrder = currentUserPermissions && (currentUserPermissions.canEditAllOrders || order.orderPlacerUserId === currentUserId);
-                  const canDeleteThisOrder = currentUserPermissions && (currentUserPermissions.canDeleteAllOrders || order.orderPlacerUserId === currentUserId);
-                  const canChangeThisOrderStatus = currentUserPermissions && (currentUserPermissions.canChangeOrderStatusForAll || order.orderPlacerUserId === currentUserId);
+                  const canModifyThisOrder = currentUserPermissions?.canEditAllOrders;
+                  const canDeleteThisOrder = currentUserPermissions?.canDeleteAllOrders;
+                  const canChangeThisOrderStatus = currentUserPermissions?.canChangeOrderStatusForAll;
                 return (
                 <TableRow key={order.id} className="hover:bg-muted/50">
                   <TableCell>{order.finalBuyerName}</TableCell>
                   <TableCell>{order.saleChannel === 'client' ? `وسيط: ${order.recipientName || '-'}` : 'زبون مباشر'}</TableCell>
                   <TableCell>{order.totalSalePrice.toLocaleString()} د.ع</TableCell>
-                  <TableCell className={`font-semibold ${order.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>{order.totalProfit.toLocaleString()} د.ع</TableCell>
+                  {currentUserRole !== 'client' && (
+                    <TableCell className={`font-semibold ${order.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>{order.totalProfit.toLocaleString()} د.ع</TableCell>
+                  )}
                   <TableCell>{new Date(order.createdAt).toLocaleString('ar-EG')}</TableCell>
                   <TableCell>
                     <Select dir="rtl" value={order.deliveryStatus} onValueChange={(s: OrderStatus) => onUpdateOrderStatus(order.id, s)} disabled={!canChangeThisOrderStatus}>

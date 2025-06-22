@@ -1,3 +1,4 @@
+
 'use client';
 import React from 'react';
 import Link from 'next/link';
@@ -14,7 +15,6 @@ interface DashboardHeaderProps {
   currentUserPermissions: StoreMemberPermissions | null;
 }
 
-// Mapping TabKey to the specific permission flag required to view it
 const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, permissionFlag: keyof StoreMemberPermissions }[] = [
   { value: 'overview', label: 'نظرة عامة', icon: LayoutDashboard, permissionFlag: 'canViewOverview' },
   { value: 'items', label: 'العناصر', icon: PackageOpen, permissionFlag: 'canViewItems' },
@@ -60,7 +60,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
       </div>
       {visibleTabs.length > 0 && (
         <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-          <TabsList className="h-auto w-full justify-start rounded-lg bg-black bg-opacity-20 p-1 overflow-x-auto">
+          <TabsList className="h-auto w-full justify-start rounded-lg bg-black bg-opacity-20 p-1 flex overflow-x-auto">
             {visibleTabs.map(tabConfig => (
                 <TabsTrigger 
                   key={tabConfig.value} 

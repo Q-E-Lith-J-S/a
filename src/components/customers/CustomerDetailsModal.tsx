@@ -140,7 +140,7 @@ export default function CustomerDetailsModal({
                 <CardHeader className="pb-2">
                     <CardTitle className="text-md font-semibold flex items-center text-primary">
                         <TrendingUp className="ms-2 h-5 w-5"/>
-                        ملخص الإحصائيات من المعاملات المالية
+                        ملخص الإحصائيات من المعاملات المالية (النظام القديم)
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="text-sm space-y-1">
@@ -155,7 +155,7 @@ export default function CustomerDetailsModal({
                 <CardHeader className="pb-2">
                     <CardTitle className="text-md font-semibold flex items-center text-primary">
                         <ShoppingCart className="ms-2 h-5 w-5"/>
-                        ملخص الإحصائيات من الطلبات كعميل وسيط
+                        ملخص الإحصائيات من الطلبات كعميل وسيط (النظام الجديد)
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="text-sm space-y-1">
@@ -174,7 +174,7 @@ export default function CustomerDetailsModal({
 
   const renderTransactions = () => {
     if (transactions.length === 0) {
-      return <p className="text-muted-foreground text-center py-4">لا توجد معاملات مالية مسجلة لهذا العميل.</p>;
+      return <p className="text-muted-foreground text-center py-4">لا توجد معاملات مالية (نظام قديم) مسجلة لهذا العميل.</p>;
     }
     return (
       <div className="max-h-60 overflow-y-auto border rounded-md">
@@ -212,7 +212,7 @@ export default function CustomerDetailsModal({
 
   const renderOrdersAsClient = () => {
     if (ordersAsClient.length === 0) {
-      return <p className="text-muted-foreground text-center py-4">لا توجد طلبات مسجلة لهذا العميل كوسيط.</p>;
+      return <p className="text-muted-foreground text-center py-4">لا توجد طلبات (نظام جديد) مسجلة لهذا العميل كوسيط.</p>;
     }
     return (
       <div className="max-h-60 overflow-y-auto border rounded-md">
@@ -250,7 +250,7 @@ export default function CustomerDetailsModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
-      <DialogContent className="sm:max-w-4xl max-h-[90vh]"> {/* Increased width */}
+      <DialogContent className="sm:max-w-4xl max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">
             تفاصيل العميل: {isLoading ? 'جاري التحميل...' : customer?.name}
@@ -272,7 +272,7 @@ export default function CustomerDetailsModal({
               
               <div>
                 <h3 className="text-lg font-semibold mb-2 text-primary flex items-center">
-                    <FileText className="ms-2 h-5 w-5"/> المعاملات المالية المسجلة
+                    <FileText className="ms-2 h-5 w-5"/> المعاملات المالية المسجلة (النظام القديم)
                 </h3>
                 {renderTransactions()}
               </div>
@@ -281,7 +281,7 @@ export default function CustomerDetailsModal({
 
               <div>
                 <h3 className="text-lg font-semibold mb-2 text-primary flex items-center">
-                    <Package className="ms-2 h-5 w-5"/> الطلبات كعميل وسيط
+                    <Package className="ms-2 h-5 w-5"/> الطلبات كعميل وسيط (النظام الجديد)
                 </h3>
                 {renderOrdersAsClient()}
               </div>
@@ -297,4 +297,3 @@ export default function CustomerDetailsModal({
     </Dialog>
   );
 }
-

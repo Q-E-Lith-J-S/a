@@ -109,7 +109,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       toast({ title: "🔴 فشل فادح في تحميل الطلبات!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     });
     return () => unsubscribeOrders();
-  }, [isMounted, activeStore.id, toast, currentUserPermissions, currentUserRole, user]);
+  }, [isMounted, activeStore.id, toast, currentUserPermissions]);
 
   useEffect(() => {
     if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewCustomersTab || currentUserPermissions?.canViewOverview)) return; 
@@ -358,7 +358,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
       toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" }); return;
     }
     
-    const canChangeThisOrderStatus = currentUserPermissions?.canChangeOrderStatusForAll || orderToUpdate.orderPlacerUserId === user.uid;
+    const canChangeThisOrderStatus = currentUserPermissions?.canChangeOrderStatusForAll;
     if (!canChangeThisOrderStatus) {
         toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة هذا الطلب.", variant: "destructive" }); return;
     }
@@ -414,7 +414,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
      if (!orderToEdit) {
       toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" }); return;
     }
-    const canEditThisOrder = currentUserPermissions?.canEditAllOrders || orderToEdit.orderPlacerUserId === user.uid;
+    const canEditThisOrder = currentUserPermissions?.canEditAllOrders;
     if (!canEditThisOrder) {
         toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتعديل هذا الطلب.", variant: "destructive" }); return;
     }
@@ -539,7 +539,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (!activeStore.id || !user) return;
     const orderToUpdate = orders.find(o => o.id === orderId && o.storeId === activeStore.id);
     if (!orderToUpdate) { toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return; }
-    const canChangeThisOrder = currentUserPermissions?.canEditAllOrders || orderToUpdate.orderPlacerUserId === user.uid;
+    const canChangeThisOrder = currentUserPermissions?.canEditAllOrders;
     if (!canChangeThisOrder) {
         toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة تقسيم هذا الطلب.", variant: "destructive" }); return;
     }
@@ -558,7 +558,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     const orderToDelete = orders.find(o => o.id === orderId && o.storeId === activeStore.id);
     if (!orderToDelete) { toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return; }
     
-    const canDeleteThisOrder = currentUserPermissions?.canDeleteAllOrders || orderToDelete.orderPlacerUserId === user.uid;
+    const canDeleteThisOrder = currentUserPermissions?.canDeleteAllOrders;
      if (!canDeleteThisOrder) {
         toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لحذف هذا الطلب.", variant: "destructive" }); return;
     }
@@ -624,8 +624,6 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     if (customerData.region !== undefined) {
       patchPayload.region = customerData.region.trim() === '' ? deleteField() : customerData.region.trim();
     }
-    // linkedUserId should not be directly editable here to prevent accidental unlinking/relinking by general edits.
-    // This should be managed by specific system processes if needed.
     try {
         if (Object.keys(patchPayload).length > 1) await updateDoc(customerRef, patchPayload);
     } catch (error) {
@@ -644,10 +642,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
          toast({ title: "خطأ", description: "لا يمكن حذف سجل العميل المرتبط بمالك المتجر.", variant: "destructive" });
          return;
     }
-    // Admins should not be able to delete customers linked to other users unless explicitly allowed by a more granular permission.
-    // For now, allow if canDeleteCustomers is true, but this could be refined.
     if (currentUserRole !== 'owner' && customerToDelete?.linkedUserId && customerToDelete.linkedUserId !== user?.uid) {
-         // Potentially block admin from deleting other users' linked customer records
     }
 
 
@@ -741,12 +736,11 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const inventoryItems = items; 
   const noAccessibleTabs = currentUserPermissions && Object.values(currentUserPermissions).every(p => p === false);
 
-  // Filter orders for 'client' role for SalesTab and OverviewTab
   const filteredOrders = useMemo(() => {
     if (currentUserRole === 'client' && activeUserCustomerId) {
         return orders.filter(o => o.selectedCustomerId === activeUserCustomerId);
     }
-    return orders; // Admins, owners, etc., see all orders
+    return orders;
   }, [orders, currentUserRole, activeUserCustomerId]);
 
 
@@ -794,6 +788,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 items={items}
                 orders={filteredOrders}
                 customers={customers} 
+                currentUserRole={currentUserRole}
               />
             </TabsContent>
           )}
@@ -837,6 +832,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 onEditOrder={handleEditOrder}
                 currentUserPermissions={currentUserPermissions}
                 currentUserId={user.uid}
+                currentUserRole={currentUserRole}
               />
             </TabsContent>
           )}
@@ -844,6 +840,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
             <TabsContent value="customers">
               <CustomersTabContent
                 customers={customers}
+                activeStore={activeStore}
                 onAddCustomer={handleAddCustomer}
                 onEditCustomer={handleEditCustomer}
                 onDeleteCustomer={handleDeleteCustomer}

@@ -22,7 +22,8 @@ interface AuthContextType {
   stores: Store[];
   loadingStores: boolean;
   activeStore: Store | null;
-  currentUserRole: UserRole | null; // Current user's role in activeStore
+  activeUserCustomerId: string | null;
+  currentUserRole: UserRole | null;
   currentUserPermissions: StoreMemberPermissions | null;
   setActiveStore: (store: Store | null) => void;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -32,7 +33,6 @@ interface AuthContextType {
   updateStoreName: (storeId: string, newName: string) => Promise<boolean>;
   deleteStore: (storeId: string) => Promise<boolean>;
   removeUserFromStore: (storeId: string, userIdToRemove: string) => Promise<boolean>;
-  updateMemberPermissions: (storeId: string, memberId: string, permissions: Partial<StoreMemberPermissions>) => Promise<boolean>; // Might be less used
   assignUserRole: (storeId: string, memberId: string, role: UserRole) => Promise<boolean>;
   transferStoreOwnership: (storeId: string, newOwnerId: string) => Promise<boolean>;
   leaveStore: (storeId: string) => Promise<boolean>;
@@ -54,7 +54,6 @@ const generateJoinCode = () => {
   return code;
 };
 
-// Default permissions for a new member (client role)
 const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): StoreMemberPermissions => {
   const allFalse: StoreMemberPermissions = {
     canViewOverview: false, canViewItems: false, canViewInventory: false, canViewSales: false, canViewCustomersTab: false,
@@ -65,24 +64,21 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
   };
 
   if (isOwner) {
-    return {
-      canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomersTab: true,
-      canAddItems: true, canEditItems: true, canDeleteItems: true, canSeePurchasePrices: true,
-      canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true,
-      canEditAllOrders: true, canDeleteAllOrders: true, canChangeOrderStatusForAll: true,
-      canManageStoreSettings: true, canManageMembers: true, canAssignRoles: true, canTransferOwnership: true, canSeeJoinCode: true,
-    };
+    return Object.keys(allFalse).reduce((acc, key) => {
+      acc[key as keyof StoreMemberPermissions] = true;
+      return acc;
+    }, {} as StoreMemberPermissions);
   }
 
   switch (role) {
-    case 'owner': // Should be caught by isOwner, but for completeness
+    case 'owner':
       return getBasePermissionsForRole('owner', true);
     case 'admin':
       return {
         ...allFalse,
         canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomersTab: true,
         canAddItems: true, canEditItems: true, canDeleteItems: true, canSeePurchasePrices: true,
-        canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true, // Cannot delete owner customer record
+        canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true,
         canEditAllOrders: true, canDeleteAllOrders: true, canChangeOrderStatusForAll: true,
         canManageStoreSettings: true, canManageMembers: true, canAssignRoles: true, canSeeJoinCode: true,
       };
@@ -90,18 +86,15 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
       return {
         ...allFalse,
         canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomersTab: true,
-        canAddItems: true, canEditItems: true, canSeePurchasePrices: true,
-        canAddCustomers: true, canEditCustomers: true,
-        canEditAllOrders: true, canChangeOrderStatusForAll: true, // Can edit orders, maybe change status
+        canAddItems: true, canEditItems: true, canDeleteItems: false, canSeePurchasePrices: true,
+        canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: false,
+        canEditAllOrders: true, canDeleteAllOrders: false, canChangeOrderStatusForAll: true,
       };
     case 'client':
       return {
         ...allFalse,
-        canViewOverview: true, // Will be filtered data
-        canViewItems: true, // To see item details for orders
-        canViewInventory: true, // To add orders
-        canViewSales: true, // Will be filtered data
-        // canSeePurchasePrices: false, // Explicitly false for clients in inventory view
+        canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true,
+        canSeePurchasePrices: false,
       };
     default:
       return allFalse;
@@ -115,6 +108,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const [stores, setStores] = useState<Store[]>([]);
   const [loadingStores, setLoadingStores] = useState(true);
   const [activeStore, setActiveStoreState] = useState<Store | null>(null);
+  const [activeUserCustomerId, setActiveUserCustomerId] = useState<string | null>(null);
   const [currentUserRole, setCurrentUserRole] = useState<UserRole | null>(null);
   const [currentUserPermissions, setCurrentUserPermissions] = useState<StoreMemberPermissions | null>(getBasePermissionsForRole('client'));
   
@@ -123,29 +117,32 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const { toast } = useToast();
 
   const deriveUserPermissions = useCallback((store: Store | null, currentUserId: string | null): StoreMemberPermissions => {
-    if (!store || !currentUserId) return getBasePermissionsForRole('client'); // Default to most restrictive
-    
-    const userRole = store.memberRoles?.[currentUserId] || 'client'; // Default to client if role not found
+    if (!store || !currentUserId) return getBasePermissionsForRole('client');
+    const userRole = store.memberRoles?.[currentUserId] || 'client';
     const isOwner = store.ownerId === currentUserId;
-    
-    // Start with base permissions for the role
-    let permissions = getBasePermissionsForRole(userRole, isOwner);
-
-    // Apply fine-grained overrides if they exist (though role-based is primary now)
-    const fineGrainedOverrides = store.memberPermissions?.[currentUserId];
-    if (fineGrainedOverrides) {
-      permissions = { ...permissions, ...fineGrainedOverrides };
-    }
-    
-    return permissions;
+    return getBasePermissionsForRole(userRole, isOwner);
   }, []);
 
+  const getCustomerIdForUser = useCallback(async (userId: string, storeId: string): Promise<string | null> => {
+    try {
+        const q = query(collection(db, 'customers'), where('linkedUserId', '==', userId), where('storeId', '==', storeId));
+        const querySnapshot = await getDocs(q);
+        if (!querySnapshot.empty) {
+            return querySnapshot.docs[0].id;
+        }
+        return null;
+    } catch (error) {
+        console.error("Error fetching customer ID for user:", error);
+        return null;
+    }
+  }, []);
 
   const fetchStoresForUser = useCallback(async (firebaseUser: FirebaseUser) => {
     if (!firebaseUser) {
       setStores([]);
       setLoadingStores(false);
       setActiveStoreState(null);
+      setActiveUserCustomerId(null);
       setCurrentUserRole(null);
       setCurrentUserPermissions(getBasePermissionsForRole('client'));
       return;
@@ -172,16 +169,23 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       }
       
       if (!currentActiveStore && userStores.length > 0) {
-         currentActiveStore = userStores[0]; // Default to first store if no active one or stored one is invalid
+         currentActiveStore = userStores[0];
       }
       
       setActiveStoreState(currentActiveStore);
       if(currentActiveStore) localStorage.setItem(ACTIVE_STORE_LS_KEY, currentActiveStore.id);
       else localStorage.removeItem(ACTIVE_STORE_LS_KEY);
       
-      const role = currentActiveStore?.memberRoles?.[firebaseUser.uid] || null;
+      const role = currentActiveStore?.memberRoles?.[firebaseUser.uid] || 'client';
       setCurrentUserRole(role);
       setCurrentUserPermissions(deriveUserPermissions(currentActiveStore, firebaseUser.uid));
+      
+      if(currentActiveStore) {
+        const customerId = await getCustomerIdForUser(firebaseUser.uid, currentActiveStore.id);
+        setActiveUserCustomerId(customerId);
+      } else {
+        setActiveUserCustomerId(null);
+      }
 
     } catch (error) {
       console.error("Error fetching stores:", error);
@@ -194,7 +198,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     } finally {
       setLoadingStores(false);
     }
-  }, [toast, deriveUserPermissions]);
+  }, [toast, deriveUserPermissions, getCustomerIdForUser]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -204,6 +208,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       } else {
         setStores([]);
         setActiveStoreState(null);
+        setActiveUserCustomerId(null);
         setCurrentUserRole(null);
         setCurrentUserPermissions(getBasePermissionsForRole('client'));
         localStorage.removeItem(ACTIVE_STORE_LS_KEY);
@@ -228,17 +233,20 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   }, [user, loading, pathname, router, stores, activeStore]);
 
-  const setActiveStore = (store: Store | null) => {
+  const setActiveStore = async (store: Store | null) => {
     setActiveStoreState(store);
     if (store && user) {
       localStorage.setItem(ACTIVE_STORE_LS_KEY, store.id);
-      const role = store.memberRoles?.[user.uid] || null;
+      const role = store.memberRoles?.[user.uid] || 'client';
       setCurrentUserRole(role);
       setCurrentUserPermissions(deriveUserPermissions(store, user.uid));
+      const customerId = await getCustomerIdForUser(user.uid, store.id);
+      setActiveUserCustomerId(customerId);
     } else {
       localStorage.removeItem(ACTIVE_STORE_LS_KEY);
       setCurrentUserRole(null);
       setCurrentUserPermissions(getBasePermissionsForRole('client'));
+      setActiveUserCustomerId(null);
     }
   };
   
@@ -291,42 +299,25 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       return userDocSnap.exists() ? userDocSnap.data()?.username || uid : uid; 
     } catch (error) { console.error("Error fetching username:", error); return uid; }
   };
-
-  const getCustomerIdForUser = async (userId: string, storeId: string): Promise<string | null> => {
-    try {
-        const q = query(collection(db, 'customers'), where('linkedUserId', '==', userId), where('storeId', '==', storeId));
-        const querySnapshot = await getDocs(q);
-        if (!querySnapshot.empty) {
-            return querySnapshot.docs[0].id;
-        }
-        return null;
-    } catch (error) {
-        console.error("Error fetching customer ID for user:", error);
-        toast({ title: "خطأ", description: "لم يتم العثور على سجل عميل مطابق للمستخدم.", variant: "destructive" });
-        return null;
-    }
-  };
   
   const createOrGetCustomerForUser = async (
     transaction: any, // Firestore Transaction
     userId: string,
     username: string,
-    storeId: string,
-    storeOwnerId: string
+    storeId: string
   ): Promise<string> => {
     const customersColRef = collection(db, 'customers');
     const q = query(customersColRef, where('linkedUserId', '==', userId), where('storeId', '==', storeId));
     const snapshot = await transaction.get(q);
 
     if (!snapshot.empty) {
-      return snapshot.docs[0].id; // Customer already exists
+      return snapshot.docs[0].id;
     } else {
-      // Create new customer
       const newCustomerRef = doc(collection(db, 'customers'));
-      const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string } = {
+      const customerData: Partial<CustomerFormData> & { storeId: string, linkedUserId: string, createdAt: any, status: string, name: string } = {
         name: username,
-        phone: '', // Users may not have phone numbers initially, or we may need a separate field
-        status: 'نشط', // Default status
+        phone: '',
+        status: 'نشط',
         storeId: storeId,
         linkedUserId: userId,
         createdAt: serverTimestamp(),
@@ -344,33 +335,29 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     setLoadingStores(true);
     const joinCode = generateJoinCode();
     try {
-      const newStoreRef = doc(collection(db, 'stores')); // Get ref first for transaction
+      const newStoreRef = doc(collection(db, 'stores'));
       
       await runTransaction(db, async (transaction) => {
-        // 1. Create the store document
         const storeData: Omit<Store, 'id' | 'createdAt'> & { createdAt: any } = {
             name: storeName.trim(),
             ownerId: user.uid,
             memberIds: [user.uid],
             memberUsernames: { [user.uid]: actualUsername },
             memberRoles: { [user.uid]: 'owner' },
-            // memberPermissions: { [user.uid]: getBasePermissionsForRole('owner', true) }, // Permissions derived by role
             joinCode: joinCode,
             createdAt: serverTimestamp(),
         };
         transaction.set(newStoreRef, storeData);
-
-        // 2. Create a customer record for the owner in this new store
-        await createOrGetCustomerForUser(transaction, user.uid, actualUsername, newStoreRef.id, user.uid);
+        await createOrGetCustomerForUser(transaction, user.uid, actualUsername, newStoreRef.id);
       });
 
       await refreshStores();
-      // Find the newly created store in the refreshed list to set it active
       const createdStore = stores.find(s => s.name === storeName.trim() && s.ownerId === user.uid && s.joinCode === joinCode) || 
                            (await getDoc(newStoreRef)).data() as Store | undefined;
       if (createdStore) {
-        setActiveStore({ ...createdStore, id: newStoreRef.id }); // Ensure ID is set
-        return { ...createdStore, id: newStoreRef.id };
+        const newStoreWithId = { ...createdStore, id: newStoreRef.id };
+        setActiveStore(newStoreWithId);
+        return newStoreWithId;
       }
       return null;
     } catch (error) {
@@ -406,10 +393,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       toast({ title: "غير مصرح به", description: "فقط مالك المتجر يمكنه حذفه.", variant: "destructive" }); return false;
     }
     try {
-      // Add deletion of related data (customers, items, orders for this store) in a batch
       const batch = writeBatch(db);
       batch.delete(doc(db, "stores", storeId));
-      // TODO: Query and delete all items, orders, customers related to this storeId
       await batch.commit();
       if (activeStore && activeStore.id === storeId) setActiveStore(null);
       await refreshStores(); return true;
@@ -438,7 +423,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         memberIds: arrayRemove(userIdToRemove),
         [`memberUsernames.${userIdToRemove}`]: deleteField(),
         [`memberRoles.${userIdToRemove}`]: deleteField(),
-        // [`memberPermissions.${userIdToRemove}`]: deleteField(), // Fine-grained permissions might be removed too
       };
       await updateDoc(storeRef, updates);
       await refreshStores(); return true;
@@ -499,11 +483,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
             [`memberRoles.${memberId}`]: role
         });
         await refreshStores();
-        // If active store and current user's role changed, update permissions
         if (activeStore && activeStore.id === storeId && memberId === user.uid) {
-            const updatedStore = stores.find(s => s.id === storeId) || await getDoc(storeRef).then(s => s.data() as Store);
+            const updatedStores = stores.map(s => s.id === storeId ? { ...s, memberRoles: { ...s.memberRoles, [memberId]: role } } : s);
+            const updatedStore = updatedStores.find(s => s.id === storeId);
             if(updatedStore) {
-                 setActiveStore(updatedStore); // This will re-trigger permission calculation
+                 await setActiveStore(updatedStore);
             }
         }
         return true;
@@ -515,20 +499,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   };
   
   const transferStoreOwnership = async (storeId: string, newOwnerId: string): Promise<boolean> => {
-    // Implementation is complex: check current owner, new owner exists as member,
-    // update ownerId, demote old owner role, promote new owner role, update customer records if necessary.
-    // For now, returning false.
     toast({ title: "ميزة قيد التطوير", description: "نقل ملكية المتجر سيتم إضافته لاحقًا.", variant: "default"});
     return false;
-  };
-
-
-  const updateMemberPermissions = async (storeId: string, memberId: string, permissionsToUpdate: Partial<StoreMemberPermissions>): Promise<boolean> => {
-    // This function might be less used now as roles are primary.
-    // It could be used for very specific overrides if needed.
-    // For now, let's assume roles are sufficient.
-    // toast({ title: "ملاحظة", description: "تحديث الصلاحيات الدقيقة يتم الآن بشكل أساسي عبر الأدوار.", variant: "default"});
-    return true;
   };
 
   const joinStoreByCode = async (joinCodeInput: string): Promise<boolean> => {
@@ -547,34 +519,33 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       const storeToJoin = { id: storeDoc.id, ...storeDoc.data() } as Store;
 
       if (storeToJoin.memberIds.includes(user.uid)) {
-        setActiveStore(storeToJoin); router.push('/'); return true;
+        await setActiveStore(storeToJoin); router.push('/'); return true;
       }
       
       await runTransaction(db, async (transaction) => {
         const storeRefTransaction = doc(db, "stores", storeToJoin.id);
-        // Ensure store still exists
         const storeSnapTransaction = await transaction.get(storeRefTransaction);
         if (!storeSnapTransaction.exists()) throw new Error("المتجر لم يعد موجودًا.");
         
         const currentStoreData = storeSnapTransaction.data() as Store;
-
         const updatedMemberUsernames = { ...(currentStoreData.memberUsernames || {}), [user.uid]: actualUsername };
-        const updatedMemberRoles = { ...(currentStoreData.memberRoles || {}), [user.uid]: 'client' as UserRole }; // Default new members to 'client'
+        const updatedMemberRoles = { ...(currentStoreData.memberRoles || {}), [user.uid]: 'client' as UserRole };
 
         transaction.update(storeRefTransaction, {
             memberIds: arrayUnion(user.uid),
             memberUsernames: updatedMemberUsernames,
             memberRoles: updatedMemberRoles,
         });
-        // Create a customer record for the joining user in this store
-        await createOrGetCustomerForUser(transaction, user.uid, actualUsername, storeToJoin.id, storeToJoin.ownerId);
+        await createOrGetCustomerForUser(transaction, user.uid, actualUsername, storeToJoin.id);
       });
 
-      await refreshStores(); 
-      const joinedStoreFromList = stores.find(s => s.id === storeToJoin.id) || 
-                                  (await getDoc(doc(db, "stores", storeToJoin.id))).data() as Store | undefined;
-      setActiveStore(joinedStoreFromList || null);
-      router.push('/'); return true;
+      await refreshStores();
+      const joinedStores = (await getDocs(query(collection(db, 'stores'), where('memberIds', 'array-contains', user.uid)))).docs.map(d => ({id: d.id, ...d.data()} as Store));
+      const joinedStoreFromList = joinedStores.find(s => s.id === storeToJoin.id);
+
+      await setActiveStore(joinedStoreFromList || null);
+      if (joinedStoreFromList) router.push('/');
+      return true;
     } catch (error) {
       console.error("Error joining store:", error);
       toast({ title: "خطأ في الانضمام", description: (error as Error).message, variant: "destructive" }); return false;
@@ -585,9 +556,9 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   return (
     <AuthContext.Provider value={{ 
-      user, loading, stores, loadingStores, activeStore, currentUserRole, currentUserPermissions,
+      user, loading, stores, loadingStores, activeStore, activeUserCustomerId, currentUserRole, currentUserPermissions,
       setActiveStore, loginWithEmail, signupWithEmail, logoutUser, createStore,
-      updateStoreName, deleteStore, removeUserFromStore, updateMemberPermissions,
+      updateStoreName, deleteStore, removeUserFromStore, 
       assignUserRole, transferStoreOwnership, leaveStore, refreshStores, joinStoreByCode, fetchUsernameByUid, getCustomerIdForUser
     }}>
       {children}

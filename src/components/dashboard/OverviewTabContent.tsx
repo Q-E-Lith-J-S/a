@@ -3,7 +3,7 @@
 
 import type React from 'react';
 import { useMemo } from 'react';
-import type { Item, Order, Customer, OrderStatus, OrderDivisionStatus } from '@/types';
+import type { Item, Order, Customer, OrderStatus, OrderDivisionStatus, UserRole } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { 
   Package, Users, ShoppingCart, DollarSign, TrendingUp, BarChart, AlertTriangle,
@@ -15,6 +15,7 @@ interface OverviewTabContentProps {
   items: Item[];
   orders: Order[];
   customers: Customer[];
+  currentUserRole: UserRole | null;
 }
 
 const formatCurrencyForStat = (amount: number | undefined) => {
@@ -51,7 +52,7 @@ const calculateOrderStats = (
 };
 
 
-export default function OverviewTabContent({ items, orders, customers }: OverviewTabContentProps) {
+export default function OverviewTabContent({ items, orders, customers, currentUserRole }: OverviewTabContentProps) {
   const totalItemsCount = useMemo(() => items.length, [items]);
   const totalCustomersCount = useMemo(() => customers.length, [customers]);
 
@@ -128,24 +129,30 @@ export default function OverviewTabContent({ items, orders, customers }: Overvie
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
         <StatCard title="إجمالي عدد الطلبات" value={overallSalesStats.count.toLocaleString()} icon={<ShoppingCart className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" />
         <StatCard title="إجمالي قيمة المبيعات" value={formatCurrencyForStat(overallSalesStats.totalSalePrice)} icon={<DollarSign className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" />
-        <StatCard title="إجمالي قيمة الأرباح" value={formatCurrencyForStat(overallSalesStats.totalProfit)} icon={<TrendingUp className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" valueClassName={overallSalesStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        {currentUserRole !== 'client' && (
+          <StatCard title="إجمالي قيمة الأرباح" value={formatCurrencyForStat(overallSalesStats.totalProfit)} icon={<TrendingUp className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" valueClassName={overallSalesStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        )}
       </div>
       
       <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات المبيعات المفصلة</h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        <StatCard title="طلبات قيد التوصيل" value={pendingOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(pendingOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(pendingOrdersStats.totalProfit)}`} icon={<Truck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-yellow-400 to-yellow-600 text-primary-foreground" valueClassName={pendingOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'} />
-        <StatCard title="طلبات واصلة" value={deliveredOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(deliveredOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(deliveredOrdersStats.totalProfit)}`} icon={<PackageCheck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-green-500 to-green-700 text-primary-foreground" valueClassName={deliveredOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
-        <StatCard title="طلبات راجعة" value={returnedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(returnedOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(returnedOrdersStats.totalProfit)}`} icon={<PackageX className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-red-500 to-red-700 text-primary-foreground" valueClassName={returnedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
-        <StatCard title="طلبات تم تقسيمها" value={dividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(dividedOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(dividedOrdersStats.totalProfit)}`} icon={<Divide className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-blue-500 to-blue-700 text-primary-foreground" valueClassName={dividedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
-        <StatCard title="طلبات لم يتم تقسيمها" value={notDividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(notDividedOrdersStats.totalSalePrice)}`} subValue2={`إجمالي الربح: ${formatCurrencyForStat(notDividedOrdersStats.totalProfit)}`} icon={<CircleSlash className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-slate-500 to-slate-700 text-primary-foreground" valueClassName={notDividedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        <StatCard title="طلبات قيد التوصيل" value={pendingOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(pendingOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(pendingOrdersStats.totalProfit)}` : undefined} icon={<Truck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-yellow-400 to-yellow-600 text-primary-foreground" valueClassName={pendingOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'} />
+        <StatCard title="طلبات واصلة" value={deliveredOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(deliveredOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(deliveredOrdersStats.totalProfit)}` : undefined} icon={<PackageCheck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-green-500 to-green-700 text-primary-foreground" valueClassName={deliveredOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        <StatCard title="طلبات راجعة" value={returnedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(returnedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(returnedOrdersStats.totalProfit)}` : undefined} icon={<PackageX className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-red-500 to-red-700 text-primary-foreground" valueClassName={returnedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        <StatCard title="طلبات تم تقسيمها" value={dividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(dividedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(dividedOrdersStats.totalProfit)}` : undefined} icon={<Divide className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-blue-500 to-blue-700 text-primary-foreground" valueClassName={dividedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
+        <StatCard title="طلبات لم يتم تقسيمها" value={notDividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(notDividedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(notDividedOrdersStats.totalProfit)}` : undefined} icon={<CircleSlash className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-slate-500 to-slate-700 text-primary-foreground" valueClassName={notDividedOrdersStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}/>
       </div>
 
-      <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات العملاء</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        <StatCard title="عملاء نشطون" value={activeCustomersCount.toLocaleString()} icon={<UserCheck className="h-4 w-4 text-green-600" />} className="bg-green-50 border-green-200" valueClassName="text-green-700" />
-        <StatCard title="عملاء غير نشطين" value={inactiveCustomersCount.toLocaleString()} icon={<UserX className="h-4 w-4 text-red-600" />} className="bg-red-50 border-red-200" valueClassName="text-red-700"/>
-        <StatCard title="عملاء متوقعون" value={prospectiveCustomersCount.toLocaleString()} icon={<UserRoundSearch className="h-4 w-4 text-yellow-600" />} className="bg-yellow-50 border-yellow-200" valueClassName="text-yellow-700"/>
-      </div>
+      {currentUserRole !== 'client' && (
+        <>
+          <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات العملاء</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+            <StatCard title="عملاء نشطون" value={activeCustomersCount.toLocaleString()} icon={<UserCheck className="h-4 w-4 text-green-600" />} className="bg-green-50 border-green-200" valueClassName="text-green-700" />
+            <StatCard title="عملاء غير نشطين" value={inactiveCustomersCount.toLocaleString()} icon={<UserX className="h-4 w-4 text-red-600" />} className="bg-red-50 border-red-200" valueClassName="text-red-700"/>
+            <StatCard title="عملاء متوقعون" value={prospectiveCustomersCount.toLocaleString()} icon={<UserRoundSearch className="h-4 w-4 text-yellow-600" />} className="bg-yellow-50 border-yellow-200" valueClassName="text-yellow-700"/>
+          </div>
+        </>
+      )}
 
       <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات آخر 30 يومًا</h3>
        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
@@ -153,17 +160,13 @@ export default function OverviewTabContent({ items, orders, customers }: Overvie
             title="طلبات آخر 30 يوم" 
             value={salesLast30DaysStats.count.toLocaleString()} 
             subValue1={`إجمالي البيع: ${formatCurrencyForStat(salesLast30DaysStats.totalSalePrice)}`}
-            subValue2={`إجمالي الربح: ${formatCurrencyForStat(salesLast30DaysStats.totalProfit)}`}
+            subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(salesLast30DaysStats.totalProfit)}` : undefined}
             icon={<CalendarClock className="h-5 w-5 text-white/80" />} 
             className="bg-gradient-to-br from-teal-500 to-cyan-600 text-primary-foreground"
             valueClassName={salesLast30DaysStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}
         />
-        {/* يمكن إضافة المزيد من إحصائيات آخر 30 يوم هنا لاحقًا */}
       </div>
       
-      <div className="text-center py-6 text-muted-foreground">
-        <p className="text-sm">إحصائيات إضافية مثل المنتجات الأكثر مبيعًا والعملاء الأكثر نشاطًا ستتوفر هنا قريبًا.</p>
-      </div>
     </div>
   );
 }

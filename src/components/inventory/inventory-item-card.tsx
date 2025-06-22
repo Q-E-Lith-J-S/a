@@ -47,7 +47,7 @@ export default function InventoryItemCard({
         </div>
         <CardTitle className="text-xl font-bold text-gray-800 mb-2">{item.name}</CardTitle>
       </CardHeader>
-      <CardContent className="text-sm text-gray-600 flex-grow">
+      <CardContent className="text-sm text-gray-600 flex-grow space-y-1">
         <p className="text-gray-700 mb-1 flex items-center">
           <span className="font-semibold">الكمية المتوفرة:</span>
           <span className={`text-primary font-bold text-2xl mr-2 ${isLowStock ? 'text-orange-500' : ''} ${isOutOfStock ? 'text-red-600' : ''}`}>
@@ -85,7 +85,7 @@ export default function InventoryItemCard({
                   <Pencil className="ms-1 h-4 w-4" /> تعديل التفاصيل
               </Button>
             )}
-            {canEditItems && ( // Assuming setting stock to zero is an edit operation
+            {canEditItems && (
               <Button onClick={() => onRemoveFromInventory(item)} variant="destructive" className="flex-1" disabled={isOutOfStock}>
                   <PackageSearch className="ms-1 h-4 w-4" /> تصفير المخزون
               </Button>
