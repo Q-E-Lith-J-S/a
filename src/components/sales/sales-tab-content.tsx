@@ -60,6 +60,7 @@ export default function SalesTabContent({
   const phoneSearch = searchParams.get('phone') || '';
   const orderIdSearch = searchParams.get('orderId') || '';
   const itemIdSearch = searchParams.get('itemId') || '';
+  const customerIdSearch = searchParams.get('customerId') || '';
   const deliveryStatus = searchParams.get('deliveryStatus') || 'all';
   const divisionStatus = searchParams.get('divisionStatus') || 'all';
   const fromDate = searchParams.get('from');
@@ -83,7 +84,7 @@ export default function SalesTabContent({
   };
   
   const activeFilterCount = [
-    nameSearch, phoneSearch, orderIdSearch, itemIdSearch,
+    nameSearch, phoneSearch, orderIdSearch, itemIdSearch, customerIdSearch,
     deliveryStatus !== 'all' ? deliveryStatus : '',
     divisionStatus !== 'all' ? divisionStatus : '',
     fromDate, toDate
@@ -101,7 +102,8 @@ export default function SalesTabContent({
       const dateFromMatch = fromDate ? orderDate >= startOfDay(parseISO(fromDate)) : true; 
       const dateToMatch = toDate ? orderDate <= endOfDay(parseISO(toDate)) : true; 
       const itemIdMatch = itemIdSearch ? order.items.some(item => !item.isCustom && item.itemId === itemIdSearch) : true;
-      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch && dateFromMatch && dateToMatch && itemIdMatch; 
+      const customerMatch = customerIdSearch ? order.selectedCustomerId === customerIdSearch : true;
+      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch && dateFromMatch && dateToMatch && itemIdMatch && customerMatch; 
     });
   }, [orders, searchParams]); 
 
@@ -168,6 +170,42 @@ export default function SalesTabContent({
                                                   >
                                                       <Check className={cn("mr-2 h-4 w-4", itemIdSearch === item.id ? "opacity-100" : "opacity-0")}/>
                                                       {item.name}
+                                                  </CommandItem>
+                                              ))}
+                                          </CommandGroup>
+                                      </CommandList>
+                                  </Command>
+                              </PopoverContent>
+                          </Popover>
+                        </div>
+
+                        <div>
+                          <Label>فلترة حسب العميل</Label>
+                          <Popover>
+                              <PopoverTrigger asChild>
+                                  <Button variant="outline" role="combobox" className="w-full justify-between">
+                                      {customerIdSearch
+                                          ? customers.find((customer) => customer.id === customerIdSearch)?.name
+                                          : "اختر عميلاً..."}
+                                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                  </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                                  <Command>
+                                      <CommandInput placeholder="ابحث عن عميل..." />
+                                      <CommandList>
+                                          <CommandEmpty>لم يتم العثور على عميل.</CommandEmpty>
+                                          <CommandGroup>
+                                              {customers.map((customer) => (
+                                                  <CommandItem
+                                                      key={customer.id}
+                                                      value={customer.id}
+                                                      onSelect={(currentValue) => {
+                                                          handleFilterChange('customerId', currentValue === customerIdSearch ? null : currentValue)
+                                                      }}
+                                                  >
+                                                      <Check className={cn("mr-2 h-4 w-4", customerIdSearch === customer.id ? "opacity-100" : "opacity-0")}/>
+                                                      {customer.name}
                                                   </CommandItem>
                                               ))}
                                           </CommandGroup>
