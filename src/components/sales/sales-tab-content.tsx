@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -49,6 +50,8 @@ export default function SalesTabContent({
   const [selectedOrderForEdit, setSelectedOrderForEdit] = useState<Order | null>(null);
   const [isConfirmDeleteOrderDialogOpen, setIsConfirmDeleteOrderDialogOpen] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+  const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
+
 
   // Filters are now derived from URL search params
   const nameSearch = searchParams.get('name') || '';
@@ -70,6 +73,18 @@ export default function SalesTabContent({
     const query = search ? `?${search}` : "";
     router.push(`${pathname}${query}`);
   };
+  
+  const clearAllFilters = (closePopover = true) => {
+    router.push(`${pathname}?tab=sales`);
+    if (closePopover) setIsFilterPopoverOpen(false);
+  };
+  
+  const activeFilterCount = [
+    nameSearch, phoneSearch, orderIdSearch,
+    deliveryStatus !== 'all' ? deliveryStatus : '',
+    divisionStatus !== 'all' ? divisionStatus : '',
+    fromDate, toDate
+  ].filter(Boolean).length;
 
   const displayedOrders = useMemo(() => {
     return orders.filter(order => {
@@ -107,39 +122,66 @@ export default function SalesTabContent({
       </div>
       <SalesDashboardStats orders={orders} />
       <div className="flex flex-col sm:flex-row justify-between items-center my-6">
-        <h3 className="text-2xl font-bold flex items-center"> <Filter className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات</h3>
+        <h3 className="text-2xl font-bold flex items-center"> <FileSpreadsheet className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات {activeFilterCount > 0 && `(${displayedOrders.length} نتيجة)`}</h3>
+        <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
+            <PopoverTrigger asChild>
+                <Button variant="outline">
+                    <Filter className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`}
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80" align="end">
+                <div className="grid gap-4">
+                    <div className="space-y-2"><h4 className="font-medium">فلاتر الطلبات</h4><p className="text-sm text-muted-foreground">عين الفلاتر للبحث.</p></div>
+                    <div className="grid gap-2">
+                        <Input placeholder="بحث بالاسم..." value={nameSearch} onChange={(e) => handleFilterChange('name', e.target.value)} />
+                        <Input placeholder="بحث بالهاتف..." value={phoneSearch} onChange={(e) => handleFilterChange('phone', e.target.value)} />
+                        <Input placeholder="بحث بمعرف الطلب..." value={orderIdSearch} onChange={(e) => handleFilterChange('orderId', e.target.value)} />
+                        <div>
+                          <Label>حالة التوصيل</Label>
+                          <Select value={deliveryStatus} onValueChange={(v) => handleFilterChange('deliveryStatus', v)}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                  <SelectItem value="all">كل حالات التوصيل</SelectItem>
+                                  <SelectItem value="pending">قيد التوصيل</SelectItem>
+                                  <SelectItem value="delivered">واصل</SelectItem>
+                                  <SelectItem value="returned">راجع</SelectItem>
+                              </SelectContent>
+                          </Select>
+                        </div>
+                         <div>
+                          <Label>حالة التقسيم</Label>
+                          <Select value={divisionStatus} onValueChange={(v) => handleFilterChange('divisionStatus', v)}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                  <SelectItem value="all">كل حالات التقسيم</SelectItem>
+                                  <SelectItem value="divided">تم التقسيم</SelectItem>
+                                  <SelectItem value="not_divided">لم يتم التقسيم</SelectItem>
+                              </SelectContent>
+                          </Select>
+                         </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <Label>من تاريخ</Label>
+                            <Popover>
+                                <PopoverTrigger asChild><Button variant="outline" className="w-full justify-start text-left font-normal"><CalendarDays className="ms-2 h-4 w-4" />{fromDate ? format(parseISO(fromDate), 'dd/MM/yy') : "اختر"}</Button></PopoverTrigger>
+                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={fromDate ? parseISO(fromDate) : undefined} onSelect={(d) => handleFilterChange('from', d?.toISOString().split('T')[0] || null)} initialFocus /></PopoverContent>
+                            </Popover>
+                          </div>
+                          <div>
+                             <Label>إلى تاريخ</Label>
+                             <Popover>
+                                <PopoverTrigger asChild><Button variant="outline" className="w-full justify-start text-left font-normal"><CalendarDays className="ms-2 h-4 w-4" />{toDate ? format(parseISO(toDate), 'dd/MM/yy') : "اختر"}</Button></PopoverTrigger>
+                                <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={toDate ? parseISO(toDate) : undefined} onSelect={(d) => handleFilterChange('to', d?.toISOString().split('T')[0] || null)} initialFocus /></PopoverContent>
+                            </Popover>
+                          </div>
+                        </div>
+                        <Button variant="ghost" onClick={() => clearAllFilters()} className="text-destructive w-full"><XCircle className="ms-2 h-4 w-4" /> مسح كل الفلاتر</Button>
+                    </div>
+                </div>
+            </PopoverContent>
+        </Popover>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 p-4 border rounded-md mb-6">
-          <Input placeholder="بحث بالاسم..." value={nameSearch} onChange={(e) => handleFilterChange('name', e.target.value)} />
-          <Input placeholder="بحث بالهاتف..." value={phoneSearch} onChange={(e) => handleFilterChange('phone', e.target.value)} />
-          <Input placeholder="بحث بمعرف الطلب..." value={orderIdSearch} onChange={(e) => handleFilterChange('orderId', e.target.value)} />
-          <Select value={deliveryStatus} onValueChange={(v) => handleFilterChange('deliveryStatus', v)}>
-              <SelectTrigger><SelectValue placeholder="فلترة بحالة التوصيل" /></SelectTrigger>
-              <SelectContent>
-                  <SelectItem value="all">كل حالات التوصيل</SelectItem>
-                  <SelectItem value="pending">قيد التوصيل</SelectItem>
-                  <SelectItem value="delivered">واصل</SelectItem>
-                  <SelectItem value="returned">راجع</SelectItem>
-              </SelectContent>
-          </Select>
-          <Select value={divisionStatus} onValueChange={(v) => handleFilterChange('divisionStatus', v)}>
-              <SelectTrigger><SelectValue placeholder="فلترة بحالة التقسيم" /></SelectTrigger>
-              <SelectContent>
-                  <SelectItem value="all">كل حالات التقسيم</SelectItem>
-                  <SelectItem value="divided">تم التقسيم</SelectItem>
-                  <SelectItem value="not_divided">لم يتم التقسيم</SelectItem>
-              </SelectContent>
-          </Select>
-          <Popover>
-              <PopoverTrigger asChild><Button variant="outline" className="w-full justify-start text-left font-normal"><CalendarDays className="ms-2 h-4 w-4" />{fromDate ? format(parseISO(fromDate), 'dd/MM/yy') : "من تاريخ"}</Button></PopoverTrigger>
-              <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={fromDate ? parseISO(fromDate) : undefined} onSelect={(d) => handleFilterChange('from', d?.toISOString().split('T')[0] || null)} initialFocus /></PopoverContent>
-          </Popover>
-          <Popover>
-              <PopoverTrigger asChild><Button variant="outline" className="w-full justify-start text-left font-normal"><CalendarDays className="ms-2 h-4 w-4" />{toDate ? format(parseISO(toDate), 'dd/MM/yy') : "إلى تاريخ"}</Button></PopoverTrigger>
-              <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={toDate ? parseISO(toDate) : undefined} onSelect={(d) => handleFilterChange('to', d?.toISOString().split('T')[0] || null)} initialFocus /></PopoverContent>
-          </Popover>
-          <Button variant="ghost" onClick={() => router.push(`${pathname}?tab=sales`)} className="text-destructive"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
-      </div>
+
       {displayedOrders.length > 0 ? (
         <div className="overflow-x-auto rounded-lg shadow-md border">
           <Table>
@@ -200,3 +242,4 @@ export default function SalesTabContent({
     </div>
   );
 }
+
