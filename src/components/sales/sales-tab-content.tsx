@@ -15,10 +15,12 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Calendar } from "@/components/ui/calendar"; 
-import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Trash2, Pencil, Filter, CalendarDays } from 'lucide-react'; 
+import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Trash2, Pencil, Filter, CalendarDays, ChevronsUpDown, Check } from 'lucide-react'; 
 import { Label } from '@/components/ui/label';
 import { format, startOfDay, endOfDay, parseISO } from 'date-fns'; 
+import { cn } from '@/lib/utils';
 
 interface SalesTabContentProps {
   orders: Order[];
@@ -57,6 +59,7 @@ export default function SalesTabContent({
   const nameSearch = searchParams.get('name') || '';
   const phoneSearch = searchParams.get('phone') || '';
   const orderIdSearch = searchParams.get('orderId') || '';
+  const itemIdSearch = searchParams.get('itemId') || '';
   const deliveryStatus = searchParams.get('deliveryStatus') || 'all';
   const divisionStatus = searchParams.get('divisionStatus') || 'all';
   const fromDate = searchParams.get('from');
@@ -80,7 +83,7 @@ export default function SalesTabContent({
   };
   
   const activeFilterCount = [
-    nameSearch, phoneSearch, orderIdSearch,
+    nameSearch, phoneSearch, orderIdSearch, itemIdSearch,
     deliveryStatus !== 'all' ? deliveryStatus : '',
     divisionStatus !== 'all' ? divisionStatus : '',
     fromDate, toDate
@@ -97,7 +100,8 @@ export default function SalesTabContent({
       const orderDate = new Date(order.createdAt);
       const dateFromMatch = fromDate ? orderDate >= startOfDay(parseISO(fromDate)) : true; 
       const dateToMatch = toDate ? orderDate <= endOfDay(parseISO(toDate)) : true; 
-      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch && dateFromMatch && dateToMatch; 
+      const itemIdMatch = itemIdSearch ? order.items.some(item => !item.isCustom && item.itemId === itemIdSearch) : true;
+      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch && dateFromMatch && dateToMatch && itemIdMatch; 
     });
   }, [orders, searchParams]); 
 
@@ -132,10 +136,47 @@ export default function SalesTabContent({
             <PopoverContent className="w-80" align="end">
                 <div className="grid gap-4">
                     <div className="space-y-2"><h4 className="font-medium">فلاتر الطلبات</h4><p className="text-sm text-muted-foreground">عين الفلاتر للبحث.</p></div>
-                    <div className="grid gap-2">
+                    <div className="grid gap-4">
                         <Input placeholder="بحث بالاسم..." value={nameSearch} onChange={(e) => handleFilterChange('name', e.target.value)} />
                         <Input placeholder="بحث بالهاتف..." value={phoneSearch} onChange={(e) => handleFilterChange('phone', e.target.value)} />
                         <Input placeholder="بحث بمعرف الطلب..." value={orderIdSearch} onChange={(e) => handleFilterChange('orderId', e.target.value)} />
+                        
+                        <div>
+                          <Label>فلترة حسب المنتج</Label>
+                          <Popover>
+                              <PopoverTrigger asChild>
+                                  <Button variant="outline" role="combobox" className="w-full justify-between">
+                                      {itemIdSearch
+                                          ? inventoryItems.find((item) => item.id === itemIdSearch)?.name
+                                          : "اختر منتجًا..."}
+                                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                  </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                                  <Command>
+                                      <CommandInput placeholder="ابحث عن منتج..." />
+                                      <CommandList>
+                                          <CommandEmpty>لم يتم العثور على منتج.</CommandEmpty>
+                                          <CommandGroup>
+                                              {inventoryItems.map((item) => (
+                                                  <CommandItem
+                                                      key={item.id}
+                                                      value={item.id}
+                                                      onSelect={(currentValue) => {
+                                                          handleFilterChange('itemId', currentValue === itemIdSearch ? null : currentValue)
+                                                      }}
+                                                  >
+                                                      <Check className={cn("mr-2 h-4 w-4", itemIdSearch === item.id ? "opacity-100" : "opacity-0")}/>
+                                                      {item.name}
+                                                  </CommandItem>
+                                              ))}
+                                          </CommandGroup>
+                                      </CommandList>
+                                  </Command>
+                              </PopoverContent>
+                          </Popover>
+                        </div>
+
                         <div>
                           <Label>حالة التوصيل</Label>
                           <Select value={deliveryStatus} onValueChange={(v) => handleFilterChange('deliveryStatus', v)}>
@@ -242,4 +283,3 @@ export default function SalesTabContent({
     </div>
   );
 }
-
