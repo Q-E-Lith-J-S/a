@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -141,7 +140,7 @@ export default function InventoryTabContent({
                 </div>
                 </PopoverContent>
             </Popover>
-            <Button onClick={() => setIsAddOrderModalOpen(true)} disabled={itemsAvailableForOrder.length === 0}>
+            <Button onClick={() => setIsAddOrderModalOpen(true)}>
               <PlusCircle className="ms-2 h-4 w-4" /> إضافة طلب جديد
             </Button>
         </div>
@@ -169,7 +168,7 @@ export default function InventoryTabContent({
 
       <AddOrderModal
         isOpen={isAddOrderModalOpen} onClose={() => setIsAddOrderModalOpen(false)}
-        inventoryItems={itemsAvailableForOrder} customers={customers} onAddOrder={onAddOrder}
+        inventoryItems={allItems} customers={customers} onAddOrder={onAddOrder}
       />
       {canEditItems && <EditItemModal itemToEdit={selectedItemForEdit} isOpen={isEditItemModalOpen} onClose={() => setIsEditItemModalOpen(false)} onEditItem={onEditItem} />}
       {canEditItems && <ConfirmDeleteDialog isOpen={isConfirmRemoveInventoryDialogOpen} onClose={() => setIsConfirmRemoveInventoryDialogOpen(false)} onConfirm={confirmRemoveItemFromInventory} title={`تصفير مخزون: ${itemToRemoveFromInventory?.name || ''}`} description="متأكد من تصفير كمية المنتج؟" confirmButtonText="نعم، قم بالتصفير" />}

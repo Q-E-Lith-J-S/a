@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -7,6 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import Image from 'next/image';
+
+interface OrderDetailsModalProps {
+    order: Order | null;
+    isOpen: boolean;
+    onClose: () => void;
+}
 
 // Helper function to get a safe image URL
 const getSafeImageUrl = (url: string | undefined | null, placeholder: string): string => {
@@ -145,8 +150,3 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
     </Dialog>
   );
 }
-
-    
-
-
-
