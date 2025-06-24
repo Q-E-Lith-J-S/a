@@ -72,7 +72,7 @@ export default function SalesTabContent({
   const handleStatCardClick = (filterValue: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => {
     clearAllFilters(false);
     if (category === 'all') {
-        // Do nothing, filters already cleared
+        // Do nothing, all filters are cleared by clearAllFilters
     } else if (category === 'deliveryStatus') {
         setDeliveryFilter(filterValue as FilterableOrderStatus);
     } else if (category === 'divisionStatus') {
