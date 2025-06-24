@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { BarChart, PackageCheck, PackageX, Truck, Divide, CircleSlash } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface SalesStats {
   count: number;
@@ -19,6 +20,8 @@ interface SalesDashboardStatsProps {
 }
 
 export default function SalesDashboardStats({ orders, onStatCardClick }: SalesDashboardStatsProps) {
+  const { currentUserRole } = useAuth();
+  
   const calculateStats = (
     filterDeliveryStatus?: OrderStatus, 
     filterDivisionStatus?: OrderDivisionStatus
@@ -72,8 +75,12 @@ export default function SalesDashboardStats({ orders, onStatCardClick }: SalesDa
             <p className="text-3xl font-bold">{stats.count.toLocaleString()}</p>
             <div className="text-xs mt-1 space-y-0.5 text-white/90">
             <p>إجمالي البيع: {stats.totalSalePrice.toLocaleString()} د.ع</p>
-            <p>إجمالي الشراء: {stats.totalPurchaseCost.toLocaleString()} د.ع</p>
-            <p>إجمالي الربح: <span className={`font-semibold ${stats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}`}>{stats.totalProfit.toLocaleString()} د.ع</span></p>
+            {currentUserRole !== 'client' && (
+                <>
+                <p>إجمالي الشراء: {stats.totalPurchaseCost.toLocaleString()} د.ع</p>
+                <p>إجمالي الربح: <span className={`font-semibold ${stats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}`}>{stats.totalProfit.toLocaleString()} د.ع</span></p>
+                </>
+            )}
             </div>
         </CardContent>
         </Card>
