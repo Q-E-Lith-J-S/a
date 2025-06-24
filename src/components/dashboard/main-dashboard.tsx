@@ -1,8 +1,8 @@
-
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, UserRole } from '@/types';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
+import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, UserRole, TabKey } from '@/types';
 import DashboardHeader from './dashboard-header';
 import OverviewTabContent from './OverviewTabContent'; 
 import ItemsTabContent from '../items/items-tab-content';
@@ -41,9 +41,14 @@ interface MainDashboardProps {
   activeStore: Store; 
 }
 
-export default function MainDashboard({ activeStore }: MainDashboardProps) {
+function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   const { currentUserPermissions, currentUserRole, user, activeUserCustomerId } = useAuth(); 
-  const [activeTab, setActiveTab] = useState(''); 
+  
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get('tab') as TabKey || (currentUserPermissions?.canViewOverview ? 'overview' : 'items');
+
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -60,18 +65,13 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   const [customerOrdersAsClientList, setCustomerOrdersAsClientList] = useState<Order[]>([]);
   const [isLoadingCustomerDetails, setIsLoadingCustomerDetails] = useState(false);
 
-
   useEffect(() => {
     setIsMounted(true);
-    if (currentUserPermissions) {
-      if (currentUserPermissions.canViewOverview) setActiveTab('overview');
-      else if (currentUserPermissions.canViewItems) setActiveTab('items');
-      else if (currentUserPermissions.canViewInventory) setActiveTab('inventory');
-      else if (currentUserPermissions.canViewSales) setActiveTab('sales');
-      else if (currentUserPermissions.canViewCustomersTab) setActiveTab('customers');
-      else setActiveTab(''); 
-    }
-  }, [currentUserPermissions]);
+  }, []);
+  
+  const handleTabChange = (tab: string) => {
+    router.push(`${pathname}?tab=${tab}`);
+  };
 
   useEffect(() => {
     if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewItems || currentUserPermissions?.canViewInventory || currentUserPermissions?.canViewOverview)) return; 
@@ -775,7 +775,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
     <div className="container mx-auto p-4 sm:p-6">
       <DashboardHeader 
         activeTab={activeTab} 
-        onTabChange={setActiveTab} 
+        onTabChange={handleTabChange} 
         activeStore={activeStore} 
         currentUserPermissions={currentUserPermissions}
       />
@@ -789,7 +789,7 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
                 </AlertDescription>
             </Alert>
         )}
-        <Tabs value={activeTab} dir="rtl">
+        <Tabs value={activeTab} onValueChange={handleTabChange} dir="rtl">
           {currentUserPermissions.canViewOverview && (
             <TabsContent value="overview">
               <OverviewTabContent 
@@ -882,4 +882,12 @@ export default function MainDashboard({ activeStore }: MainDashboardProps) {
   );
 }
 
+export default function MainDashboard(props: MainDashboardProps) {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <MainDashboardComponent {...props} />
+    </Suspense>
+  )
+}
     
+

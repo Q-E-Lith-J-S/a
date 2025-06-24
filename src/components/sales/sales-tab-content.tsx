@@ -1,9 +1,9 @@
-
 'use client';
 
 import type React from 'react';
-import { useState, useMemo } from 'react';
-import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType, FilterableOrderStatus, FilterableDivisionStatus, Item, OrderEditFormData, Customer, StoreMemberPermissions, UserRole } from '@/types';
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import type { Order, OrderStatus, OrderDivisionStatus, Item, OrderEditFormData, Customer, StoreMemberPermissions, UserRole } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
 import EditOrderModal from './edit-order-modal';
@@ -17,7 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar"; 
 import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Trash2, Pencil, Filter, CalendarDays } from 'lucide-react'; 
 import { Label } from '@/components/ui/label';
-import { format, startOfDay, endOfDay } from 'date-fns'; 
+import { format, startOfDay, endOfDay, parseISO } from 'date-fns'; 
 
 interface SalesTabContentProps {
   orders: Order[];
@@ -33,30 +33,58 @@ interface SalesTabContentProps {
 }
 
 const statusTextMap: Record<OrderStatus, string> = { pending: 'قيد التوصيل', delivered: 'واصل', returned: 'راجع' };
-const filterableStatusTextMap: Record<FilterableOrderStatus, string> = { all: 'الكل', pending: 'قيد التوصيل', delivered: 'واصل', returned: 'راجع' };
 const divisionStatusTextMap: Record<OrderDivisionStatus, string> = { divided: 'تم التقسيم', not_divided: 'لم يتم التقسيم' };
-const filterableDivisionStatusTextMap: Record<FilterableDivisionStatus, string> = { all: 'الكل', divided: 'تم التقسيم', not_divided: 'لم يتم التقسيم' };
 
 export default function SalesTabContent({
   orders, inventoryItems, customers, onUpdateOrderStatus, onUpdateOrderDivisionStatus, onDeleteOrder, onEditOrder,
   currentUserPermissions, currentUserId, currentUserRole
 }: SalesTabContentProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
   const [isEditOrderModalOpen, setIsEditOrderModalOpen] = useState(false);
   const [selectedOrderForEdit, setSelectedOrderForEdit] = useState<Order | null>(null);
-
-  const [nameSearchInput, setNameSearchInput] = useState('');
-  const [phoneSearchInput, setPhoneSearchInput] = useState('');
-  const [orderIdSearch, setOrderIdSearch] = useState('');
-  const [deliveryFilter, setDeliveryFilter] = useState<FilterableOrderStatus>('all');
-  const [divisionFilter, setDivisionFilter] = useState<FilterableDivisionStatus>('all');
-  const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined); 
-  const [dateTo, setDateTo] = useState<Date | undefined>(undefined); 
-  const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
-
   const [isConfirmDeleteOrderDialogOpen, setIsConfirmDeleteOrderDialogOpen] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+
+  // Filters are now derived from URL search params
+  const nameSearch = searchParams.get('name') || '';
+  const phoneSearch = searchParams.get('phone') || '';
+  const orderIdSearch = searchParams.get('orderId') || '';
+  const deliveryStatus = searchParams.get('deliveryStatus') || 'all';
+  const divisionStatus = searchParams.get('divisionStatus') || 'all';
+  const fromDate = searchParams.get('from');
+  const toDate = searchParams.get('to');
+
+  const handleFilterChange = (key: string, value: string | null) => {
+    const current = new URLSearchParams(Array.from(searchParams.entries()));
+    if (!value || value === 'all') {
+      current.delete(key);
+    } else {
+      current.set(key, value);
+    }
+    const search = current.toString();
+    const query = search ? `?${search}` : "";
+    router.push(`${pathname}${query}`);
+  };
+
+  const displayedOrders = useMemo(() => {
+    return orders.filter(order => {
+      const nameSearchLower = nameSearch.toLowerCase();
+      const nameMatches = nameSearch ? (order.finalBuyerName?.toLowerCase().includes(nameSearchLower)) || (order.saleChannel === 'client' && order.recipientName?.toLowerCase().includes(nameSearchLower)) : true;
+      const phoneMatches = phoneSearch ? (order.finalBuyerPhone?.includes(phoneSearch)) || (order.saleChannel === 'client' && order.recipientPhone?.includes(phoneSearch)) : true;
+      const orderIdMatch = orderIdSearch ? order.id.toLowerCase().includes(orderIdSearch.toLowerCase()) : true;
+      const deliveryMatch = deliveryStatus === 'all' || order.deliveryStatus === deliveryStatus;
+      const divisionMatch = divisionStatus === 'all' || (order.divisionStatus || 'not_divided') === divisionStatus;
+      const orderDate = new Date(order.createdAt);
+      const dateFromMatch = fromDate ? orderDate >= startOfDay(parseISO(fromDate)) : true; 
+      const dateToMatch = toDate ? orderDate <= endOfDay(parseISO(toDate)) : true; 
+      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch && dateFromMatch && dateToMatch; 
+    });
+  }, [orders, searchParams]); 
 
   const handleOpenDetailsModal = (order: Order) => { setSelectedOrderForDetails(order); setIsDetailsModalOpen(true); };
   const handleOpenEditModal = (order: Order) => { 
@@ -68,58 +96,6 @@ export default function SalesTabContent({
     setOrderToDelete(order); setIsConfirmDeleteOrderDialogOpen(true); 
   };
   const confirmDeleteOrder = () => { if (orderToDelete) onDeleteOrder(orderToDelete.id); };
-  
-  const handleStatCardClick = (filterValue: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => {
-    clearAllFilters(false);
-    if (category === 'all') {
-        // Do nothing, all filters are cleared by clearAllFilters
-    } else if (category === 'deliveryStatus') {
-        setDeliveryFilter(filterValue as FilterableOrderStatus);
-    } else if (category === 'divisionStatus') {
-        setDivisionFilter(filterValue as FilterableDivisionStatus);
-    }
-  };
-
-  const clearAllFilters = (closePopover = true) => {
-    setNameSearchInput(''); setPhoneSearchInput(''); setOrderIdSearch('');
-    setDeliveryFilter('all'); setDivisionFilter('all');
-    setDateFrom(undefined); setDateTo(undefined); 
-    if (closePopover) setIsFilterPopoverOpen(false);
-  };
-
-  const activeFilterCount = [
-    nameSearchInput, phoneSearchInput, orderIdSearch,
-    deliveryFilter !== 'all' ? deliveryFilter : '',
-    divisionFilter !== 'all' ? divisionFilter : '',
-    dateFrom ? 'dateFrom' : '', dateTo ? 'dateTo' : '',
-  ].filter(Boolean).length;
-
-  const getActiveFilterDisplayNames = () => {
-    const names = [];
-    if (nameSearchInput) names.push(`بحث بالاسم: ${nameSearchInput}`);
-    if (phoneSearchInput) names.push(`بحث بالهاتف: ${phoneSearchInput}`);
-    if (orderIdSearch) names.push(`معرف الطلب: ${orderIdSearch}`);
-    if (deliveryFilter !== 'all') names.push(`التوصيل: ${filterableStatusTextMap[deliveryFilter]}`);
-    if (divisionFilter !== 'all') names.push(`التقسيم: ${filterableDivisionStatusTextMap[divisionFilter]}`);
-    if (dateFrom) names.push(`من: ${format(dateFrom, 'dd/MM/yy')}`); 
-    if (dateTo) names.push(`إلى: ${format(dateTo, 'dd/MM/yy')}`); 
-    return names.join('، ');
-  };
-
-  const displayedOrders = useMemo(() => {
-    return orders.filter(order => {
-      const nameSearchLower = nameSearchInput.toLowerCase();
-      const nameMatches = nameSearchInput ? (order.finalBuyerName?.toLowerCase().includes(nameSearchLower)) || (order.saleChannel === 'client' && order.recipientName?.toLowerCase().includes(nameSearchLower)) : true;
-      const phoneMatches = phoneSearchInput ? (order.finalBuyerPhone?.includes(phoneSearchInput)) || (order.saleChannel === 'client' && order.recipientPhone?.includes(phoneSearchInput)) : true;
-      const orderIdMatch = orderIdSearch ? order.id.toLowerCase().includes(orderIdSearch.toLowerCase()) : true;
-      const deliveryMatch = deliveryFilter === 'all' || order.deliveryStatus === deliveryFilter;
-      const divisionMatch = divisionFilter === 'all' || (order.divisionStatus || 'not_divided') === divisionFilter;
-      const orderDate = new Date(order.createdAt);
-      const dateFromMatch = dateFrom ? orderDate >= startOfDay(dateFrom) : true; 
-      const dateToMatch = dateTo ? orderDate <= endOfDay(dateTo) : true; 
-      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch && dateFromMatch && dateToMatch; 
-    });
-  }, [orders, nameSearchInput, phoneSearchInput, orderIdSearch, deliveryFilter, divisionFilter, dateFrom, dateTo]); 
 
   const getStatusColor = (status: OrderStatus) => ({ pending: 'bg-yellow-500 hover:bg-yellow-600', delivered: 'bg-green-500 hover:bg-green-600', returned: 'bg-red-500 hover:bg-red-600' }[status] || 'bg-gray-500');
   const getDivisionStatusColor = (status?: OrderDivisionStatus) => ({ divided: 'bg-blue-500 hover:bg-blue-600', not_divided: 'bg-slate-500 hover:bg-slate-600' }[status || 'not_divided'] || 'bg-gray-500');
@@ -128,30 +104,41 @@ export default function SalesTabContent({
     <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
       <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
         <h2 className="text-3xl font-bold">المبيعات والإحصائيات</h2>
-        <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
-            <PopoverTrigger asChild><Button variant="outline" className="mt-4 sm:mt-0"><Search className="ms-2 h-4 w-4" />بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`}</Button></PopoverTrigger>
-            <PopoverContent className="w-96" align="end">
-              <div className="grid gap-4">
-                <div className="space-y-2"><h4 className="font-medium">بحث وفلترة الطلبات</h4><p className="text-sm text-muted-foreground">استخدم الحقول أدناه.</p></div>
-                <div className="grid gap-3">
-                  <div><Label htmlFor="nameSearchFilterSales">بحث بالاسم</Label><Input id="nameSearchFilterSales" value={nameSearchInput} onChange={(e) => setNameSearchInput(e.target.value)} /></div>
-                  <div><Label htmlFor="phoneSearchFilterSales">بحث بالهاتف</Label><Input id="phoneSearchFilterSales" type="tel" value={phoneSearchInput} onChange={(e) => setPhoneSearchInput(e.target.value)} /></div>
-                  <div><Label htmlFor="orderIdSearchFilterSales">معرف الطلب</Label><Input id="orderIdSearchFilterSales" value={orderIdSearch} onChange={(e) => setOrderIdSearch(e.target.value)} /></div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div><Label htmlFor="dateFromFilterSales">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterSales" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
-                    <div><Label htmlFor="dateToFilterSales">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterSales" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
-                  </div>
-                  <div><Label htmlFor="deliveryFilterSelectPopSales">حالة التوصيل</Label><Select dir="rtl" value={deliveryFilter} onValueChange={(v: FilterableOrderStatus) => setDeliveryFilter(v)}><SelectTrigger id="deliveryFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
-                  <div><Label htmlFor="divisionFilterSelectPopSales">حالة التقسيم</Label><Select dir="rtl" value={divisionFilter} onValueChange={(v: FilterableDivisionStatus) => setDivisionFilter(v)}><SelectTrigger id="divisionFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableDivisionStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
-                  <Button onClick={() => clearAllFilters(true)} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
-                </div>
-              </div>
-            </PopoverContent>
-          </Popover>
       </div>
-      <SalesDashboardStats orders={orders} onStatCardClick={handleStatCardClick} />
+      <SalesDashboardStats orders={orders} />
       <div className="flex flex-col sm:flex-row justify-between items-center my-6">
-        <h3 className="text-2xl font-bold flex items-center"> <Filter className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات {activeFilterCount > 0 && <Badge variant="secondary" className="mr-2 text-xs">{getActiveFilterDisplayNames()} ({displayedOrders.length})</Badge>}</h3>
+        <h3 className="text-2xl font-bold flex items-center"> <Filter className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات</h3>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 p-4 border rounded-md mb-6">
+          <Input placeholder="بحث بالاسم..." value={nameSearch} onChange={(e) => handleFilterChange('name', e.target.value)} />
+          <Input placeholder="بحث بالهاتف..." value={phoneSearch} onChange={(e) => handleFilterChange('phone', e.target.value)} />
+          <Input placeholder="بحث بمعرف الطلب..." value={orderIdSearch} onChange={(e) => handleFilterChange('orderId', e.target.value)} />
+          <Select value={deliveryStatus} onValueChange={(v) => handleFilterChange('deliveryStatus', v)}>
+              <SelectTrigger><SelectValue placeholder="فلترة بحالة التوصيل" /></SelectTrigger>
+              <SelectContent>
+                  <SelectItem value="all">كل حالات التوصيل</SelectItem>
+                  <SelectItem value="pending">قيد التوصيل</SelectItem>
+                  <SelectItem value="delivered">واصل</SelectItem>
+                  <SelectItem value="returned">راجع</SelectItem>
+              </SelectContent>
+          </Select>
+          <Select value={divisionStatus} onValueChange={(v) => handleFilterChange('divisionStatus', v)}>
+              <SelectTrigger><SelectValue placeholder="فلترة بحالة التقسيم" /></SelectTrigger>
+              <SelectContent>
+                  <SelectItem value="all">كل حالات التقسيم</SelectItem>
+                  <SelectItem value="divided">تم التقسيم</SelectItem>
+                  <SelectItem value="not_divided">لم يتم التقسيم</SelectItem>
+              </SelectContent>
+          </Select>
+          <Popover>
+              <PopoverTrigger asChild><Button variant="outline" className="w-full justify-start text-left font-normal"><CalendarDays className="ms-2 h-4 w-4" />{fromDate ? format(parseISO(fromDate), 'dd/MM/yy') : "من تاريخ"}</Button></PopoverTrigger>
+              <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={fromDate ? parseISO(fromDate) : undefined} onSelect={(d) => handleFilterChange('from', d?.toISOString().split('T')[0] || null)} initialFocus /></PopoverContent>
+          </Popover>
+          <Popover>
+              <PopoverTrigger asChild><Button variant="outline" className="w-full justify-start text-left font-normal"><CalendarDays className="ms-2 h-4 w-4" />{toDate ? format(parseISO(toDate), 'dd/MM/yy') : "إلى تاريخ"}</Button></PopoverTrigger>
+              <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={toDate ? parseISO(toDate) : undefined} onSelect={(d) => handleFilterChange('to', d?.toISOString().split('T')[0] || null)} initialFocus /></PopoverContent>
+          </Popover>
+          <Button variant="ghost" onClick={() => router.push(`${pathname}?tab=sales`)} className="text-destructive"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
       </div>
       {displayedOrders.length > 0 ? (
         <div className="overflow-x-auto rounded-lg shadow-md border">
@@ -205,7 +192,6 @@ export default function SalesTabContent({
         <div className="text-center py-12 text-muted-foreground">
           <FileSpreadsheet className="mx-auto h-16 w-16 mb-4" />
           <p className="text-xl">{orders.length === 0 ? 'لا توجد طلبات.' : `لا طلبات تطابق الفلاتر.`}</p>
-          {orders.length > 0 && activeFilterCount > 0 && <p className="text-sm">الفلاتر: {getActiveFilterDisplayNames()}</p>}
         </div>
       )}
       <OrderDetailsModal order={selectedOrderForDetails} isOpen={isDetailsModalOpen} onClose={() => setIsDetailsModalOpen(false)} />

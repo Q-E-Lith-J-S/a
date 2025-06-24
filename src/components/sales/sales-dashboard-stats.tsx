@@ -1,8 +1,8 @@
-
 'use client';
 
 import type React from 'react';
-import type { Order, OrderStatus, OrderDivisionStatus, SalesFilterType } from '@/types';
+import { useRouter, usePathname } from 'next/navigation';
+import type { Order, OrderStatus, OrderDivisionStatus } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { BarChart, PackageCheck, PackageX, Truck, Divide, CircleSlash } from 'lucide-react';
@@ -18,11 +18,12 @@ interface SalesStats {
 
 interface SalesDashboardStatsProps {
   orders: Order[];
-  onStatCardClick: (filter: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => void;
 }
 
-export default function SalesDashboardStats({ orders, onStatCardClick }: SalesDashboardStatsProps) {
+export default function SalesDashboardStats({ orders }: SalesDashboardStatsProps) {
   const { currentUserRole } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
   
   const calculateStats = (
     filterDeliveryStatus?: OrderStatus, 
@@ -45,6 +46,12 @@ export default function SalesDashboardStats({ orders, onStatCardClick }: SalesDa
       return acc;
     }, { count: 0, totalSalePrice: 0, totalPurchaseCost: 0, totalProfit: 0 });
   };
+
+  const onStatCardClick = (params: Record<string, string>) => {
+    const searchParams = new URLSearchParams(window.location.search);
+    Object.keys(params).forEach(key => searchParams.set(key, params[key]));
+    router.push(`${pathname}?${searchParams.toString()}`);
+  }
 
   const allOrdersStats = calculateStats();
   const pendingStats = calculateStats('pending');
@@ -96,42 +103,42 @@ export default function SalesDashboardStats({ orders, onStatCardClick }: SalesDa
         stats={allOrdersStats} 
         className="bg-gradient-to-br from-primary to-purple-700" 
         icon={<BarChart className="h-5 w-5 text-white/80" />} 
-        onClick={() => onStatCardClick('all', 'all')}
+        onClick={() => onStatCardClick({ tab: 'sales' })}
       />
       <StatCard 
         title="قيد التوصيل" 
         stats={pendingStats} 
         className="bg-gradient-to-br from-yellow-400 to-yellow-600" 
         icon={<Truck className="h-5 w-5 text-white/80" />}
-        onClick={() => onStatCardClick('pending', 'deliveryStatus')}
+        onClick={() => onStatCardClick({ tab: 'sales', deliveryStatus: 'pending' })}
       />
       <StatCard 
         title="واصل" 
         stats={deliveredStats} 
         className="bg-gradient-to-br from-green-500 to-green-700" 
         icon={<PackageCheck className="h-5 w-5 text-white/80" />}
-        onClick={() => onStatCardClick('delivered', 'deliveryStatus')}
+        onClick={() => onStatCardClick({ tab: 'sales', deliveryStatus: 'delivered' })}
       />
       <StatCard 
         title="راجع" 
         stats={returnedStats} 
         className="bg-gradient-to-br from-red-500 to-red-700" 
         icon={<PackageX className="h-5 w-5 text-white/80" />}
-        onClick={() => onStatCardClick('returned', 'deliveryStatus')}
+        onClick={() => onStatCardClick({ tab: 'sales', deliveryStatus: 'returned' })}
       />
       <StatCard 
         title="تم تقسيمها" 
         stats={dividedStats} 
         className="bg-gradient-to-br from-blue-500 to-blue-700" 
         icon={<Divide className="h-5 w-5 text-white/80" />}
-        onClick={() => onStatCardClick('divided', 'divisionStatus')}
+        onClick={() => onStatCardClick({ tab: 'sales', divisionStatus: 'divided' })}
       />
       <StatCard 
         title="لم يتم تقسيمها" 
         stats={notDividedStats} 
         className="bg-gradient-to-br from-slate-500 to-slate-700" 
         icon={<CircleSlash className="h-5 w-5 text-white/80" />}
-        onClick={() => onStatCardClick('not_divided', 'divisionStatus')}
+        onClick={() => onStatCardClick({ tab: 'sales', divisionStatus: 'not_divided' })}
       />
     </div>
   );
