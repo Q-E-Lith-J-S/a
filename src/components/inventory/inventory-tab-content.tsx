@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { PlusCircle, Warehouse, Search, XCircle, CalendarDays } from 'lucide-react';
 import { Calendar } from "@/components/ui/calendar"; 
 import { format, startOfDay, endOfDay } from 'date-fns';
