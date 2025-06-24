@@ -68,11 +68,18 @@ export default function SalesTabContent({
     setOrderToDelete(order); setIsConfirmDeleteOrderDialogOpen(true); 
   };
   const confirmDeleteOrder = () => { if (orderToDelete) onDeleteOrder(orderToDelete.id); };
+  
   const handleStatCardClick = (filterValue: SalesFilterType, category: 'deliveryStatus' | 'divisionStatus' | 'all') => {
-    clearAllFilters(false); 
-    if (category === 'deliveryStatus') setDeliveryFilter(filterValue as FilterableOrderStatus);
-    else if (category === 'divisionStatus') setDivisionFilter(filterValue as FilterableDivisionStatus);
+    clearAllFilters(false);
+    if (category === 'all') {
+        // Do nothing, filters already cleared
+    } else if (category === 'deliveryStatus') {
+        setDeliveryFilter(filterValue as FilterableOrderStatus);
+    } else if (category === 'divisionStatus') {
+        setDivisionFilter(filterValue as FilterableDivisionStatus);
+    }
   };
+
   const clearAllFilters = (closePopover = true) => {
     setNameSearchInput(''); setPhoneSearchInput(''); setOrderIdSearch('');
     setDeliveryFilter('all'); setDivisionFilter('all');
@@ -131,8 +138,8 @@ export default function SalesTabContent({
                   <div><Label htmlFor="phoneSearchFilterSales">بحث بالهاتف</Label><Input id="phoneSearchFilterSales" type="tel" value={phoneSearchInput} onChange={(e) => setPhoneSearchInput(e.target.value)} /></div>
                   <div><Label htmlFor="orderIdSearchFilterSales">معرف الطلب</Label><Input id="orderIdSearchFilterSales" value={orderIdSearch} onChange={(e) => setOrderIdSearch(e.target.value)} /></div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div><Label htmlFor="dateFromFilterSales">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterSales" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
-                    <div><Label htmlFor="dateToFilterSales">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterSales" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "PPP") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
+                    <div><Label htmlFor="dateFromFilterSales">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterSales" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
+                    <div><Label htmlFor="dateToFilterSales">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterSales" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
                   </div>
                   <div><Label htmlFor="deliveryFilterSelectPopSales">حالة التوصيل</Label><Select dir="rtl" value={deliveryFilter} onValueChange={(v: FilterableOrderStatus) => setDeliveryFilter(v)}><SelectTrigger id="deliveryFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>
                   <div><Label htmlFor="divisionFilterSelectPopSales">حالة التقسيم</Label><Select dir="rtl" value={divisionFilter} onValueChange={(v: FilterableDivisionStatus) => setDivisionFilter(v)}><SelectTrigger id="divisionFilterSelectPopSales"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(filterableDivisionStatusTextMap).map(([k,v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>

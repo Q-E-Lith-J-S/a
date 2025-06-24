@@ -12,8 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, Users, Search, XCircle, Pencil, Trash2, FilePlus2, Eye } from 'lucide-react'; 
+import { Plus, Users, Search, XCircle, Pencil, Trash2, FilePlus2, Eye, CalendarDays } from 'lucide-react'; 
 import { Label } from '@/components/ui/label';
+import { Calendar } from "@/components/ui/calendar"; 
+import { format, startOfDay, endOfDay } from 'date-fns';
 
 interface CustomersTabContentProps {
   customers: Customer[];
@@ -41,6 +43,8 @@ export default function CustomersTabContent({
   const [customerNameSearch, setCustomerNameSearch] = useState('');
   const [customerPhoneSearch, setCustomerPhoneSearch] = useState('');
   const [customerStatusFilter, setCustomerStatusFilter] = useState<string>('all');
+  const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined);
+  const [dateTo, setDateTo] = useState<Date | undefined>(undefined);
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
 
   const handleOpenEditModal = (customer: Customer) => {
@@ -61,15 +65,23 @@ export default function CustomersTabContent({
 
   const clearAllFilters = (closePopover = true) => {
     setCustomerNameSearch(''); setCustomerPhoneSearch(''); setCustomerStatusFilter('all');
+    setDateFrom(undefined); setDateTo(undefined);
     if (closePopover) setIsFilterPopoverOpen(false);
   };
 
-  const activeFilterCount = [customerNameSearch, customerPhoneSearch, customerStatusFilter !== 'all' ? customerStatusFilter : ''].filter(Boolean).length;
+  const activeFilterCount = [
+    customerNameSearch, customerPhoneSearch, 
+    customerStatusFilter !== 'all' ? customerStatusFilter : '',
+    dateFrom, dateTo
+  ].filter(Boolean).length;
+  
   const getActiveFilterDisplayNames = () => {
     const names = [];
     if (customerNameSearch) names.push(`الاسم: ${customerNameSearch}`);
     if (customerPhoneSearch) names.push(`الهاتف: ${customerPhoneSearch}`);
     if (customerStatusFilter !== 'all') names.push(`الحالة: ${customerStatusFilter}`);
+    if (dateFrom) names.push(`من: ${format(dateFrom, 'dd/MM/yy')}`);
+    if (dateTo) names.push(`إلى: ${format(dateTo, 'dd/MM/yy')}`);
     return names.join('، ');
   };
 
@@ -78,9 +90,12 @@ export default function CustomersTabContent({
       const nameMatch = customerNameSearch ? customer.name.toLowerCase().includes(customerNameSearch.toLowerCase()) : true;
       const phoneMatch = customerPhoneSearch ? (customer.phone || '').includes(customerPhoneSearch) : true;
       const statusMatch = customerStatusFilter === 'all' || customer.status === customerStatusFilter;
-      return nameMatch && phoneMatch && statusMatch;
+      const customerDate = new Date(customer.createdAt);
+      const dateFromMatch = dateFrom ? customerDate >= startOfDay(dateFrom) : true;
+      const dateToMatch = dateTo ? customerDate <= endOfDay(dateTo) : true;
+      return nameMatch && phoneMatch && statusMatch && dateFromMatch && dateToMatch;
     });
-  }, [customers, customerNameSearch, customerPhoneSearch, customerStatusFilter]);
+  }, [customers, customerNameSearch, customerPhoneSearch, customerStatusFilter, dateFrom, dateTo]);
 
   const getStatusColorClass = (status: string) => {
     if (status === 'نشط') return 'bg-green-100 text-green-800';
@@ -103,9 +118,13 @@ export default function CustomersTabContent({
                   <div><Label htmlFor="custNameSearchFltr">اسم العميل</Label><Input id="custNameSearchFltr" value={customerNameSearch} onChange={(e) => setCustomerNameSearch(e.target.value)} /></div>
                   <div><Label htmlFor="custPhoneSearchFltr">رقم الهاتف</Label><Input id="custPhoneSearchFltr" type="tel" value={customerPhoneSearch} onChange={(e) => setCustomerPhoneSearch(e.target.value)} /></div>
                   <div><Label htmlFor="custStatusFilterFltr">حالة العميل</Label>
-                    <select id="custStatusFilterFltr" value={customerStatusFilter} onChange={(e) => setCustomerStatusFilter(e.target.value)} className="w-full h-10 rounded-md border">
+                    <select id="custStatusFilterFltr" value={customerStatusFilter} onChange={(e) => setCustomerStatusFilter(e.target.value)} className="w-full h-10 rounded-md border p-2 bg-background">
                       <option value="all">الكل</option><option value="نشط">نشط</option><option value="غير نشط">غير نشط</option><option value="متوقع">متوقع</option>
                     </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><Label htmlFor="dateFromFilterCust">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterCust" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
+                    <div><Label htmlFor="dateToFilterCust">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterCust" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
                   </div>
                   <Button onClick={() => clearAllFilters(true)} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
                 </div>
@@ -124,8 +143,8 @@ export default function CustomersTabContent({
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead>الاسم</TableHead><TableHead>الهاتف</TableHead><TableHead>العنوان</TableHead>
-                <TableHead>نوع التوصيل</TableHead><TableHead>المنطقة</TableHead><TableHead>الحالة</TableHead>
-                <TableHead>آخر معاملة</TableHead><TableHead className="text-center">إجراءات</TableHead>
+                <TableHead>الحالة</TableHead><TableHead>تاريخ الإنشاء</TableHead><TableHead>آخر معاملة</TableHead>
+                <TableHead className="text-center">إجراءات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -133,8 +152,8 @@ export default function CustomersTabContent({
                 <TableRow key={customer.id} className="hover:bg-muted/50">
                   <TableCell>{customer.name} {customer.linkedUserId && <Badge variant="outline" className="text-xs mr-1">مستخدم</Badge>}</TableCell>
                   <TableCell>{customer.phone}</TableCell><TableCell>{customer.address || '-'}</TableCell>
-                  <TableCell>{customer.deliveryType || '-'}</TableCell><TableCell>{customer.region || '-'}</TableCell>
                   <TableCell><Badge variant="outline" className={getStatusColorClass(customer.status)}>{customer.status}</Badge></TableCell>
+                  <TableCell>{new Date(customer.createdAt).toLocaleDateString('ar-EG')}</TableCell>
                   <TableCell>{customer.lastTransactionDate ? new Date(customer.lastTransactionDate).toLocaleDateString('ar-EG') : '-'}</TableCell>
                   <TableCell className="text-center whitespace-nowrap">
                      <Button variant="ghost" size="icon" onClick={() => onViewCustomerDetails(customer)} title="عرض التفاصيل"><Eye className="h-5 w-5 text-purple-600" /></Button>
@@ -159,6 +178,3 @@ export default function CustomersTabContent({
     </div>
   );
 }
-
-
-    

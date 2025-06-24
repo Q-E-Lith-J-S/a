@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -12,7 +13,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, PackageOpen, Search, XCircle } from 'lucide-react';
+import { Plus, PackageOpen, Search, XCircle, CalendarDays } from 'lucide-react';
+import { Calendar } from "@/components/ui/calendar"; 
+import { format, startOfDay, endOfDay } from 'date-fns'; 
 
 interface ItemsTabContentProps {
   items: Item[];
@@ -46,6 +49,8 @@ export default function ItemsTabContent({
   const [maxClientSalePrice, setMaxClientSalePrice] = useState('');
   const [minCustomerSalePrice, setMinCustomerSalePrice] = useState('');
   const [maxCustomerSalePrice, setMaxCustomerSalePrice] = useState('');
+  const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined); 
+  const [dateTo, setDateTo] = useState<Date | undefined>(undefined); 
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
 
   const handleOpenPurchaseModal = (item: Item) => {
@@ -76,11 +81,13 @@ export default function ItemsTabContent({
     setMinPurchasePrice(''); setMaxPurchasePrice('');
     setMinClientSalePrice(''); setMaxClientSalePrice('');
     setMinCustomerSalePrice(''); setMaxCustomerSalePrice('');
+    setDateFrom(undefined); setDateTo(undefined);
   };
 
   const activeFilterCount = [
     itemNameSearch, minPurchasePrice, maxPurchasePrice,
-    minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice
+    minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice,
+    dateFrom, dateTo
   ].filter(Boolean).length;
 
   const displayedItems = useMemo(() => {
@@ -95,9 +102,14 @@ export default function ItemsTabContent({
       const minCustSP = minCustomerSalePrice ? parseFloat(minCustomerSalePrice) : -Infinity;
       const maxCustSP = maxCustomerSalePrice ? parseFloat(maxCustomerSalePrice) : Infinity;
       const customerSalePriceMatch = item.customerSalePrice >= minCustSP && item.customerSalePrice <= maxCustSP;
-      return nameMatch && purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch;
+
+      const itemDate = new Date(item.createdAt);
+      const dateFromMatch = dateFrom ? itemDate >= startOfDay(dateFrom) : true;
+      const dateToMatch = dateTo ? itemDate <= endOfDay(dateTo) : true;
+      
+      return nameMatch && purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch && dateFromMatch && dateToMatch;
     });
-  }, [items, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice]);
+  }, [items, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice, dateFrom, dateTo]);
 
   return (
     <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
@@ -126,6 +138,10 @@ export default function ItemsTabContent({
                   <div className="grid grid-cols-2 gap-2">
                     <div><Label htmlFor="minCustSPFltr">أقل سعر زبون</Label><Input id="minCustSPFltr" type="number" value={minCustomerSalePrice} onChange={(e) => setMinCustomerSalePrice(e.target.value)} /></div>
                     <div><Label htmlFor="maxCustSPFltr">أقصى سعر زبون</Label><Input id="maxCustSPFltr" type="number" value={maxCustomerSalePrice} onChange={(e) => setMaxCustomerSalePrice(e.target.value)} /></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><Label htmlFor="dateFromFilterItems">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterItems" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
+                    <div><Label htmlFor="dateToFilterItems">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterItems" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
                   </div>
                   <Button onClick={clearAllFilters} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
                 </div>

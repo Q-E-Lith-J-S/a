@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -11,7 +12,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PlusCircle, Warehouse, Search, XCircle } from 'lucide-react';
+import { PlusCircle, Warehouse, Search, XCircle, CalendarDays } from 'lucide-react';
+import { Calendar } from "@/components/ui/calendar"; 
+import { format, startOfDay, endOfDay } from 'date-fns';
 
 interface InventoryTabContentProps {
   inventoryItems: Item[]; 
@@ -49,6 +52,8 @@ export default function InventoryTabContent({
   const [maxCustomerSalePrice, setMaxCustomerSalePrice] = useState('');
   const [minQuantityInStock, setMinQuantityInStock] = useState('');
   const [maxQuantityInStock, setMaxQuantityInStock] = useState('');
+  const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined);
+  const [dateTo, setDateTo] = useState<Date | undefined>(undefined);
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
 
 
@@ -59,7 +64,7 @@ export default function InventoryTabContent({
   };
 
   const handleOpenRemoveInventoryDialog = (item: Item) => {
-    if (!canEditItems) return; // Only users who can edit items can set stock to zero
+    if (!canEditItems) return;
     setItemToRemoveFromInventory(item);
     setIsConfirmRemoveInventoryDialogOpen(true);
   };
@@ -75,11 +80,13 @@ export default function InventoryTabContent({
     setMinClientSalePrice(''); setMaxClientSalePrice('');
     setMinCustomerSalePrice(''); setMaxCustomerSalePrice('');
     setMinQuantityInStock(''); setMaxQuantityInStock('');
+    setDateFrom(undefined); setDateTo(undefined);
   };
 
   const activeFilterCount = [
     itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice,
-    minCustomerSalePrice, maxCustomerSalePrice, minQuantityInStock, maxQuantityInStock
+    minCustomerSalePrice, maxCustomerSalePrice, minQuantityInStock, maxQuantityInStock,
+    dateFrom, dateTo
   ].filter(Boolean).length;
 
   const displayedInventoryItems = useMemo(() => {
@@ -87,7 +94,7 @@ export default function InventoryTabContent({
       const nameMatch = itemNameSearch ? item.name.toLowerCase().includes(itemNameSearch.toLowerCase()) : true;
       const minPP = minPurchasePrice ? parseFloat(minPurchasePrice) : -Infinity;
       const maxPP = maxPurchasePrice ? parseFloat(maxPurchasePrice) : Infinity;
-      const purchasePriceMatch = item.purchasePrice >= minPP && item.purchasePrice <= maxPP;
+      const purchasePriceMatch = canSeePurchasePrices ? (item.purchasePrice >= minPP && item.purchasePrice <= maxPP) : true;
       const minCSP = minClientSalePrice ? parseFloat(minClientSalePrice) : -Infinity;
       const maxCSP = maxClientSalePrice ? parseFloat(maxClientSalePrice) : Infinity;
       const clientSalePriceMatch = item.clientSalePrice >= minCSP && item.clientSalePrice <= maxCSP;
@@ -97,11 +104,15 @@ export default function InventoryTabContent({
       const minQty = minQuantityInStock ? parseInt(minQuantityInStock, 10) : -Infinity;
       const maxQty = maxQuantityInStock ? parseInt(maxQuantityInStock, 10) : Infinity;
       const quantityMatch = item.quantityInStock >= minQty && item.quantityInStock <= maxQty;
-      return nameMatch && purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch && quantityMatch;
+
+      const itemDate = new Date(item.createdAt);
+      const dateFromMatch = dateFrom ? itemDate >= startOfDay(dateFrom) : true;
+      const dateToMatch = dateTo ? itemDate <= endOfDay(dateTo) : true;
+
+      return nameMatch && purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch && quantityMatch && dateFromMatch && dateToMatch;
     });
-  }, [allItems, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice, minQuantityInStock, maxQuantityInStock]);
+  }, [allItems, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice, minQuantityInStock, maxQuantityInStock, dateFrom, dateTo, canSeePurchasePrices]);
   
-  const itemsAvailableForOrder = useMemo(() => allItems.filter(item => item.quantityInStock > 0), [allItems]);
 
   return (
     <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
@@ -113,31 +124,37 @@ export default function InventoryTabContent({
                 <Button variant="outline"> <Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`} </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-80" align="end">
-                <div className="grid gap-4">
-                    <div className="space-y-2"><h4 className="font-medium">فلاتر المخزون</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
-                    <div className="grid gap-2">
-                    <div><Label htmlFor="invItemNameSearchFltr">اسم المنتج</Label><Input id="invItemNameSearchFltr" value={itemNameSearch} onChange={(e) => setItemNameSearch(e.target.value)} /></div>
-                    {canSeePurchasePrices && (
+                  <ScrollArea className="h-96">
+                    <div className="grid gap-4 p-4">
+                      <div className="space-y-2"><h4 className="font-medium">فلاتر المخزون</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
+                      <div className="grid gap-2">
+                        <div><Label htmlFor="invItemNameSearchFltr">اسم المنتج</Label><Input id="invItemNameSearchFltr" value={itemNameSearch} onChange={(e) => setItemNameSearch(e.target.value)} /></div>
+                        {canSeePurchasePrices && (
+                            <div className="grid grid-cols-2 gap-2">
+                                <div><Label htmlFor="invMinPPFltr">أقل سعر شراء</Label><Input id="invMinPPFltr" type="number" value={minPurchasePrice} onChange={(e) => setMinPurchasePrice(e.target.value)} /></div>
+                                <div><Label htmlFor="invMaxPPFltr">أقصى سعر شراء</Label><Input id="invMaxPPFltr" type="number" value={maxPurchasePrice} onChange={(e) => setMaxPurchasePrice(e.target.value)} /></div>
+                            </div>
+                        )}
                         <div className="grid grid-cols-2 gap-2">
-                            <div><Label htmlFor="invMinPPFltr">أقل سعر شراء</Label><Input id="invMinPPFltr" type="number" value={minPurchasePrice} onChange={(e) => setMinPurchasePrice(e.target.value)} /></div>
-                            <div><Label htmlFor="invMaxPPFltr">أقصى سعر شراء</Label><Input id="invMaxPPFltr" type="number" value={maxPurchasePrice} onChange={(e) => setMaxPurchasePrice(e.target.value)} /></div>
+                            <div><Label htmlFor="invMinCSPFltr">أقل سعر عميل</Label><Input id="invMinCSPFltr" type="number" value={minClientSalePrice} onChange={(e) => setMinClientSalePrice(e.target.value)} /></div>
+                            <div><Label htmlFor="invMaxCSPFltr">أقصى سعر عميل</Label><Input id="invMaxCSPFltr" type="number" value={maxClientSalePrice} onChange={(e) => setMaxClientSalePrice(e.target.value)} /></div>
                         </div>
-                    )}
-                     <div className="grid grid-cols-2 gap-2">
-                        <div><Label htmlFor="invMinCSPFltr">أقل سعر عميل</Label><Input id="invMinCSPFltr" type="number" value={minClientSalePrice} onChange={(e) => setMinClientSalePrice(e.target.value)} /></div>
-                        <div><Label htmlFor="invMaxCSPFltr">أقصى سعر عميل</Label><Input id="invMaxCSPFltr" type="number" value={maxClientSalePrice} onChange={(e) => setMaxClientSalePrice(e.target.value)} /></div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div><Label htmlFor="invMinCustSPFltr">أقل سعر زبون</Label><Input id="invMinCustSPFltr" type="number" value={minCustomerSalePrice} onChange={(e) => setMinCustomerSalePrice(e.target.value)} /></div>
+                            <div><Label htmlFor="invMaxCustSPFltr">أقصى سعر زبون</Label><Input id="invMaxCustSPFltr" type="number" value={maxCustomerSalePrice} onChange={(e) => setMaxCustomerSalePrice(e.target.value)} /></div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div><Label htmlFor="invMinQtyFltr">أقل كمية</Label><Input id="invMinQtyFltr" type="number" value={minQuantityInStock} onChange={(e) => setMinQuantityInStock(e.target.value)} /></div>
+                            <div><Label htmlFor="invMaxQtyFltr">أقصى كمية</Label><Input id="invMaxQtyFltr" type="number" value={maxQuantityInStock} onChange={(e) => setMaxQuantityInStock(e.target.value)} /></div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div><Label htmlFor="dateFromFilterInv">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterInv" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
+                            <div><Label htmlFor="dateToFilterInv">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterInv" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
+                        </div>
+                        <Button onClick={clearAllFilters} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                        <div><Label htmlFor="invMinCustSPFltr">أقل سعر زبون</Label><Input id="invMinCustSPFltr" type="number" value={minCustomerSalePrice} onChange={(e) => setMinCustomerSalePrice(e.target.value)} /></div>
-                        <div><Label htmlFor="invMaxCustSPFltr">أقصى سعر زبون</Label><Input id="invMaxCustSPFltr" type="number" value={maxCustomerSalePrice} onChange={(e) => setMaxCustomerSalePrice(e.target.value)} /></div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                        <div><Label htmlFor="invMinQtyFltr">أقل كمية</Label><Input id="invMinQtyFltr" type="number" value={minQuantityInStock} onChange={(e) => setMinQuantityInStock(e.target.value)} /></div>
-                        <div><Label htmlFor="invMaxQtyFltr">أقصى كمية</Label><Input id="invMaxQtyFltr" type="number" value={maxQuantityInStock} onChange={(e) => setMaxQuantityInStock(e.target.value)} /></div>
-                    </div>
-                    <Button onClick={clearAllFilters} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
-                    </div>
-                </div>
+                  </ScrollArea>
                 </PopoverContent>
             </Popover>
             <Button onClick={() => setIsAddOrderModalOpen(true)}>
