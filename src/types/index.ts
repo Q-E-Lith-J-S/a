@@ -118,6 +118,7 @@ export interface StoreMemberPermissions {
   canAssignRoles: boolean;
   canTransferOwnership: boolean;
   canSeeJoinCode: boolean;
+  canManageApiKeys: boolean;
 }
 
 export interface Store {
@@ -180,3 +181,11 @@ export interface CustomerTransaction {
 export type CustomerTransactionFormData = Omit<CustomerTransaction, 'id' | 'customerId' | 'storeId' | 'createdAt' | 'traderProfit' | 'customerProfit' | 'totalValueToBuyer'>;
 export type CustomerTransactionPatchData = Partial<CustomerTransactionFormData>;
     
+export interface ApiKey {
+  id: string;
+  name: string;
+  keyHash: string;
+  storeId: string;
+  createdAt: string;
+  firstChars: string;
+}

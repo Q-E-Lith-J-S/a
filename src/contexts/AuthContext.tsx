@@ -14,7 +14,9 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderBy, addDoc, Timestamp, updateDoc, arrayUnion, getDoc, deleteDoc, writeBatch, arrayRemove, deleteField, runTransaction } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import type { Store, StoreMemberPermissions, UserRole, Customer, CustomerFormData, TabKey } from '@/types';
+import type { Store, StoreMemberPermissions, UserRole, Customer, CustomerFormData, TabKey, ApiKey } from '@/types';
+import { v4 as uuidv4 } from 'uuid';
+import bcrypt from 'bcryptjs';
 
 interface AuthContextType {
   user: FirebaseUser | null;
@@ -40,6 +42,9 @@ interface AuthContextType {
   joinStoreByCode: (joinCode: string) => Promise<boolean>;
   fetchUsernameByUid: (uid: string) => Promise<string | null>;
   getCustomerIdForUser: (userId: string, storeId: string) => Promise<string | null>;
+  getApiKeys: (storeId: string) => Promise<ApiKey[]>;
+  generateApiKey: (storeId: string, keyName: string) => Promise<string | null>;
+  deleteApiKey: (apiKeyId: string) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -61,6 +66,7 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
     canAddCustomers: false, canEditCustomers: false, canDeleteCustomers: false,
     canEditAllOrders: false, canDeleteAllOrders: false, canChangeOrderStatusForAll: false,
     canManageStoreSettings: false, canManageMembers: false, canAssignRoles: false, canTransferOwnership: false, canSeeJoinCode: false,
+    canManageApiKeys: false,
   };
 
   if (isOwner) {
@@ -79,6 +85,7 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
         canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true,
         canEditAllOrders: true, canDeleteAllOrders: true, canChangeOrderStatusForAll: true,
         canManageStoreSettings: true, canManageMembers: true, canAssignRoles: true, canSeeJoinCode: true,
+        canManageApiKeys: true,
       };
     case 'assistant':
       return {
@@ -117,7 +124,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const deriveUserPermissions = useCallback((store: Store | null, currentUserId: string | null): StoreMemberPermissions => {
     if (!store || !currentUserId) return getBasePermissionsForRole('client');
     const isOwner = store.ownerId === currentUserId;
-    if (isOwner) return getBasePermissionsForRole('owner', true); // Explicitly handle owner
+    if (isOwner) return getBasePermissionsForRole('owner', true); 
     const role = store.memberRoles?.[currentUserId] || 'client';
     return getBasePermissionsForRole(role, false);
   }, []);
@@ -585,12 +592,77 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   };
 
+  const getApiKeys = async (storeId: string): Promise<ApiKey[]> => {
+    if (!user) return [];
+    try {
+        const q = query(collection(db, "apiKeys"), where("storeId", "==", storeId), orderBy("createdAt", "desc"));
+        const querySnapshot = await getDocs(q);
+        return querySnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as ApiKey));
+    } catch (error) {
+        console.error("Error fetching API keys:", error);
+        toast({ title: "خطأ", description: "فشل جلب مفاتيح API.", variant: "destructive" });
+        return [];
+    }
+  };
+
+  const generateApiKey = async (storeId: string, keyName: string): Promise<string | null> => {
+    if (!user) return null;
+    const permissions = currentUserPermissions;
+    if (!permissions?.canManageApiKeys) {
+      toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لإنشاء مفاتيح API.", variant: "destructive" });
+      return null;
+    }
+
+    const newKey = `sk_${uuidv4().replace(/-/g, '')}`;
+    const salt = await bcrypt.genSalt(10);
+    const keyHash = await bcrypt.hash(newKey, salt);
+
+    const apiKeyData = {
+        name: keyName,
+        keyHash,
+        storeId,
+        firstChars: newKey.substring(0, 6),
+        createdAt: serverTimestamp(),
+        createdBy: user.uid
+    };
+
+    try {
+        await addDoc(collection(db, "apiKeys"), apiKeyData);
+        toast({ title: "تم إنشاء المفتاح بنجاح", description: "انسخ المفتاح الآن، لن تتمكن من رؤيته مرة أخرى." });
+        return newKey;
+    } catch (error) {
+        console.error("Error generating API key:", error);
+        toast({ title: "خطأ", description: "فشل إنشاء مفتاح API.", variant: "destructive" });
+        return null;
+    }
+  };
+
+  const deleteApiKey = async (apiKeyId: string): Promise<boolean> => {
+    if (!user) return false;
+    const permissions = currentUserPermissions;
+    if (!permissions?.canManageApiKeys) {
+        toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لحذف مفاتيح API.", variant: "destructive" });
+        return false;
+    }
+    try {
+        await deleteDoc(doc(db, "apiKeys", apiKeyId));
+        toast({ title: "نجاح", description: "تم حذف مفتاح API بنجاح." });
+        return true;
+    } catch (error) {
+        console.error("Error deleting API key:", error);
+        toast({ title: "خطأ", description: "فشل حذف مفتاح API.", variant: "destructive" });
+        return false;
+    }
+  };
+
+
   return (
     <AuthContext.Provider value={{ 
       user, loading, stores, loadingStores, activeStore, activeUserCustomerId, currentUserRole, currentUserPermissions,
       setActiveStore, loginWithEmail, signupWithEmail, logoutUser, createStore,
       updateStoreName, deleteStore, removeUserFromStore, 
-      assignUserRole, transferStoreOwnership, leaveStore, refreshStores, joinStoreByCode, fetchUsernameByUid, getCustomerIdForUser
+      assignUserRole, transferStoreOwnership, leaveStore, refreshStores, joinStoreByCode, fetchUsernameByUid, getCustomerIdForUser,
+      getApiKeys, generateApiKey, deleteApiKey
     }}>
       {children}
     </AuthContext.Provider>

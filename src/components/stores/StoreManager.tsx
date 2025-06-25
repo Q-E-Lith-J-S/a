@@ -8,12 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRouter, usePathname } from 'next/navigation'; 
-import { Loader2, Store as StoreIcon, PlusCircle, CheckCircle, LogIn, Copy, Eye, EyeOff, Edit, Trash2, Settings2, UserMinus, LogOut as UserLogOutIcon } from 'lucide-react'; 
+import { Loader2, Store as StoreIcon, PlusCircle, CheckCircle, LogIn, Copy, Eye, EyeOff, Edit, Trash2, Settings2, UserMinus, LogOut as UserLogOutIcon, KeyRound } from 'lucide-react'; 
 import type { Store } from '@/types';
 import { Separator } from '@/components/ui/separator';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import EditStoreNameModal from './EditStoreNameModal';
 import ManageStoreMembersModal from './ManageStoreMembersModal';
+import ApiKeysManagerModal from './ApiKeysManagerModal'; 
 
 export default function StoreManager() {
   const { 
@@ -21,10 +22,11 @@ export default function StoreManager() {
     createStore, refreshStores, joinStoreByCode, 
     deleteStore, updateStoreName,
     removeUserFromStore, 
-    assignUserRole, // Correctly destructure assignUserRole
+    assignUserRole, 
     fetchUsernameByUid,
     leaveStore,
-    logoutUser 
+    logoutUser,
+    currentUserPermissions,
   } = useAuth();
   const [newStoreName, setNewStoreName] = useState('');
   const [isCreatingStore, setIsCreatingStore] = useState(false);
@@ -43,17 +45,17 @@ export default function StoreManager() {
   const [storeToManageMembers, setStoreToManageMembers] = useState<Store | null>(null);
   const [isManageMembersModalOpen, setIsManageMembersModalOpen] = useState(false);
 
+  const [storeToManageApiKeys, setStoreToManageApiKeys] = useState<Store | null>(null);
+  const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState(false);
+
   const [storeToLeave, setStoreToLeave] = useState<Store | null>(null);
   const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
 
 
   useEffect(() => {
-    // This effect ensures that if the store data (like members or permissions) changes
-    // while the modal is open, the modal's view of the store is updated.
     if (isManageMembersModalOpen && storeToManageMembers && stores.length > 0) {
       const latestStoreData = stores.find(s => s.id === storeToManageMembers.id);
       if (latestStoreData) {
-        // Simple string comparison to check for any changes in relevant data
         const permissionsChanged = JSON.stringify(latestStoreData.memberPermissions || {}) !== JSON.stringify(storeToManageMembers.memberPermissions || {});
         const membersChanged = JSON.stringify(latestStoreData.memberIds || []) !== JSON.stringify(storeToManageMembers.memberIds || []);
         const nameChanged = latestStoreData.name !== storeToManageMembers.name;
@@ -62,7 +64,6 @@ export default function StoreManager() {
           setStoreToManageMembers(latestStoreData);
         }
       } else {
-        // If the store is no longer in the list (e.g., deleted), close the modal.
         setIsManageMembersModalOpen(false);
         setStoreToManageMembers(null);
       }
@@ -107,10 +108,8 @@ export default function StoreManager() {
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text).then(() => {
-      // toast({ title: "تم النسخ!", description: "تم نسخ رمز الانضمام بنجاح." });
     }).catch(err => {
       console.error("Failed to copy join code: ", err);
-      // toast({ title: "خطأ", description: "فشل نسخ الرمز.", variant: "destructive" });
     });
   };
 
@@ -142,6 +141,11 @@ export default function StoreManager() {
   const openManageMembersModal = (store: Store) => {
     setStoreToManageMembers(store);
     setIsManageMembersModalOpen(true);
+  };
+
+  const openApiKeysModal = (store: Store) => {
+    setStoreToManageApiKeys(store);
+    setIsApiKeysModalOpen(true);
   };
 
   const openLeaveConfirm = (store: Store) => {
@@ -186,7 +190,13 @@ export default function StoreManager() {
                 <div className="space-y-3">
                   <h3 className="text-lg font-semibold text-center text-foreground mb-2">متاجرك الحالية:</h3>
                   <div className="max-h-72 overflow-y-auto space-y-3 p-2 rounded-md border bg-muted/20">
-                  {stores.map((store) => (
+                  {stores.map((store) => {
+                    const isOwner = user.uid === store.ownerId;
+                    const canManageSettings = isOwner || store.memberPermissions?.[user.uid]?.canManageStoreSettings;
+                    const canManageMembers = isOwner || store.memberPermissions?.[user.uid]?.canManageMembers;
+                    const canManageApiKeys = isOwner || store.memberPermissions?.[user.uid]?.canManageApiKeys;
+
+                    return (
                     <Card key={store.id} className="bg-card shadow-sm">
                         <CardHeader className="p-4">
                             <div className="flex justify-between items-start">
@@ -202,18 +212,25 @@ export default function StoreManager() {
                                 {activeStore?.id === store.id && <CheckCircle className="h-5 w-5 text-green-400 me-auto" />}
                                 </Button>
                                 <div className="flex gap-1 me-auto">
-                                    {user.uid === store.ownerId ? (
-                                        <>
-                                            <Button variant="ghost" size="icon" onClick={() => openEditModal(store)} title="تعديل اسم المتجر">
-                                                <Edit className="h-4 w-4 text-blue-600" />
-                                            </Button>
-                                            <Button variant="ghost" size="icon" onClick={() => openManageMembersModal(store)} title="إدارة الأعضاء والصلاحيات">
-                                                <Settings2 className="h-4 w-4 text-gray-600" />
-                                            </Button>
-                                            <Button variant="ghost" size="icon" onClick={() => openDeleteConfirm(store)} title="حذف المتجر">
-                                                <Trash2 className="h-4 w-4 text-destructive" />
-                                            </Button>
-                                        </>
+                                    {canManageSettings && (
+                                        <Button variant="ghost" size="icon" onClick={() => openEditModal(store)} title="تعديل اسم المتجر">
+                                            <Edit className="h-4 w-4 text-blue-600" />
+                                        </Button>
+                                    )}
+                                     {canManageMembers && (
+                                        <Button variant="ghost" size="icon" onClick={() => openManageMembersModal(store)} title="إدارة الأعضاء والصلاحيات">
+                                            <Settings2 className="h-4 w-4 text-gray-600" />
+                                        </Button>
+                                    )}
+                                    {canManageApiKeys && (
+                                        <Button variant="ghost" size="icon" onClick={() => openApiKeysModal(store)} title="إدارة مفاتيح API">
+                                            <KeyRound className="h-4 w-4 text-orange-500" />
+                                        </Button>
+                                    )}
+                                    {isOwner ? (
+                                        <Button variant="ghost" size="icon" onClick={() => openDeleteConfirm(store)} title="حذف المتجر">
+                                            <Trash2 className="h-4 w-4 text-destructive" />
+                                        </Button>
                                     ) : (
                                         <Button variant="ghost" size="icon" onClick={() => openLeaveConfirm(store)} title="مغادرة المتجر">
                                             <UserMinus className="h-4 w-4 text-destructive" />
@@ -222,7 +239,7 @@ export default function StoreManager() {
                                 </div>
                             </div>
                         </CardHeader>
-                       {user.uid === store.ownerId && store.joinCode && (
+                       {(isOwner || store.memberPermissions?.[user.uid]?.canSeeJoinCode) && store.joinCode && (
                             <CardContent className="p-4 pt-0 text-xs text-muted-foreground">
                                 <div className="flex items-center justify-between">
                                     <span>رمز الانضمام: 
@@ -242,7 +259,7 @@ export default function StoreManager() {
                             </CardContent>
                        )}
                     </Card>
-                  ))}
+                  )})}
                   </div>
                 </div>
               )}
@@ -332,6 +349,14 @@ export default function StoreManager() {
         />
       )}
 
+      {storeToManageApiKeys && (
+        <ApiKeysManagerModal
+          isOpen={isApiKeysModalOpen}
+          onClose={() => setIsApiKeysModalOpen(false)}
+          store={storeToManageApiKeys}
+        />
+      )}
+
       <ConfirmDeleteDialog
         isOpen={isDeleteConfirmOpen}
         onClose={() => setIsDeleteConfirmOpen(false)}
@@ -367,4 +392,3 @@ export default function StoreManager() {
     </div>
   );
 }
-
