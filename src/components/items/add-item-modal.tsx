@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ItemFormData } from '@/types'; 
 import { useToast } from '@/hooks/use-toast';
+import { Upload } from 'lucide-react';
 
 interface AddItemModalProps {
   isOpen: boolean;
@@ -22,9 +23,19 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
   const [purchasePrice, setPurchasePrice] = useState('');
   const [clientSalePrice, setClientSalePrice] = useState('');
   const [customerSalePrice, setCustomerSalePrice] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [measurements, setMeasurements] = useState('');
   const [notes, setNotes] = useState('');
+  
+  const resetForm = () => {
+    setName('');
+    setPurchasePrice('');
+    setClientSalePrice('');
+    setCustomerSalePrice('');
+    setImageFile(null);
+    setMeasurements('');
+    setNotes('');
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -45,8 +56,8 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
       quantityInStock: 0,
     };
 
-    if (imageUrl) {
-      itemPayload.imageUrl = imageUrl;
+    if (imageFile) {
+      itemPayload.imageFile = imageFile;
     }
     if (measurements) {
       itemPayload.measurements = measurements;
@@ -56,53 +67,55 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
     }
 
     onAddItem(itemPayload);
-    
-    setName('');
-    setPurchasePrice('');
-    setClientSalePrice('');
-    setCustomerSalePrice('');
-    setImageUrl('');
-    setMeasurements('');
-    setNotes('');
+    resetForm();
     onClose();
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
-      <DialogContent className="sm:max-w-[600px]">
+    <Dialog open={isOpen} onOpenChange={(open) => { if(!open) { resetForm(); onClose(); } }}>
+      <DialogContent className="sm:max-w-[600px]" dir="rtl">
         <DialogHeader>
           <DialogTitle className="font-headline">إضافة عنصر جديد</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="grid gap-4 py-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="name" className="text-right">الاسم <span className="text-red-500">*</span></Label>
-              <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required className="col-span-3" />
+              <Label htmlFor="name">الاسم <span className="text-red-500">*</span></Label>
+              <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <Label htmlFor="purchasePrice" className="text-right">سعر الشراء <span className="text-red-500">*</span></Label>
-              <Input id="purchasePrice" type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} required className="col-span-3" />
+              <Label htmlFor="purchasePrice">سعر الشراء <span className="text-red-500">*</span></Label>
+              <Input id="purchasePrice" type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} required />
             </div>
             <div>
-              <Label htmlFor="clientSalePrice" className="text-right">سعر بيع العميل <span className="text-red-500">*</span></Label>
-              <Input id="clientSalePrice" type="number" value={clientSalePrice} onChange={(e) => setClientSalePrice(e.target.value)} required className="col-span-3" />
+              <Label htmlFor="clientSalePrice">سعر بيع العميل <span className="text-red-500">*</span></Label>
+              <Input id="clientSalePrice" type="number" value={clientSalePrice} onChange={(e) => setClientSalePrice(e.target.value)} required />
             </div>
             <div>
-              <Label htmlFor="customerSalePrice" className="text-right">سعر بيع الزبون <span className="text-red-500">*</span></Label>
-              <Input id="customerSalePrice" type="number" value={customerSalePrice} onChange={(e) => setCustomerSalePrice(e.target.value)} required className="col-span-3" />
+              <Label htmlFor="customerSalePrice">سعر بيع الزبون <span className="text-red-500">*</span></Label>
+              <Input id="customerSalePrice" type="number" value={customerSalePrice} onChange={(e) => setCustomerSalePrice(e.target.value)} required />
             </div>
           </div>
           <div>
-            <Label htmlFor="imageUrl" className="text-right">رابط الصورة</Label>
-            <Input id="imageUrl" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className="col-span-3" />
+            <Label htmlFor="imageFile">صورة المنتج</Label>
+            <div className="flex items-center justify-between mt-1">
+              <Input 
+                id="imageFile" 
+                type="file" 
+                accept="image/*"
+                onChange={(e) => setImageFile(e.target.files ? e.target.files[0] : null)}
+                className="col-span-3 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+              />
+            </div>
+            {imageFile && <p className="text-xs text-muted-foreground mt-2">الملف المختار: {imageFile.name}</p>}
           </div>
           <div>
-            <Label htmlFor="measurements" className="text-right">القياسات</Label>
-            <Input id="measurements" value={measurements} onChange={(e) => setMeasurements(e.target.value)} className="col-span-3" />
+            <Label htmlFor="measurements">القياسات</Label>
+            <Input id="measurements" value={measurements} onChange={(e) => setMeasurements(e.target.value)} />
           </div>
           <div>
-            <Label htmlFor="notes" className="text-right">الملاحظات</Label>
-            <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="col-span-3" />
+            <Label htmlFor="notes">الملاحظات</Label>
+            <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
           <DialogFooter>
             <DialogClose asChild>

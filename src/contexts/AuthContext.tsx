@@ -4,7 +4,7 @@
 import type React from 'react';
 import { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { auth, db } from '@/lib/firebase';
+import { auth, db, storage } from '@/lib/firebase';
 import type { User as FirebaseUser } from 'firebase/auth'; 
 import { 
   onAuthStateChanged, 
@@ -13,6 +13,7 @@ import {
   signOut 
 } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderBy, addDoc, Timestamp, updateDoc, arrayUnion, getDoc, deleteDoc, writeBatch, arrayRemove, deleteField, runTransaction } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import type { Store, StoreMemberPermissions, UserRole, Customer, CustomerFormData, TabKey, ApiKey } from '@/types';
 import { v4 as uuidv4 } from 'uuid';
@@ -31,8 +32,8 @@ interface AuthContextType {
   loginWithEmail: (email: string, pass: string) => Promise<void>;
   signupWithEmail: (email: string, pass: string, username: string, fullName: string, phone: string) => Promise<void>;
   logoutUser: () => Promise<void>;
-  createStore: (storeName: string) => Promise<Store | null>;
-  updateStoreName: (storeId: string, newName: string) => Promise<boolean>;
+  createStore: (storeName: string, description: string, welcomeMessage: string) => Promise<Store | null>;
+  updateStoreDetails: (storeId: string, details: { name: string; description: string; welcomeMessage: string; }) => Promise<boolean>;
   deleteStore: (storeId: string) => Promise<boolean>;
   removeUserFromStore: (storeId: string, userIdToRemove: string) => Promise<boolean>;
   assignUserRole: (storeId: string, memberId: string, role: UserRole) => Promise<boolean>;
@@ -45,6 +46,7 @@ interface AuthContextType {
   getApiKeys: (storeId: string) => Promise<ApiKey[]>;
   generateApiKey: (storeId: string, keyName: string) => Promise<string | null>;
   deleteApiKey: (apiKeyId: string) => Promise<boolean>;
+  uploadImage: (file: File, storeId: string) => Promise<string>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -62,6 +64,7 @@ const generateJoinCode = () => {
 const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): StoreMemberPermissions => {
   const allFalse: StoreMemberPermissions = {
     canViewOverview: false, canViewItems: false, canViewInventory: false, canViewSales: false, canViewCustomersTab: false,
+    canUseAiChat: false,
     canAddItems: false, canEditItems: false, canDeleteItems: false, canSeePurchasePrices: false,
     canAddCustomers: false, canEditCustomers: false, canDeleteCustomers: false,
     canEditAllOrders: false, canDeleteAllOrders: false, canChangeOrderStatusForAll: false,
@@ -69,12 +72,15 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
     canManageApiKeys: false,
   };
 
-  if (isOwner) {
+  if (isOwner) { // Owner gets all permissions
     return Object.keys(allFalse).reduce((acc, key) => {
       acc[key as keyof StoreMemberPermissions] = true;
       return acc;
     }, {} as StoreMemberPermissions);
   }
+
+  // All roles can use the AI chat
+  allFalse.canUseAiChat = true;
 
   switch (role) {
     case 'admin':
@@ -82,7 +88,7 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
         ...allFalse,
         canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomersTab: true,
         canAddItems: true, canEditItems: true, canDeleteItems: true, canSeePurchasePrices: true,
-        canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true,
+        canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true, 
         canEditAllOrders: true, canDeleteAllOrders: true, canChangeOrderStatusForAll: true,
         canManageStoreSettings: true, canManageMembers: true, canAssignRoles: true, canSeeJoinCode: true,
         canManageApiKeys: true,
@@ -98,8 +104,11 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
     case 'client':
       return {
         ...allFalse,
-        canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true,
-        canSeePurchasePrices: false,
+        canViewOverview: true, // Will be filtered data
+        canViewItems: true,    // To see item details for orders
+        canViewInventory: true,// To add orders
+        canViewSales: true,    // Will be filtered data
+        canSeePurchasePrices: false, 
       };
     default:
       return allFalse;
@@ -327,7 +336,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   };
   
-  const createStore = async (storeName: string): Promise<Store | null> => {
+  const createStore = async (storeName: string, description: string, welcomeMessage: string): Promise<Store | null> => {
     if (!user) return null;
     
     if (!storeName.trim()) return null;
@@ -345,6 +354,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       await runTransaction(db, async (transaction) => {
         const storeData: Omit<Store, 'id' | 'createdAt'> & { createdAt: any } = {
           name: storeName.trim(),
+          description: description.trim(),
+          welcomeMessage: welcomeMessage.trim(),
           ownerId: user.uid,
           memberIds: [user.uid],
           memberUsernames: { [user.uid]: displayName },
@@ -383,7 +394,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   };
 
-  const updateStoreName = async (storeId: string, newName: string): Promise<boolean> => {
+  const updateStoreDetails = async (storeId: string, details: { name: string, description: string, welcomeMessage: string }): Promise<boolean> => {
     if (!user) return false;
     const store = stores.find(s => s.id === storeId);
     if (!store) return false;
@@ -391,12 +402,16 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     if (!permissions.canManageStoreSettings) {
       toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتعديل هذا المتجر.", variant: "destructive" }); return false;
     }
-    if (!newName.trim()) return false;
+    if (!details.name.trim()) return false;
     try {
-      await updateDoc(doc(db, "stores", storeId), { name: newName.trim() });
+      await updateDoc(doc(db, "stores", storeId), { 
+        name: details.name.trim(),
+        description: details.description.trim(),
+        welcomeMessage: details.welcomeMessage.trim(),
+      });
       await refreshStores(); return true;
     } catch (error) {
-      toast({ title: "خطأ", description: `فشل تحديث اسم المتجر: ${(error as Error).message}`, variant: "destructive" }); return false;
+      toast({ title: "خطأ", description: `فشل تحديث تفاصيل المتجر: ${(error as Error).message}`, variant: "destructive" }); return false;
     }
   };
 
@@ -655,14 +670,26 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   };
 
+  const uploadImage = async (file: File, storeId: string): Promise<string> => {
+    if (!user) {
+        throw new Error("User not authenticated for image upload.");
+    }
+    const uniqueFileName = `${uuidv4()}-${file.name}`;
+    const storageRef = ref(storage, `stores/${storeId}/items/${uniqueFileName}`);
+    await uploadBytes(storageRef, file);
+    const downloadURL = await getDownloadURL(storageRef);
+    return downloadURL;
+  };
+
 
   return (
     <AuthContext.Provider value={{ 
       user, loading, stores, loadingStores, activeStore, activeUserCustomerId, currentUserRole, currentUserPermissions,
       setActiveStore, loginWithEmail, signupWithEmail, logoutUser, createStore,
-      updateStoreName, deleteStore, removeUserFromStore, 
+      updateStoreDetails, deleteStore, removeUserFromStore, 
       assignUserRole, transferStoreOwnership, leaveStore, refreshStores, joinStoreByCode, fetchUsernameByUid, getCustomerIdForUser,
-      getApiKeys, generateApiKey, deleteApiKey
+      getApiKeys, generateApiKey, deleteApiKey,
+      uploadImage
     }}>
       {children}
     </AuthContext.Provider>

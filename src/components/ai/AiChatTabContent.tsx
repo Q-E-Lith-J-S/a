@@ -1,0 +1,223 @@
+'use client';
+
+import React, { useState, useRef, useEffect } from 'react';
+import type { ChatMessage, Store, UserRole } from '@/types';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Paperclip, Send, Sparkles, Loader2 } from 'lucide-react';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/hooks/use-toast';
+import Image from 'next/image';
+import { storeAgent } from '@/ai/flows/storeAgent';
+import {
+  collection,
+  query,
+  orderBy,
+  onSnapshot,
+  addDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+
+interface AiChatTabContentProps {
+  activeStore: Store;
+  currentUserRole: UserRole | null;
+}
+
+export default function AiChatTabContent({ activeStore, currentUserRole }: AiChatTabContentProps) {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!user || !activeStore) return;
+
+    const chatMessagesRef = collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages');
+    const q = query(chatMessagesRef, orderBy('createdAt', 'asc'));
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const msgs = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+        createdAt: doc.data().createdAt?.toDate() ?? new Date(),
+      } as ChatMessage));
+      setMessages(msgs);
+    }, (error) => {
+      console.error("Error fetching chat messages: ", error);
+      toast({
+        title: "خطأ في تحميل المحادثة",
+        description: "لم نتمكن من جلب سجل محادثاتك.",
+        variant: "destructive",
+      });
+    });
+
+    return () => unsubscribe();
+  }, [user, activeStore, toast]);
+  
+   useEffect(() => {
+    if (scrollAreaRef.current) {
+      scrollAreaRef.current.scrollTo({
+        top: scrollAreaRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  }, [messages]);
+
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setImageFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImagePreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSendMessage = async () => {
+    if (!user || !activeStore || !currentUserRole) {
+      toast({ title: "خطأ", description: "يجب تسجيل الدخول واختيار متجر.", variant: "destructive" });
+      return;
+    }
+    const userMessageContent = input.trim();
+    if (!userMessageContent && !imageFile) return;
+
+    setIsLoading(true);
+    setInput('');
+    setImageFile(null);
+    setImagePreview(null);
+    
+    // Add user message to Firestore
+    const userMessage: Omit<ChatMessage, 'id' | 'createdAt'> = {
+        role: 'user',
+        content: userMessageContent,
+        imageUrl: imagePreview || undefined, // Use preview for immediate display
+    };
+    await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), {
+        ...userMessage,
+        createdAt: serverTimestamp(),
+    });
+
+
+    try {
+      const response = await storeAgent({
+        prompt: userMessageContent,
+        chatHistory: messages.map(m => ({ role: m.role, parts: [{ text: m.content }] })),
+        storeContext: {
+          id: activeStore.id,
+          name: activeStore.name,
+          description: activeStore.description || '',
+        },
+        userRole: currentUserRole,
+        // image: imageFile ? await fileToGenerativePart(imageFile) : undefined
+      });
+      
+      const botMessage: Omit<ChatMessage, 'id' | 'createdAt'> = {
+          role: 'model',
+          content: response,
+      };
+      await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), {
+            ...botMessage,
+            createdAt: serverTimestamp(),
+      });
+      
+    } catch (error) {
+      console.error("Error with AI agent:", error);
+      const errorMessage = "عذرًا، حدث خطأ أثناء معالجة طلبك. يرجى المحاولة مرة أخرى.";
+      toast({ title: "خطأ في المساعد الذكي", description: (error as Error).message, variant: "destructive" });
+      await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), {
+          role: 'model',
+          content: errorMessage,
+          createdAt: serverTimestamp(),
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  
+  const welcomeMessage = activeStore.welcomeMessage || `أهلاً بك في متجر ${activeStore.name}! أنا مساعدك الذكي، كيف يمكنني خدمتك اليوم؟`;
+
+  return (
+    <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg flex flex-col h-[calc(100vh-220px)]">
+      <div className="flex-shrink-0 border-b pb-4 mb-4">
+         <h2 className="text-3xl font-bold text-card-foreground font-headline flex items-center gap-2">
+            <Sparkles className="text-primary" />
+            المساعد الذكي
+        </h2>
+        <p className="text-muted-foreground mt-1">مدعوم بـ Genkit. اسأل عن المنتجات، المخزون، أو اطلب إجراءات.</p>
+      </div>
+
+      <ScrollArea className="flex-grow pr-4" ref={scrollAreaRef as any}>
+        <div className="space-y-6">
+            {messages.length === 0 && (
+                 <div className="p-4 bg-muted/50 rounded-lg flex items-start gap-4">
+                    <Sparkles className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
+                    <p className="text-foreground">{welcomeMessage}</p>
+                </div>
+            )}
+            {messages.map((msg) => (
+                <div key={msg.id} className={`flex items-end gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                {msg.role === 'model' && <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>}
+                <div className={`max-w-xl p-4 rounded-2xl ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-muted text-foreground rounded-bl-none'}`}>
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                    {msg.imageUrl && (
+                        <div className="mt-2">
+                            <Image src={msg.imageUrl} alt="Uploaded content" width={200} height={200} className="rounded-lg" />
+                        </div>
+                    )}
+                </div>
+                {msg.role === 'user' && <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-bold flex-shrink-0">{user?.email?.[0].toUpperCase()}</div>}
+                </div>
+            ))}
+             {isLoading && (
+                <div className="flex items-end gap-3 justify-start">
+                    <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>
+                    <div className="max-w-xl p-4 rounded-2xl bg-muted text-foreground rounded-bl-none flex items-center gap-2">
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                        <p>جاري الكتابة...</p>
+                    </div>
+                </div>
+            )}
+        </div>
+      </ScrollArea>
+
+      <div className="flex-shrink-0 mt-4 pt-4 border-t">
+        {imagePreview && (
+          <div className="relative w-24 h-24 mb-2 p-1 border rounded-md">
+            <Image src={imagePreview} alt="Preview" layout="fill" className="object-cover rounded" />
+            <button onClick={() => { setImageFile(null); setImagePreview(null); }} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full h-6 w-6 text-xs">X</button>
+          </div>
+        )}
+        <div className="relative">
+          <Textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
+            placeholder="اسأل عن أي شيء يخص المتجر..."
+            className="w-full rounded-full p-4 pr-24 text-base"
+            rows={1}
+            disabled={isLoading}
+          />
+          <div className="absolute top-1/2 -translate-y-1/2 left-3 flex gap-1">
+            <Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={isLoading}>
+              <Paperclip />
+            </Button>
+            <input type="file" ref={fileInputRef} onChange={handleImageChange} accept="image/*" className="hidden" />
+            <Button type="submit" size="icon" className="rounded-full" onClick={handleSendMessage} disabled={isLoading || (!input.trim() && !imageFile)}>
+              {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send />}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

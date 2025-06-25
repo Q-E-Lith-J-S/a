@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Users, LayoutDashboard } from 'lucide-react';
+import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Users, LayoutDashboard, Sparkles } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Store, TabKey, StoreMemberPermissions } from '@/types'; 
 
@@ -21,6 +21,7 @@ const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, perm
   { value: 'inventory', label: 'المخزون', icon: Warehouse, permissionFlag: 'canViewInventory' },
   { value: 'sales', label: 'المبيعات', icon: LineChart, permissionFlag: 'canViewSales' },
   { value: 'customers', label: 'العملاء', icon: Users, permissionFlag: 'canViewCustomersTab' },
+  { value: 'ai-chat', label: 'المساعد الذكي', icon: Sparkles, permissionFlag: 'canUseAiChat' },
 ];
 
 

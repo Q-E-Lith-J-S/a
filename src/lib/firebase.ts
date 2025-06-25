@@ -1,9 +1,9 @@
-
 'use client';
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getFirestore, type Firestore } from 'firebase/firestore';
-import { getAuth, type Auth } from 'firebase/auth'; // Added
+import { getAuth, type Auth } from 'firebase/auth'; 
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
@@ -11,7 +11,7 @@ const firebaseConfig = {
   apiKey: "AIzaSyBKwFBACwKqzO6lWPj85lKb2_dA_k-ykFA",
   authDomain: "dashbord-c2517.firebaseapp.com",
   projectId: "dashbord-c2517",
-  storageBucket: "dashbord-c2517.firebasestorage.app",
+  storageBucket: "dashbord-c2517.appspot.com",
   messagingSenderId: "317025943537",
   appId: "1:317025943537:web:95992361ecc7e4b31d8e50",
   measurementId: "G-QERES0EH2E"
@@ -19,7 +19,8 @@ const firebaseConfig = {
 
 let app: FirebaseApp;
 let db: Firestore;
-let auth: Auth; // Added
+let auth: Auth; 
+let storage: FirebaseStorage;
 
 if (getApps().length === 0) {
   app = initializeApp(firebaseConfig);
@@ -28,6 +29,7 @@ if (getApps().length === 0) {
 }
 
 db = getFirestore(app);
-auth = getAuth(app); // Added
+auth = getAuth(app); 
+storage = getStorage(app);
 
-export { db, app, auth }; // Added auth
+export { db, app, auth, storage };

@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Item, ItemPatchData } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import Image from 'next/image';
 
 interface EditItemModalProps {
   isOpen: boolean;
@@ -24,9 +25,23 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
   const [clientSalePrice, setClientSalePrice] = useState('');
   const [customerSalePrice, setCustomerSalePrice] = useState('');
   const [quantityInStock, setQuantityInStock] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageUrlPreview, setImageUrlPreview] = useState<string | null>(null);
   const [measurements, setMeasurements] = useState('');
   const [notes, setNotes] = useState('');
+  
+  const resetAndClose = () => {
+    setName('');
+    setPurchasePrice('');
+    setClientSalePrice('');
+    setCustomerSalePrice('');
+    setQuantityInStock('');
+    setImageFile(null);
+    setImageUrlPreview(null);
+    setMeasurements('');
+    setNotes('');
+    onClose();
+  };
 
   useEffect(() => {
     if (itemToEdit && isOpen) {
@@ -35,18 +50,10 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
       setClientSalePrice(itemToEdit.clientSalePrice.toString());
       setCustomerSalePrice(itemToEdit.customerSalePrice.toString());
       setQuantityInStock(itemToEdit.quantityInStock.toString());
-      setImageUrl(itemToEdit.imageUrl || '');
+      setImageUrlPreview(itemToEdit.imageUrl || null);
       setMeasurements(itemToEdit.measurements || '');
       setNotes(itemToEdit.notes || '');
-    } else if (!isOpen) {
-      setName('');
-      setPurchasePrice('');
-      setClientSalePrice('');
-      setCustomerSalePrice('');
-      setQuantityInStock('');
-      setImageUrl('');
-      setMeasurements('');
-      setNotes('');
+      setImageFile(null); // Reset file input
     }
   }, [itemToEdit, isOpen]);
 
@@ -80,23 +87,22 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
     if (parseFloat(clientSalePrice) !== itemToEdit.clientSalePrice) updatedItemData.clientSalePrice = parseFloat(clientSalePrice);
     if (parseFloat(customerSalePrice) !== itemToEdit.customerSalePrice) updatedItemData.customerSalePrice = parseFloat(customerSalePrice);
     if (numQuantityInStock !== itemToEdit.quantityInStock) updatedItemData.quantityInStock = numQuantityInStock;
-    if (imageUrl !== (itemToEdit.imageUrl || '')) updatedItemData.imageUrl = imageUrl || undefined; // Send undefined to delete if cleared
     if (measurements !== (itemToEdit.measurements || '')) updatedItemData.measurements = measurements || undefined;
     if (notes !== (itemToEdit.notes || '')) updatedItemData.notes = notes || undefined;
+    if (imageFile) updatedItemData.imageFile = imageFile;
     
+    // Check if anything actually changed
     if (Object.keys(updatedItemData).length === 0) {
-        // Removed info toast for "No changes"
-        onClose();
+        resetAndClose();
         return;
     }
 
     onEditItem(itemToEdit.id, updatedItemData);
-    // Removed success toast
-    onClose();
+    resetAndClose();
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={resetAndClose} dir="rtl">
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle className="font-headline">تعديل العنصر: {itemToEdit?.name}</DialogTitle>
@@ -104,36 +110,55 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
         <form onSubmit={handleSubmit} className="grid gap-4 py-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="edit-name" className="text-right">الاسم <span className="text-red-500">*</span></Label>
+              <Label htmlFor="edit-name">الاسم <span className="text-red-500">*</span></Label>
               <Input id="edit-name" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <Label htmlFor="edit-purchasePrice" className="text-right">سعر الشراء <span className="text-red-500">*</span></Label>
+              <Label htmlFor="edit-purchasePrice">سعر الشراء <span className="text-red-500">*</span></Label>
               <Input id="edit-purchasePrice" type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} required />
             </div>
             <div>
-              <Label htmlFor="edit-clientSalePrice" className="text-right">سعر بيع العميل <span className="text-red-500">*</span></Label>
+              <Label htmlFor="edit-clientSalePrice">سعر بيع العميل <span className="text-red-500">*</span></Label>
               <Input id="edit-clientSalePrice" type="number" value={clientSalePrice} onChange={(e) => setClientSalePrice(e.target.value)} required />
             </div>
             <div>
-              <Label htmlFor="edit-customerSalePrice" className="text-right">سعر بيع الزبون <span className="text-red-500">*</span></Label>
+              <Label htmlFor="edit-customerSalePrice">سعر بيع الزبون <span className="text-red-500">*</span></Label>
               <Input id="edit-customerSalePrice" type="number" value={customerSalePrice} onChange={(e) => setCustomerSalePrice(e.target.value)} required />
             </div>
              <div>
-              <Label htmlFor="edit-quantityInStock" className="text-right">الكمية في المخزون <span className="text-red-500">*</span></Label>
+              <Label htmlFor="edit-quantityInStock">الكمية في المخزون <span className="text-red-500">*</span></Label>
               <Input id="edit-quantityInStock" type="number" value={quantityInStock} onChange={(e) => setQuantityInStock(e.target.value)} required min="0"/>
             </div>
           </div>
           <div>
-            <Label htmlFor="edit-imageUrl" className="text-right">رابط الصورة</Label>
-            <Input id="edit-imageUrl" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
+            <Label htmlFor="edit-imageFile">تغيير صورة المنتج</Label>
+            {imageUrlPreview && !imageFile && (
+                <div className="my-2">
+                    <Image src={imageUrlPreview} alt="Preview" width={80} height={80} className="rounded-md border object-cover" />
+                </div>
+            )}
+             <Input 
+                id="edit-imageFile" 
+                type="file" 
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files ? e.target.files[0] : null;
+                  setImageFile(file);
+                  if (file) {
+                    setImageUrlPreview(URL.createObjectURL(file));
+                  } else {
+                    setImageUrlPreview(itemToEdit?.imageUrl || null);
+                  }
+                }}
+                className="col-span-3 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+              />
           </div>
           <div>
-            <Label htmlFor="edit-measurements" className="text-right">القياسات</Label>
+            <Label htmlFor="edit-measurements">القياسات</Label>
             <Input id="edit-measurements" value={measurements} onChange={(e) => setMeasurements(e.target.value)} />
           </div>
           <div>
-            <Label htmlFor="edit-notes" className="text-right">الملاحظات</Label>
+            <Label htmlFor="edit-notes">الملاحظات</Label>
             <Textarea id="edit-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
           <DialogFooter>

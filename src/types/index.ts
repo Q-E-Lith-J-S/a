@@ -16,8 +16,13 @@ export interface Item {
   quantityInStock: number;
 }
 
-export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'storeId'>; 
-export type ItemPatchData = Partial<Omit<Item, 'id' | 'createdAt' | 'storeId'>>;
+export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'storeId'> & {
+  imageFile?: File | null; 
+}; 
+
+export type ItemPatchData = Partial<Omit<Item, 'id' | 'createdAt' | 'storeId'>> & {
+  imageFile?: File | null;
+};
 
 
 export interface OrderItem {
@@ -95,7 +100,7 @@ export interface OrderEditFormData {
   primaryClientSalePriceToSecondary?: number;
 }
 
-export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers'; 
+export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers' | 'ai-chat'; 
 
 export interface StoreMemberPermissions {
   canViewOverview: boolean;
@@ -103,6 +108,7 @@ export interface StoreMemberPermissions {
   canViewInventory: boolean;
   canViewSales: boolean;
   canViewCustomersTab: boolean;
+  canUseAiChat: boolean;
   canAddItems: boolean;
   canEditItems: boolean;
   canDeleteItems: boolean;
@@ -124,6 +130,8 @@ export interface StoreMemberPermissions {
 export interface Store {
   id: string;
   name: string;
+  description?: string;
+  welcomeMessage?: string;
   ownerId: string;
   memberIds: string[]; 
   memberUsernames?: { [userId: string]: string }; 
@@ -188,4 +196,12 @@ export interface ApiKey {
   storeId: string;
   createdAt: string;
   firstChars: string;
+}
+
+export interface ChatMessage {
+    id: string;
+    role: 'user' | 'model';
+    content: string;
+    imageUrl?: string;
+    createdAt: any; 
 }

@@ -9,6 +9,7 @@ import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
 import CustomersTabContent from '../customers/CustomersTabContent';
+import AiChatTabContent from '../ai/AiChatTabContent';
 import AddCustomerTransactionModal from '../customers/AddCustomerTransactionModal';
 import CustomerDetailsModal from '../customers/CustomerDetailsModal'; 
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -42,12 +43,12 @@ interface MainDashboardProps {
 }
 
 function MainDashboardComponent({ activeStore }: MainDashboardProps) {
-  const { currentUserPermissions, currentUserRole, user, activeUserCustomerId } = useAuth(); 
+  const { currentUserPermissions, currentUserRole, user, activeUserCustomerId, uploadImage } = useAuth(); 
   
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const activeTab = searchParams.get('tab') as TabKey || (currentUserPermissions?.canViewOverview ? 'overview' : 'items');
+  const activeTab = searchParams.get('tab') as TabKey || (currentUserPermissions?.canViewOverview ? 'overview' : (currentUserPermissions?.canViewItems ? 'items' : 'ai-chat'));
 
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -141,6 +142,18 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         toast({title: "غير مصرح به", description: "ليس لديك صلاحية لإضافة عناصر.", variant: "destructive"});
         return;
     }
+    
+    let uploadedImageUrl: string | undefined = undefined;
+    if (itemData.imageFile) {
+        try {
+            uploadedImageUrl = await uploadImage(itemData.imageFile, activeStore.id);
+        } catch (error) {
+            console.error("Error uploading image:", error);
+            toast({ title: "🔴 فشل رفع الصورة!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive" });
+            return;
+        }
+    }
+    
     const itemPayload: any = {
       name: itemData.name,
       purchasePrice: itemData.purchasePrice,
@@ -150,7 +163,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
       quantityInStock: 0, 
       createdAt: serverTimestamp()
     };
-    if (itemData.imageUrl?.trim()) itemPayload.imageUrl = itemData.imageUrl.trim();
+    if (uploadedImageUrl) itemPayload.imageUrl = uploadedImageUrl;
     if (itemData.measurements?.trim()) itemPayload.measurements = itemData.measurements.trim();
     if (itemData.notes?.trim()) itemPayload.notes = itemData.notes.trim();
 
@@ -160,13 +173,25 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
       console.error("FATAL: Error adding item: ", error);
       toast({ title: "🔴 فشل إضافة العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast, activeStore.id, currentUserPermissions]);
+  }, [toast, activeStore.id, currentUserPermissions, uploadImage]);
 
   const handleEditItem = useCallback(async (itemId: string, itemData: ItemPatchData) => {
     if (!itemId || !currentUserPermissions?.canEditItems) {
         toast({ title: "غير مصرح به أو خطأ", description: "لا يمكنك تعديل هذا العنصر أو معرف العنصر مفقود.", variant: "destructive" });
         return;
     }
+
+    let uploadedImageUrl: string | undefined = undefined;
+    if (itemData.imageFile) {
+        try {
+            uploadedImageUrl = await uploadImage(itemData.imageFile, activeStore.id);
+        } catch (error) {
+            console.error("Error uploading image on edit:", error);
+            toast({ title: "🔴 فشل رفع الصورة الجديدة!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive" });
+            return;
+        }
+    }
+    
     const itemRef = doc(db, 'items', itemId);
     const patchPayload: Record<string, any> = {};
 
@@ -175,10 +200,8 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (itemData.clientSalePrice !== undefined) patchPayload.clientSalePrice = itemData.clientSalePrice;
     if (itemData.customerSalePrice !== undefined) patchPayload.customerSalePrice = itemData.customerSalePrice;
     if (itemData.quantityInStock !== undefined) patchPayload.quantityInStock = itemData.quantityInStock;
+    if (uploadedImageUrl) patchPayload.imageUrl = uploadedImageUrl;
     
-    if (itemData.imageUrl !== undefined) {
-      patchPayload.imageUrl = itemData.imageUrl.trim() === '' ? deleteField() : itemData.imageUrl.trim();
-    }
     if (itemData.measurements !== undefined) {
       patchPayload.measurements = itemData.measurements.trim() === '' ? deleteField() : itemData.measurements.trim();
     }
@@ -194,7 +217,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         console.error(`FATAL: Error editing item ${itemId}: `, error);
         toast({ title: "🔴 فشل تعديل العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast, currentUserPermissions]);
+  }, [toast, currentUserPermissions, activeStore.id, uploadImage]);
 
   const handleDeleteItem = useCallback(async (itemId: string) => {
     if (!itemId || !currentUserPermissions?.canDeleteItems) {
@@ -860,6 +883,14 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
               />
             </TabsContent>
           )}
+           {currentUserPermissions.canUseAiChat && (
+            <TabsContent value="ai-chat">
+                <AiChatTabContent 
+                    activeStore={activeStore} 
+                    currentUserRole={currentUserRole}
+                />
+            </TabsContent>
+          )}
         </Tabs>
       </main>
        
@@ -890,4 +921,3 @@ export default function MainDashboard(props: MainDashboardProps) {
   )
 }
     
-

@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -12,23 +11,25 @@ import { Loader2, Store as StoreIcon, PlusCircle, CheckCircle, LogIn, Copy, Eye,
 import type { Store } from '@/types';
 import { Separator } from '@/components/ui/separator';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
-import EditStoreNameModal from './EditStoreNameModal';
+import EditStoreDetailsModal from './EditStoreDetailsModal';
 import ManageStoreMembersModal from './ManageStoreMembersModal';
 import ApiKeysManagerModal from './ApiKeysManagerModal'; 
+import { Textarea } from '../ui/textarea';
 
 export default function StoreManager() {
   const { 
     user, stores, loadingStores, activeStore, setActiveStore, 
     createStore, refreshStores, joinStoreByCode, 
-    deleteStore, updateStoreName,
+    deleteStore, updateStoreDetails,
     removeUserFromStore, 
     assignUserRole, 
     fetchUsernameByUid,
     leaveStore,
     logoutUser,
-    currentUserPermissions,
   } = useAuth();
   const [newStoreName, setNewStoreName] = useState('');
+  const [newStoreDescription, setNewStoreDescription] = useState('');
+  const [newStoreWelcomeMessage, setNewStoreWelcomeMessage] = useState('');
   const [isCreatingStore, setIsCreatingStore] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isJoiningStore, setIsJoiningStore] = useState(false);
@@ -75,9 +76,11 @@ export default function StoreManager() {
     e.preventDefault();
     if (!newStoreName.trim() || !user) return;
     setIsCreatingStore(true);
-    const createdStore = await createStore(newStoreName);
+    const createdStore = await createStore(newStoreName, newStoreDescription, newStoreWelcomeMessage);
     if (createdStore) {
       setNewStoreName('');
+      setNewStoreDescription('');
+      setNewStoreWelcomeMessage('');
     }
     setIsCreatingStore(false);
   };
@@ -131,9 +134,9 @@ export default function StoreManager() {
     setIsEditModalOpen(true);
   };
 
-  const handleUpdateStoreName = async (newName: string) => {
+  const handleSaveStoreDetails = async (details: { name: string, description: string, welcomeMessage: string }) => {
     if (storeToEdit) {
-      const success = await updateStoreName(storeToEdit.id, newName);
+      const success = await updateStoreDetails(storeToEdit.id, details);
       if (success) setIsEditModalOpen(false);
     }
   };
@@ -213,7 +216,7 @@ export default function StoreManager() {
                                 </Button>
                                 <div className="flex gap-1 me-auto">
                                     {canManageSettings && (
-                                        <Button variant="ghost" size="icon" onClick={() => openEditModal(store)} title="تعديل اسم المتجر">
+                                        <Button variant="ghost" size="icon" onClick={() => openEditModal(store)} title="تعديل تفاصيل المتجر">
                                             <Edit className="h-4 w-4 text-blue-600" />
                                         </Button>
                                     )}
@@ -270,24 +273,20 @@ export default function StoreManager() {
                  <h3 className="text-lg font-semibold text-center text-foreground mb-1">
                     إنشاء متجر جديد:
                 </h3>
-                <div className="space-y-1">
-                  <Label htmlFor="newStoreName" className="text-sm">اسم المتجر الجديد</Label>
-                  <Input
-                    id="newStoreName"
-                    type="text"
-                    value={newStoreName}
-                    onChange={(e) => setNewStoreName(e.target.value)}
-                    placeholder="مثال: متجر الشاهين المركزي"
-                    required
-                    className="text-lg"
-                  />
+                <div className="space-y-2">
+                  <Label htmlFor="newStoreName" className="text-sm">اسم المتجر <span className="text-red-500">*</span></Label>
+                  <Input id="newStoreName" type="text" value={newStoreName} onChange={(e) => setNewStoreName(e.target.value)} placeholder="مثال: متجر الشاهين المركزي" required className="text-lg"/>
+                </div>
+                 <div className="space-y-2">
+                  <Label htmlFor="newStoreDesc" className="text-sm">وصف المتجر (سيستخدمه الذكاء الاصطناعي)</Label>
+                  <Textarea id="newStoreDesc" value={newStoreDescription} onChange={(e) => setNewStoreDescription(e.target.value)} placeholder="مثال: متجر متخصص ببيع الأجهزة الإلكترونية والمنزلية في بغداد..."/>
+                </div>
+                 <div className="space-y-2">
+                  <Label htmlFor="newStoreWelcome" className="text-sm">رسالة ترحيبية للمساعد الذكي</Label>
+                  <Textarea id="newStoreWelcome" value={newStoreWelcomeMessage} onChange={(e) => setNewStoreWelcomeMessage(e.target.value)} placeholder="مثال: هلا بيك بمتجر الشاهين، شلون اكدر اخدمك اليوم؟"/>
                 </div>
                 <Button type="submit" className="w-full text-lg py-3" disabled={isCreatingStore || !newStoreName.trim()}>
-                  {isCreatingStore ? (
-                    <Loader2 className="ms-2 h-5 w-5 animate-spin" />
-                  ) : (
-                    <PlusCircle className="ms-2 h-5 w-5" />
-                  )}
+                  {isCreatingStore ? <Loader2 className="ms-2 h-5 w-5 animate-spin" /> : <PlusCircle className="ms-2 h-5 w-5" />}
                   {isCreatingStore ? 'جاري إنشاء المتجر...' : 'إنشاء المتجر'}
                 </Button>
               </form>
@@ -300,23 +299,10 @@ export default function StoreManager() {
                 </h3>
                 <div className="space-y-1">
                   <Label htmlFor="joinCodeInput" className="text-sm">رمز الانضمام للمتجر</Label>
-                  <Input
-                    id="joinCodeInput"
-                    type="text"
-                    value={joinCodeInput}
-                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase().trim())}
-                    placeholder="أدخل رمز الانضمام"
-                    required
-                    className="text-lg"
-                    maxLength={8} 
-                  />
+                  <Input id="joinCodeInput" type="text" value={joinCodeInput} onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase().trim())} placeholder="أدخل رمز الانضمام" required className="text-lg" maxLength={8} />
                 </div>
                 <Button type="submit" className="w-full text-lg py-3" disabled={isJoiningStore || !joinCodeInput.trim()}>
-                  {isJoiningStore ? (
-                    <Loader2 className="ms-2 h-5 w-5 animate-spin" />
-                  ) : (
-                    <LogIn className="ms-2 h-5 w-5" />
-                  )}
+                  {isJoiningStore ? <Loader2 className="ms-2 h-5 w-5 animate-spin" /> : <LogIn className="ms-2 h-5 w-5" />}
                   {isJoiningStore ? 'جاري الانضمام...' : 'الانضمام للمتجر'}
                 </Button>
               </form>
@@ -341,11 +327,11 @@ export default function StoreManager() {
       </Card>
       
       {storeToEdit && (
-        <EditStoreNameModal
+        <EditStoreDetailsModal
           isOpen={isEditModalOpen}
           onClose={() => setIsEditModalOpen(false)}
-          storeName={storeToEdit.name}
-          onSave={handleUpdateStoreName}
+          store={storeToEdit}
+          onSave={handleSaveStoreDetails}
         />
       )}
 
