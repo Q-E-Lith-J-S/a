@@ -1,3 +1,4 @@
+'use client';
 
 import type { Item } from '@/types';
 import Image from 'next/image';
@@ -26,7 +27,7 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
 
 export default function ItemCard({ item, onPurchase, onEdit, onDelete, canEdit, canDelete }: ItemCardProps) {
   const placeholderUrl = `https://placehold.co/600x400.png`;
-  const imageUrl = getSafeImageUrl(item.imageUrl, placeholderUrl);
+  const imageUrl = getSafeImageUrl(item.imageUrls?.[0], placeholderUrl);
 
   return (
     <Card className="flex flex-col justify-between shadow-lg hover:shadow-xl transition-shadow duration-300">
@@ -37,6 +38,11 @@ export default function ItemCard({ item, onPurchase, onEdit, onDelete, canEdit, 
             className="rounded-lg border" data-ai-hint="product image"
             onError={(e) => { (e.currentTarget as HTMLImageElement).src = placeholderUrl; }}
           />
+           {item.imageUrls && item.imageUrls.length > 1 && (
+            <div className="absolute bottom-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded-full">
+              +{item.imageUrls.length - 1} صور
+            </div>
+          )}
         </div>
         <CardTitle className="text-xl font-bold text-gray-800 mb-2">{item.name}</CardTitle>
       </CardHeader>

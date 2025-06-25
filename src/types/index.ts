@@ -9,19 +9,21 @@ export interface Item {
   purchasePrice: number;
   clientSalePrice: number;
   customerSalePrice: number;
+  minSalePrice?: number;
+  maxSalePrice?: number;
   measurements?: string;
   notes?: string;
-  imageUrl?: string;
+  imageUrls?: string[];
   createdAt: string; 
   quantityInStock: number;
 }
 
-export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'storeId'> & {
-  imageFile?: File | null; 
+export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'storeId' | 'imageUrls'> & {
+  imageFiles?: File[] | null; 
 }; 
 
 export type ItemPatchData = Partial<Omit<Item, 'id' | 'createdAt' | 'storeId'>> & {
-  imageFile?: File | null;
+  imageFiles?: File[] | null;
 };
 
 
@@ -70,6 +72,7 @@ export interface Order {
   deliveryStatus: OrderStatus; 
   divisionStatus: OrderDivisionStatus;
   notes?: string; 
+  imageUrls?: string[];
   createdAt: string; 
 
   isSecondarySale?: boolean;
@@ -86,7 +89,8 @@ export interface OrderEditFormData {
   
   notes?: string;
   discountAmount: number; 
-  items: OrderItem[]; 
+  items: OrderItem[];
+  newImageFiles?: File[];
   
   saleChannel: 'client' | 'customer'; 
   selectedCustomerId?: string; 

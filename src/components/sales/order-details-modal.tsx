@@ -13,7 +13,6 @@ interface OrderDetailsModalProps {
     onClose: () => void;
 }
 
-// Helper function to get a safe image URL
 const getSafeImageUrl = (url: string | undefined | null, placeholder: string): string => {
   if (!url || typeof url !== 'string' || url.trim() === "") {
     return placeholder;
@@ -97,6 +96,25 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
                  <p className="md:col-span-2"><strong>ملاحظات المتجر:</strong> {order.notes || 'لا يوجد'}</p>
             </div>
             
+             {order.imageUrls && order.imageUrls.length > 0 && (
+                <div className="p-4 bg-muted/50 rounded-lg">
+                    <h4 className="text-md font-semibold text-primary border-b pb-1 mb-2">الصور المرفقة بالطلب:</h4>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                        {order.imageUrls.map((url, index) => (
+                             <a key={index} href={url} target="_blank" rel="noopener noreferrer">
+                                <Image 
+                                    src={url} 
+                                    alt={`Order image ${index+1}`} 
+                                    width={100} 
+                                    height={100} 
+                                    className="rounded-md object-cover border-2 border-transparent hover:border-primary transition"
+                                />
+                             </a>
+                        ))}
+                    </div>
+                </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 p-4 bg-accent/20 rounded-lg">
                 <p><strong>المجموع قبل الخصم:</strong> {order.calculatedTotalItemSalePrice.toLocaleString()} د.ع</p>
                 {order.discountAmount && order.discountAmount > 0 && (

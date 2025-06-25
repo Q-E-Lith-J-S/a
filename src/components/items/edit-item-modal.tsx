@@ -24,20 +24,25 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
   const [purchasePrice, setPurchasePrice] = useState('');
   const [clientSalePrice, setClientSalePrice] = useState('');
   const [customerSalePrice, setCustomerSalePrice] = useState('');
+  const [minSalePrice, setMinSalePrice] = useState('');
+  const [maxSalePrice, setMaxSalePrice] = useState('');
   const [quantityInStock, setQuantityInStock] = useState('');
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imageUrlPreview, setImageUrlPreview] = useState<string | null>(null);
+  const [newImageFiles, setNewImageFiles] = useState<File[]>([]);
+  const [existingImageUrls, setExistingImageUrls] = useState<string[]>([]);
   const [measurements, setMeasurements] = useState('');
   const [notes, setNotes] = useState('');
   
   const resetAndClose = () => {
+    // Reset all state variables
     setName('');
     setPurchasePrice('');
     setClientSalePrice('');
     setCustomerSalePrice('');
+    setMinSalePrice('');
+    setMaxSalePrice('');
     setQuantityInStock('');
-    setImageFile(null);
-    setImageUrlPreview(null);
+    setNewImageFiles([]);
+    setExistingImageUrls([]);
     setMeasurements('');
     setNotes('');
     onClose();
@@ -49,11 +54,13 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
       setPurchasePrice(itemToEdit.purchasePrice.toString());
       setClientSalePrice(itemToEdit.clientSalePrice.toString());
       setCustomerSalePrice(itemToEdit.customerSalePrice.toString());
+      setMinSalePrice(itemToEdit.minSalePrice?.toString() || '');
+      setMaxSalePrice(itemToEdit.maxSalePrice?.toString() || '');
       setQuantityInStock(itemToEdit.quantityInStock.toString());
-      setImageUrlPreview(itemToEdit.imageUrl || null);
+      setExistingImageUrls(itemToEdit.imageUrls || []);
       setMeasurements(itemToEdit.measurements || '');
       setNotes(itemToEdit.notes || '');
-      setImageFile(null); // Reset file input
+      setNewImageFiles([]); // Reset file input on open
     }
   }, [itemToEdit, isOpen]);
 
@@ -61,42 +68,24 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
     e.preventDefault();
     if (!itemToEdit) return;
 
-    if (!name || !purchasePrice || !clientSalePrice || !customerSalePrice || !quantityInStock) {
-      toast({
-        title: "خطأ في الإدخال",
-        description: "الرجاء ملء جميع الحقول الإلزامية (الاسم، الأسعار، والكمية).",
-        variant: "destructive",
-      });
-      return;
-    }
-    
     const numQuantityInStock = parseInt(quantityInStock);
     if (isNaN(numQuantityInStock) || numQuantityInStock < 0) {
-        toast({
-            title: "خطأ في الإدخال",
-            description: "كمية المخزون يجب أن تكون رقمًا موجبًا أو صفر.",
-            variant: "destructive",
-        });
+        toast({ title: "خطأ في الإدخال", description: "كمية المخزون يجب أن تكون رقمًا موجبًا أو صفر.", variant: "destructive" });
         return;
     }
-
 
     const updatedItemData: ItemPatchData = {};
     if (name !== itemToEdit.name) updatedItemData.name = name;
     if (parseFloat(purchasePrice) !== itemToEdit.purchasePrice) updatedItemData.purchasePrice = parseFloat(purchasePrice);
     if (parseFloat(clientSalePrice) !== itemToEdit.clientSalePrice) updatedItemData.clientSalePrice = parseFloat(clientSalePrice);
     if (parseFloat(customerSalePrice) !== itemToEdit.customerSalePrice) updatedItemData.customerSalePrice = parseFloat(customerSalePrice);
+    if ((parseFloat(minSalePrice) || undefined) !== itemToEdit.minSalePrice) updatedItemData.minSalePrice = parseFloat(minSalePrice) || undefined;
+    if ((parseFloat(maxSalePrice) || undefined) !== itemToEdit.maxSalePrice) updatedItemData.maxSalePrice = parseFloat(maxSalePrice) || undefined;
     if (numQuantityInStock !== itemToEdit.quantityInStock) updatedItemData.quantityInStock = numQuantityInStock;
     if (measurements !== (itemToEdit.measurements || '')) updatedItemData.measurements = measurements || undefined;
     if (notes !== (itemToEdit.notes || '')) updatedItemData.notes = notes || undefined;
-    if (imageFile) updatedItemData.imageFile = imageFile;
+    if (newImageFiles.length > 0) updatedItemData.imageFiles = newImageFiles;
     
-    // Check if anything actually changed
-    if (Object.keys(updatedItemData).length === 0) {
-        resetAndClose();
-        return;
-    }
-
     onEditItem(itemToEdit.id, updatedItemData);
     resetAndClose();
   };
@@ -125,33 +114,43 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
               <Label htmlFor="edit-customerSalePrice">سعر بيع الزبون <span className="text-red-500">*</span></Label>
               <Input id="edit-customerSalePrice" type="number" value={customerSalePrice} onChange={(e) => setCustomerSalePrice(e.target.value)} required />
             </div>
+            <div>
+              <Label htmlFor="edit-minSalePrice">أدنى سعر للبيع (اختياري)</Label>
+              <Input id="edit-minSalePrice" type="number" value={minSalePrice} onChange={(e) => setMinSalePrice(e.target.value)} placeholder="للتفاوض بواسطة AI"/>
+            </div>
              <div>
+              <Label htmlFor="edit-maxSalePrice">أعلى سعر للبيع (اختياري)</Label>
+              <Input id="edit-maxSalePrice" type="number" value={maxSalePrice} onChange={(e) => setMaxSalePrice(e.target.value)} placeholder="للتفاوض بواسطة AI"/>
+            </div>
+            <div>
               <Label htmlFor="edit-quantityInStock">الكمية في المخزون <span className="text-red-500">*</span></Label>
               <Input id="edit-quantityInStock" type="number" value={quantityInStock} onChange={(e) => setQuantityInStock(e.target.value)} required min="0"/>
             </div>
           </div>
+           <div>
+            <Label>الصور الحالية</Label>
+             <div className="mt-2 flex flex-wrap gap-2 p-2 border rounded-md min-h-[6rem] bg-muted/50">
+              {existingImageUrls.length > 0 ? (
+                  existingImageUrls.map((url, index) => (
+                      <div key={index} className="relative w-20 h-20">
+                          <Image src={url} alt={`Existing image ${index + 1}`} layout="fill" className="rounded-md object-cover" />
+                      </div>
+                  ))
+              ) : (
+                <p className="text-xs text-muted-foreground self-center mx-auto">لا توجد صور حالية.</p>
+              )}
+            </div>
+          </div>
           <div>
-            <Label htmlFor="edit-imageFile">تغيير صورة المنتج</Label>
-            {imageUrlPreview && !imageFile && (
-                <div className="my-2">
-                    <Image src={imageUrlPreview} alt="Preview" width={80} height={80} className="rounded-md border object-cover" />
-                </div>
-            )}
-             <Input 
+            <Label htmlFor="edit-imageFile">إضافة صور جديدة (ستتم إضافتها للصور الحالية)</Label>
+            <Input 
                 id="edit-imageFile" 
                 type="file" 
+                multiple
                 accept="image/*"
-                onChange={(e) => {
-                  const file = e.target.files ? e.target.files[0] : null;
-                  setImageFile(file);
-                  if (file) {
-                    setImageUrlPreview(URL.createObjectURL(file));
-                  } else {
-                    setImageUrlPreview(itemToEdit?.imageUrl || null);
-                  }
-                }}
+                onChange={(e) => setNewImageFiles(e.target.files ? Array.from(e.target.files) : [])}
                 className="col-span-3 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
-              />
+            />
           </div>
           <div>
             <Label htmlFor="edit-measurements">القياسات</Label>

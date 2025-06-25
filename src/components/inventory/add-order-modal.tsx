@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -14,10 +13,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Checkbox } from "@/components/ui/checkbox";
-import { PlusCircle, Trash2, Check, ChevronsUpDown, PackagePlus, UserPlus } from 'lucide-react';
+import { PlusCircle, Trash2, Check, ChevronsUpDown, PackagePlus, UserPlus, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
+import Image from 'next/image';
 
 
 interface AddOrderModalProps {
@@ -25,7 +25,7 @@ interface AddOrderModalProps {
   onClose: () => void;
   inventoryItems: Item[];
   customers: Customer[]; 
-  onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'>) => void;
+  onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> & { imageFiles?: File[] }) => void;
 }
 
 interface SelectedProductForOrder extends OrderItem {
@@ -50,6 +50,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   const [discount, setDiscount] = useState('');
   const [manualTotalSalePrice, setManualTotalSalePrice] = useState('');
   const [notes, setNotes] = useState('');
+  const [orderImageFiles, setOrderImageFiles] = useState<File[]>([]);
 
   const [calculatedSubtotal, setCalculatedSubtotal] = useState(0);
   const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
@@ -79,7 +80,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
     setSelectedClientId(undefined); setClientNameInput(''); setClientPhoneInput('');
     setSaleChannel('customer');
     setSelectedProducts([]);
-    setDiscount(''); setManualTotalSalePrice(''); setNotes('');
+    setDiscount(''); setManualTotalSalePrice(''); setNotes(''); setOrderImageFiles([]);
     setCalculatedSubtotal(0); setPriceAfterDiscount(0);
     // Reset secondary sale fields
     setIsSecondarySale(false);
@@ -146,7 +147,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         itemId: itemToAdd.id, itemName: itemToAdd.name, quantity: 1,
         priceAtSale: priceForThisChannel,
         purchasePriceAtSale: itemToAdd.purchasePrice,
-        imageUrl: itemToAdd.imageUrl, maxQuantity: itemToAdd.quantityInStock, isCustom: false,
+        imageUrl: itemToAdd.imageUrls?.[0], maxQuantity: itemToAdd.quantityInStock, isCustom: false,
       }]);
       setProductComboboxValue(""); setProductComboboxOpen(false);
     }
@@ -228,18 +229,18 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
       }
     }
 
-
     const finalTotalSalePriceForOrder = parseFloat(manualTotalSalePrice) || priceAfterDiscount;
     const orderDiscountAmount = parseFloat(discount || '0');
     if (isNaN(finalTotalSalePriceForOrder) || isNaN(orderDiscountAmount)) { toast({ title: "خطأ", description: "قيم السعر أو الخصم غير صالحة.", variant: "destructive" }); return; }
 
-    const orderPayload: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> = {
+    const orderPayload: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> & { imageFiles?: File[] } = {
       orderPlacerUserId: user.uid,
       finalBuyerName: finalBuyerName.trim(), finalBuyerPhone: finalBuyerPhone.trim() || undefined, finalBuyerAddress: finalBuyerAddress.trim() || undefined,
       saleChannel, items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData), 
       totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
       discountAmount: orderDiscountAmount > 0 ? orderDiscountAmount : undefined,
       deliveryStatus: 'pending', divisionStatus: 'not_divided', notes: notes.trim() || undefined,
+      imageFiles: orderImageFiles.length > 0 ? orderImageFiles : undefined,
     };
 
     if (saleChannel === 'client') {
@@ -425,6 +426,26 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
                     </div>
                 )}
             </div>
+          </div>
+          <div>
+            <Label htmlFor="orderImages">إرفاق صور للطلب (اختياري)</Label>
+            <Input 
+              id="orderImages" 
+              type="file" 
+              accept="image/*"
+              multiple
+              onChange={(e) => setOrderImageFiles(e.target.files ? Array.from(e.target.files) : [])}
+              className="mt-1 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+            />
+            {orderImageFiles.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                    {orderImageFiles.map((file, index) => (
+                        <div key={index} className="relative w-16 h-16">
+                            <Image src={URL.createObjectURL(file)} alt={file.name} layout="fill" className="rounded-md object-cover" />
+                        </div>
+                    ))}
+                </div>
+            )}
           </div>
           <div><Label htmlFor="calculatedSubtotalDisplayForm">المجموع الفرعي</Label><Input id="calculatedSubtotalDisplayForm" type="text" value={`${calculatedSubtotal.toLocaleString()} د.ع`} readOnly className="bg-muted/30" /></div>
           <div><Label htmlFor="discountForm">الخصم (اختياري)</Label><Input id="discountForm" type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} min="0"/></div>

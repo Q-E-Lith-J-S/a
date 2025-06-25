@@ -33,7 +33,8 @@ import {
   deleteDoc,
   getDoc,
   runTransaction,
-  deleteField 
+  deleteField,
+  arrayUnion
 } from 'firebase/firestore';
 import { AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
@@ -143,13 +144,14 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         return;
     }
     
-    let uploadedImageUrl: string | undefined = undefined;
-    if (itemData.imageFile) {
+    let uploadedImageUrls: string[] = [];
+    if (itemData.imageFiles && itemData.imageFiles.length > 0) {
         try {
-            uploadedImageUrl = await uploadImage(itemData.imageFile, activeStore.id);
+            const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
+            uploadedImageUrls = await Promise.all(uploadPromises);
         } catch (error) {
-            console.error("Error uploading image:", error);
-            toast({ title: "🔴 فشل رفع الصورة!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive" });
+            console.error("Error uploading images:", error);
+            toast({ title: "🔴 فشل رفع الصور!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive" });
             return;
         }
     }
@@ -163,9 +165,11 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
       quantityInStock: 0, 
       createdAt: serverTimestamp()
     };
-    if (uploadedImageUrl) itemPayload.imageUrl = uploadedImageUrl;
+    if (uploadedImageUrls.length > 0) itemPayload.imageUrls = uploadedImageUrls;
     if (itemData.measurements?.trim()) itemPayload.measurements = itemData.measurements.trim();
     if (itemData.notes?.trim()) itemPayload.notes = itemData.notes.trim();
+    if (itemData.minSalePrice) itemPayload.minSalePrice = itemData.minSalePrice;
+    if (itemData.maxSalePrice) itemPayload.maxSalePrice = itemData.maxSalePrice;
 
     try {
       await addDoc(collection(db, 'items'), itemPayload);
@@ -181,33 +185,32 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         return;
     }
 
-    let uploadedImageUrl: string | undefined = undefined;
-    if (itemData.imageFile) {
+    const itemRef = doc(db, 'items', itemId);
+    const patchPayload: Record<string, any> = {};
+
+    let newImageUrls: string[] = [];
+    if (itemData.imageFiles && itemData.imageFiles.length > 0) {
         try {
-            uploadedImageUrl = await uploadImage(itemData.imageFile, activeStore.id);
+            const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
+            newImageUrls = await Promise.all(uploadPromises);
+            patchPayload.imageUrls = arrayUnion(...newImageUrls);
         } catch (error) {
-            console.error("Error uploading image on edit:", error);
-            toast({ title: "🔴 فشل رفع الصورة الجديدة!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive" });
+            console.error("Error uploading new images on edit:", error);
+            toast({ title: "🔴 فشل رفع الصور الجديدة!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive" });
             return;
         }
     }
     
-    const itemRef = doc(db, 'items', itemId);
-    const patchPayload: Record<string, any> = {};
-
     if (itemData.name !== undefined) patchPayload.name = itemData.name;
     if (itemData.purchasePrice !== undefined) patchPayload.purchasePrice = itemData.purchasePrice;
     if (itemData.clientSalePrice !== undefined) patchPayload.clientSalePrice = itemData.clientSalePrice;
     if (itemData.customerSalePrice !== undefined) patchPayload.customerSalePrice = itemData.customerSalePrice;
+    if (itemData.minSalePrice !== undefined) patchPayload.minSalePrice = itemData.minSalePrice;
+    if (itemData.maxSalePrice !== undefined) patchPayload.maxSalePrice = itemData.maxSalePrice;
     if (itemData.quantityInStock !== undefined) patchPayload.quantityInStock = itemData.quantityInStock;
-    if (uploadedImageUrl) patchPayload.imageUrl = uploadedImageUrl;
     
-    if (itemData.measurements !== undefined) {
-      patchPayload.measurements = itemData.measurements.trim() === '' ? deleteField() : itemData.measurements.trim();
-    }
-    if (itemData.notes !== undefined) {
-      patchPayload.notes = itemData.notes.trim() === '' ? deleteField() : itemData.notes.trim();
-    }
+    if (itemData.measurements !== undefined) patchPayload.measurements = itemData.measurements.trim() === '' ? deleteField() : itemData.measurements.trim();
+    if (itemData.notes !== undefined) patchPayload.notes = itemData.notes.trim() === '' ? deleteField() : itemData.notes.trim();
     
     try {
         if (Object.keys(patchPayload).length > 0) {
@@ -272,7 +275,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   }, [toast, currentUserPermissions]);
 
   const handleAddOrder = useCallback(async (
-    orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'>
+    orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> & { imageFiles?: File[] }
   ) => {
     if (!activeStore.id || !user) {
         toast({title: "خطأ", description: "المتجر أو المستخدم غير محدد.", variant: "destructive"});
@@ -298,6 +301,12 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             itemSnapshots.forEach(docSnap => inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item));
         }
 
+        let uploadedImageUrls: string[] = [];
+        if (orderData.imageFiles && orderData.imageFiles.length > 0) {
+            const uploadPromises = orderData.imageFiles.map(file => uploadImage(file, activeStore.id));
+            uploadedImageUrls = await Promise.all(uploadPromises);
+        }
+
         let calculatedTotalItemSalePrice = 0;
         let totalPurchaseCost = 0;
         const updatedOrderItems: OrderItem[] = [];
@@ -313,7 +322,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             if (inventoryItem.quantityInStock < orderItem.quantity) throw new Error(`كمية ${orderItem.itemName} المطلوبة (${orderItem.quantity}) تتجاوز المتوفر (${inventoryItem.quantityInStock}).`);
             totalPurchaseCost += inventoryItem.purchasePrice * orderItem.quantity;
             const itemForFirestore: OrderItem = { itemId: orderItem.itemId, itemName: orderItem.itemName, quantity: orderItem.quantity, priceAtSale: orderItem.priceAtSale, purchasePriceAtSale: inventoryItem.purchasePrice, isCustom: false };
-            if (inventoryItem.imageUrl) itemForFirestore.imageUrl = inventoryItem.imageUrl; 
+            if (inventoryItem.imageUrls && inventoryItem.imageUrls.length > 0) itemForFirestore.imageUrl = inventoryItem.imageUrls[0]; 
             updatedOrderItems.push(itemForFirestore);
           }
         }
@@ -338,6 +347,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
           createdAt: serverTimestamp(), 
         };
         
+        if (uploadedImageUrls.length > 0) finalOrderDataForFirestore.imageUrls = uploadedImageUrls;
         if (orderData.finalBuyerPhone?.trim()) finalOrderDataForFirestore.finalBuyerPhone = orderData.finalBuyerPhone.trim();
         if (orderData.finalBuyerAddress?.trim()) finalOrderDataForFirestore.finalBuyerAddress = orderData.finalBuyerAddress.trim();
         if (orderData.notes?.trim()) finalOrderDataForFirestore.notes = orderData.notes.trim();
@@ -373,7 +383,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         console.error("FATAL: Error adding order: ", error);
         toast({ title: "🔴 فشل إضافة الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast, activeStore.id, user]);
+  }, [toast, activeStore.id, user, uploadImage]);
 
   const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus) => {
     if (!activeStore.id || !user) return;
@@ -452,6 +462,12 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         }
         const currentOrderData = orderSnapshot.data() as Order;
         
+        let newImageUrls: string[] = [];
+        if (formData.newImageFiles && formData.newImageFiles.length > 0) {
+            const uploadPromises = formData.newImageFiles.map(file => uploadImage(file, activeStore.id));
+            newImageUrls = await Promise.all(uploadPromises);
+        }
+
         const newStockAdjustments = new Map<string, number>();
         const allInventoryItemIdsInEdit = new Set<string>();
         
@@ -515,6 +531,10 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
           saleChannel: formData.saleChannel, 
         };
         
+        if (newImageUrls.length > 0) {
+            orderUpdatePayload.imageUrls = arrayUnion(...newImageUrls);
+        }
+
         orderUpdatePayload.finalBuyerPhone = formData.finalBuyerPhone?.trim() ? formData.finalBuyerPhone.trim() : deleteField();
         orderUpdatePayload.finalBuyerAddress = formData.finalBuyerAddress?.trim() ? formData.finalBuyerAddress.trim() : deleteField();
         orderUpdatePayload.notes = formData.notes?.trim() ? formData.notes.trim() : deleteField(); 
@@ -563,7 +583,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
       console.error(`FATAL: Error editing order ${orderId}: `, error);
       toast({ title: "🔴 فشل تعديل الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast, items, activeStore.id, currentUserPermissions, user, orders]);
+  }, [toast, items, activeStore.id, currentUserPermissions, user, orders, uploadImage]);
 
 
   const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
@@ -920,4 +940,3 @@ export default function MainDashboard(props: MainDashboardProps) {
     </Suspense>
   )
 }
-    

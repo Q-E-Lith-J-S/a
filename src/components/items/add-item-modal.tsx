@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ItemFormData } from '@/types'; 
 import { useToast } from '@/hooks/use-toast';
 import { Upload } from 'lucide-react';
+import Image from 'next/image';
 
 interface AddItemModalProps {
   isOpen: boolean;
@@ -23,7 +24,9 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
   const [purchasePrice, setPurchasePrice] = useState('');
   const [clientSalePrice, setClientSalePrice] = useState('');
   const [customerSalePrice, setCustomerSalePrice] = useState('');
-  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [minSalePrice, setMinSalePrice] = useState('');
+  const [maxSalePrice, setMaxSalePrice] = useState('');
+  const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [measurements, setMeasurements] = useState('');
   const [notes, setNotes] = useState('');
   
@@ -32,9 +35,17 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
     setPurchasePrice('');
     setClientSalePrice('');
     setCustomerSalePrice('');
-    setImageFile(null);
+    setMinSalePrice('');
+    setMaxSalePrice('');
+    setImageFiles([]);
     setMeasurements('');
     setNotes('');
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      setImageFiles(Array.from(e.target.files));
+    }
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -55,16 +66,12 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
       customerSalePrice: parseFloat(customerSalePrice),
       quantityInStock: 0,
     };
-
-    if (imageFile) {
-      itemPayload.imageFile = imageFile;
-    }
-    if (measurements) {
-      itemPayload.measurements = measurements;
-    }
-    if (notes) {
-      itemPayload.notes = notes;
-    }
+    
+    if (minSalePrice) itemPayload.minSalePrice = parseFloat(minSalePrice);
+    if (maxSalePrice) itemPayload.maxSalePrice = parseFloat(maxSalePrice);
+    if (imageFiles.length > 0) itemPayload.imageFiles = imageFiles;
+    if (measurements) itemPayload.measurements = measurements;
+    if (notes) itemPayload.notes = notes;
 
     onAddItem(itemPayload);
     resetForm();
@@ -83,7 +90,7 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
               <Label htmlFor="name">الاسم <span className="text-red-500">*</span></Label>
               <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
-            <div>
+             <div>
               <Label htmlFor="purchasePrice">سعر الشراء <span className="text-red-500">*</span></Label>
               <Input id="purchasePrice" type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} required />
             </div>
@@ -95,19 +102,34 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
               <Label htmlFor="customerSalePrice">سعر بيع الزبون <span className="text-red-500">*</span></Label>
               <Input id="customerSalePrice" type="number" value={customerSalePrice} onChange={(e) => setCustomerSalePrice(e.target.value)} required />
             </div>
+             <div>
+              <Label htmlFor="minSalePrice">أدنى سعر للبيع (اختياري)</Label>
+              <Input id="minSalePrice" type="number" value={minSalePrice} onChange={(e) => setMinSalePrice(e.target.value)} placeholder="للتفاوض بواسطة AI" />
+            </div>
+             <div>
+              <Label htmlFor="maxSalePrice">أعلى سعر للبيع (اختياري)</Label>
+              <Input id="maxSalePrice" type="number" value={maxSalePrice} onChange={(e) => setMaxSalePrice(e.target.value)} placeholder="للتفاوض بواسطة AI" />
+            </div>
           </div>
           <div>
-            <Label htmlFor="imageFile">صورة المنتج</Label>
-            <div className="flex items-center justify-between mt-1">
-              <Input 
-                id="imageFile" 
-                type="file" 
-                accept="image/*"
-                onChange={(e) => setImageFile(e.target.files ? e.target.files[0] : null)}
-                className="col-span-3 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
-              />
-            </div>
-            {imageFile && <p className="text-xs text-muted-foreground mt-2">الملف المختار: {imageFile.name}</p>}
+            <Label htmlFor="imageFile">صور المنتج (اختياري، الصورة الأولى هي الرئيسية)</Label>
+            <Input 
+              id="imageFile" 
+              type="file" 
+              accept="image/*"
+              multiple
+              onChange={handleImageChange}
+              className="col-span-3 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+            />
+            {imageFiles.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                    {imageFiles.map((file, index) => (
+                        <div key={index} className="relative w-20 h-20">
+                            <Image src={URL.createObjectURL(file)} alt={file.name} layout="fill" className="rounded-md object-cover" />
+                        </div>
+                    ))}
+                </div>
+            )}
           </div>
           <div>
             <Label htmlFor="measurements">القياسات</Label>
