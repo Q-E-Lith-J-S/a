@@ -6,7 +6,6 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import { generate } from 'genkit/generate';
 import type { UserRole, Item, Order } from '@/types';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -97,7 +96,7 @@ const storeAgentFlow = ai.defineFlow(
       If you cannot answer a question with your available tools, say so politely.
     `;
 
-    const { output } = await generate({
+    const output = await ai.generate({
       model: ai.registry.getToolModel(availableTools)!,
       tools: availableTools,
       system: systemPrompt,
