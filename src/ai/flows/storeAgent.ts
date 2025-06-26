@@ -98,7 +98,7 @@ const storeAgentFlow = ai.defineFlow(
       prompt: prompt,
     });
 
-    while (response.isToolRequest()) {
+    while (response.isToolRequest) {
       const toolResponse = await response.callTools();
       response = await ai.generate({
         model: model,
