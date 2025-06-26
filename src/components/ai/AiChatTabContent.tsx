@@ -60,10 +60,12 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
                 console.warn("Skipping malformed message doc (no data or role):", doc.id);
                 return null;
             }
+             const content = typeof data.content === 'string' ? data.content : '';
+
             return {
                 id: doc.id,
                 ...data,
-                content: typeof data.content === 'string' ? data.content : '',
+                content: content,
                 createdAt: data.createdAt?.toDate() ?? new Date(),
             } as ChatMessage;
         })
@@ -125,7 +127,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
       await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), userMessagePayload);
 
       const validChatHistory = messages
-        .filter(m => m && m.role && (m.content || m.imageUrl))
+        .filter(m => m && m.role && (typeof m.content === 'string' || m.imageUrl))
         .map(m => ({ role: m.role, parts: [{ text: m.content || '' }] }));
 
       const response = await storeAgent({
