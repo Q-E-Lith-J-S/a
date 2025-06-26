@@ -34,7 +34,17 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = () => {
+    if (scrollAreaRef.current) {
+        const viewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]');
+        if (viewport) {
+            viewport.scrollTop = viewport.scrollHeight;
+        }
+    }
+  };
+
 
   useEffect(() => {
     if (!user || !activeStore) return;
@@ -46,7 +56,6 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
       const msgs = snapshot.docs
         .map(doc => {
             const data = doc.data();
-            // More robust check for malformed data from Firestore
             if (!data || !data.role) {
                 console.warn("Skipping malformed message doc (no data or role):", doc.id);
                 return null;
@@ -54,12 +63,11 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
             return {
                 id: doc.id,
                 ...data,
-                // Ensure content is always a string, defaulting to empty if it's not.
                 content: typeof data.content === 'string' ? data.content : '',
                 createdAt: data.createdAt?.toDate() ?? new Date(),
             } as ChatMessage;
         })
-        .filter((msg): msg is ChatMessage => msg !== null); // Type guard to filter out nulls
+        .filter((msg): msg is ChatMessage => msg !== null);
 
       setMessages(msgs);
     }, (error) => {
@@ -75,7 +83,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
   }, [user, activeStore, toast]);
   
    useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        scrollToBottom();
   }, [messages, isLoading]);
 
 
@@ -100,26 +108,24 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
     if (!userMessageContent && !imageFile) return;
 
     setIsLoading(true);
-
-    const userMessagePayload: any = {
-      role: 'user',
-      content: userMessageContent,
-      createdAt: serverTimestamp(),
-    };
-    if (imagePreview) {
-      userMessagePayload.imageUrl = imagePreview;
-    }
-    
     setInput('');
     setImageFile(null);
     setImagePreview(null);
     
-    await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), userMessagePayload);
-
     try {
-      // More robust filtering to ensure valid history is passed to the agent
+      const userMessagePayload: any = {
+        role: 'user',
+        content: userMessageContent,
+        createdAt: serverTimestamp(),
+      };
+      if (imagePreview) {
+        userMessagePayload.imageUrl = imagePreview;
+      }
+      
+      await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), userMessagePayload);
+
       const validChatHistory = messages
-        .filter(m => m && m.role && (typeof m.content === 'string' || typeof m.imageUrl === 'string')) 
+        .filter(m => m && m.role && (m.content || m.imageUrl))
         .map(m => ({ role: m.role, parts: [{ text: m.content || '' }] }));
 
       const response = await storeAgent({
@@ -133,12 +139,12 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
         userRole: currentUserRole,
       });
       
-      const botMessage: Omit<ChatMessage, 'id' | 'createdAt'> = {
+      const botMessagePayload: Omit<ChatMessage, 'id' | 'createdAt'> = {
           role: 'model',
           content: response || "عفواً، لم أتمكن من إيجاد رد.",
       };
       await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), {
-            ...botMessage,
+            ...botMessagePayload,
             createdAt: serverTimestamp(),
       });
       
@@ -157,10 +163,11 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
   };
   
   const welcomeMessage = activeStore.welcomeMessage || `أهلاً بك في متجر ${activeStore.name}! أنا مساعدك الذكي، كيف يمكنني خدمتك اليوم؟`;
+  const userAvatarInitial = user?.email?.split('@')[0]?.[0]?.toUpperCase() || '؟';
 
   return (
-    <div className="flex flex-col h-[calc(100vh-180px)] bg-card rounded-lg shadow-sm border">
-      <div className="flex-shrink-0 border-b p-4">
+    <div className="grid grid-rows-[auto_1fr_auto] h-[calc(100vh-180px)] bg-card rounded-lg shadow-sm border">
+      <div className="border-b p-4">
          <h2 className="text-2xl font-bold text-card-foreground font-headline flex items-center gap-2">
             <Sparkles className="text-primary" />
             المساعد الذكي
@@ -168,42 +175,43 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
         <p className="text-muted-foreground mt-1 text-sm">مدعوم بـ Genkit. اسأل عن المنتجات، المخزون، أو اطلب إجراءات.</p>
       </div>
 
-      <ScrollArea className="flex-grow p-4">
+      <ScrollArea className="p-4 bg-muted/20" ref={scrollAreaRef}>
         <div className="space-y-6">
             {messages.length === 0 && !isLoading && (
-                 <div className="p-4 bg-muted/50 rounded-lg flex items-start gap-4">
+                 <div className="p-4 bg-background rounded-lg flex items-start gap-4">
                     <Sparkles className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
                     <p className="text-foreground">{welcomeMessage}</p>
                 </div>
             )}
-            {messages.filter(msg => msg && msg.content).map((msg) => (
-                <div key={msg.id} className={`flex items-end gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            {messages.filter(msg => msg && (msg.content || msg.imageUrl)).map((msg) => (
+                <div key={msg.id} className={`flex items-end gap-3 w-full ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}>
                 {msg.role === 'model' && <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>}
-                <div className={`max-w-xl p-4 rounded-2xl ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-muted text-foreground rounded-bl-none'}`}>
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                
+                <div className={`max-w-xl p-3 rounded-2xl shadow-sm ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-bl-none' : 'bg-background text-foreground rounded-br-none'}`}>
+                    {msg.content && <p className="whitespace-pre-wrap">{msg.content}</p>}
                     {msg.imageUrl && (
                         <div className="mt-2">
                             <Image src={msg.imageUrl} alt="Uploaded content" width={200} height={200} className="rounded-lg" />
                         </div>
                     )}
                 </div>
-                {msg.role === 'user' && <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-bold flex-shrink-0">{user?.email?.[0].toUpperCase()}</div>}
+
+                {msg.role === 'user' && <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-bold flex-shrink-0">{userAvatarInitial}</div>}
                 </div>
             ))}
              {isLoading && (
-                <div className="flex items-end gap-3 justify-start">
+                <div className="flex items-end gap-3 justify-end">
                     <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>
-                    <div className="max-w-xl p-4 rounded-2xl bg-muted text-foreground rounded-bl-none flex items-center gap-2">
+                    <div className="max-w-xl p-3 rounded-2xl bg-background text-foreground rounded-br-none flex items-center gap-2 shadow-sm">
                         <Loader2 className="h-5 w-5 animate-spin" />
                         <p>جاري الكتابة...</p>
                     </div>
                 </div>
             )}
-            <div ref={messagesEndRef} />
         </div>
       </ScrollArea>
 
-      <div className="flex-shrink-0 mt-auto p-4 border-t bg-background/95 rounded-b-lg">
+      <div className="p-4 border-t bg-background/95 rounded-b-lg">
         {imagePreview && (
           <div className="relative w-24 h-24 mb-2 p-1 border rounded-md">
             <Image src={imagePreview} alt="Preview" layout="fill" className="object-cover rounded" />
@@ -216,11 +224,11 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
             placeholder="اسأل عن أي شيء يخص المتجر..."
-            className="w-full rounded-full p-4 pr-24 text-base"
+            className="w-full rounded-full p-4 pl-24 text-base resize-none"
             rows={1}
             disabled={isLoading}
           />
-          <div className="absolute top-1/2 -translate-y-1/2 left-3 flex gap-1">
+          <div className="absolute top-1/2 -translate-y-1/2 right-3 flex gap-1">
             <Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={isLoading}>
               <Paperclip />
             </Button>

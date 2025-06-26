@@ -10,7 +10,6 @@ import type { UserRole, Item, Order } from '@/types';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
-// Schemas for Input and Output
 const StoreAgentInputSchema = z.object({
   prompt: z.string().describe('The user\'s message or question.'),
   chatHistory: z.array(z.object({
@@ -25,11 +24,9 @@ const StoreAgentInputSchema = z.object({
     description: z.string().optional(),
   }),
   userRole: z.custom<UserRole>(),
-  // image: z.custom<Part>().optional().describe('An optional image for analysis.'),
 });
-type StoreAgentInput = z.infer<typeof StoreAgentInputSchema>;
+export type StoreAgentInput = z.infer<typeof StoreAgentInputSchema>;
 
-// Dummy tool for now - gets the count of items in the store
 const getStoreItemCount = ai.defineTool(
     {
         name: 'getStoreItemCount',
@@ -49,12 +46,10 @@ const getStoreItemCount = ai.defineTool(
             return { count: querySnapshot.size };
         } catch (error) {
             console.error("Tool Error (getStoreItemCount):", error);
-            // In a real app, you might want to return a structured error
             return { count: -1 }; 
         }
     }
 );
-
 
 const storeAgentFlow = ai.defineFlow(
   {
@@ -65,14 +60,11 @@ const storeAgentFlow = ai.defineFlow(
   async (input) => {
     const { prompt, storeContext, userRole, chatHistory } = input;
     
-    // Determine which tools are available based on user role
     const availableTools = [];
     if (userRole === 'owner' || userRole === 'admin' || userRole === 'assistant') {
         availableTools.push(getStoreItemCount);
     }
-    // Future tools for adding/editing items would be added here with similar role checks
-
-    // Construct the system prompt
+    
     const systemPrompt = `
       You are an expert AI assistant for a store called "${storeContext.name}".
       Your persona is a helpful and knowledgeable store employee speaking in a friendly Iraqi dialect.
@@ -95,12 +87,25 @@ const storeAgentFlow = ai.defineFlow(
       If you cannot answer a question with your available tools, say so politely.
     `;
 
-    const response = await ai.generate({
+    const llm = ai.getModel({
       tools: availableTools,
       system: systemPrompt,
+    });
+    
+    let response = await ai.generate({
+      model: llm,
       history: chatHistory,
       prompt: prompt,
     });
+
+    while (response.isToolRequest()) {
+      const toolResponse = await response.callTools();
+      response = await ai.generate({
+        model: llm,
+        history: [...(chatHistory || []), response.request, toolResponse],
+        prompt: prompt,
+      });
+    }
     
     return response.text;
   }
