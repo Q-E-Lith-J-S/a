@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type { ChatMessage, Store, UserRole } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,6 +19,8 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { cn } from '@/lib/utils';
+
 
 interface AiChatTabContentProps {
   activeStore: Store;
@@ -36,14 +38,16 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
-  const scrollToBottom = () => {
+  const scrollToBottom = useCallback(() => {
     if (scrollAreaRef.current) {
         const viewport = scrollAreaRef.current.querySelector('div[data-radix-scroll-area-viewport]');
         if (viewport) {
-            viewport.scrollTop = viewport.scrollHeight;
+            setTimeout(() => {
+                viewport.scrollTop = viewport.scrollHeight;
+            }, 0);
         }
     }
-  };
+  }, []);
 
 
   useEffect(() => {
@@ -56,17 +60,14 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
       const msgs = snapshot.docs
         .map(doc => {
             const data = doc.data();
-            if (!data || !data.role) {
-                console.warn("Skipping malformed message doc (no data or role):", doc.id);
+             // Defensive coding: ensure content is always a string and role exists.
+            if (!data || !data.role || typeof data.content !== 'string') {
                 return null;
             }
-             // Defensive coding: ensure content is always a string.
-            const content = (data && typeof data.content === 'string') ? data.content : '';
-
             return {
                 id: doc.id,
                 ...data,
-                content: content,
+                content: data.content,
                 createdAt: data.createdAt?.toDate() ?? new Date(),
             } as ChatMessage;
         })
@@ -87,7 +88,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
   
    useEffect(() => {
         scrollToBottom();
-  }, [messages, isLoading]);
+  }, [messages, isLoading, scrollToBottom]);
 
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -169,79 +170,79 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
   const userAvatarInitial = user?.email?.split('@')[0]?.[0]?.toUpperCase() || '؟';
 
   return (
-    <div className="grid grid-rows-[auto_1fr_auto] h-[calc(100vh-180px)] bg-card rounded-lg shadow-sm border">
-      <div className="border-b p-4">
-         <h2 className="text-2xl font-bold text-card-foreground font-headline flex items-center gap-2">
-            <Sparkles className="text-primary" />
-            المساعد الذكي
-        </h2>
-        <p className="text-muted-foreground mt-1 text-sm">مدعوم بـ Genkit. اسأل عن المنتجات، المخزون، أو اطلب إجراءات.</p>
-      </div>
+    <div className="flex flex-col h-[calc(100vh-180px)] bg-card rounded-lg shadow-inner border">
+        <div className="border-b p-4 shrink-0">
+            <h2 className="text-2xl font-bold text-card-foreground font-headline flex items-center gap-2">
+                <Sparkles className="text-primary" />
+                المساعد الذكي
+            </h2>
+            <p className="text-muted-foreground mt-1 text-sm">مدعوم بـ Genkit. اسأل عن المنتجات، المخزون، أو اطلب إجراءات.</p>
+        </div>
 
-      <ScrollArea className="p-4 bg-muted/20" ref={scrollAreaRef}>
-        <div className="space-y-6">
-            {messages.length === 0 && !isLoading && (
-                 <div className="p-4 bg-background rounded-lg flex items-start gap-4">
-                    <Sparkles className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
-                    <p className="text-foreground">{welcomeMessage}</p>
-                </div>
-            )}
-            {messages.filter(msg => msg && (msg.content || msg.imageUrl)).map((msg) => (
-                <div key={msg.id} className={`flex items-end gap-3 w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                {msg.role === 'model' && <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>}
-                
-                <div className={`max-w-xl p-3 rounded-2xl shadow-sm ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-background text-foreground rounded-bl-none'}`}>
-                    {msg.content && <p className="whitespace-pre-wrap">{msg.content}</p>}
-                    {msg.imageUrl && (
-                        <div className="mt-2">
-                            <Image src={msg.imageUrl} alt="Uploaded content" width={200} height={200} className="rounded-lg" />
-                        </div>
-                    )}
-                </div>
-
-                {msg.role === 'user' && <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-bold flex-shrink-0">{userAvatarInitial}</div>}
-                </div>
-            ))}
-             {isLoading && (
-                <div className="flex items-end gap-3 justify-start">
-                    <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>
-                    <div className="max-w-xl p-3 rounded-2xl bg-background text-foreground rounded-bl-none flex items-center gap-2 shadow-sm">
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                        <p>جاري الكتابة...</p>
+        <ScrollArea className="flex-1 bg-muted/20" ref={scrollAreaRef}>
+            <div className="p-4 sm:p-6 space-y-6">
+                {messages.length === 0 && !isLoading && (
+                    <div className="p-4 bg-background rounded-lg flex items-start gap-4">
+                        <Sparkles className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
+                        <p className="text-foreground">{welcomeMessage}</p>
                     </div>
-                </div>
-            )}
-        </div>
-      </ScrollArea>
+                )}
+                {messages.filter(msg => msg && (msg.content || msg.imageUrl)).map((msg) => (
+                    <div key={msg.id} className={cn("flex items-end gap-3 w-full", msg.role === 'user' ? 'justify-end' : 'justify-start')}>
+                    {msg.role === 'model' && <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>}
+                    
+                    <div className={cn("max-w-xl p-3 rounded-2xl shadow-sm", msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-background text-foreground rounded-bl-none')}>
+                        {msg.content && <p className="whitespace-pre-wrap">{msg.content}</p>}
+                        {msg.imageUrl && (
+                            <div className="mt-2">
+                                <Image src={msg.imageUrl} alt="Uploaded content" width={200} height={200} className="rounded-lg" />
+                            </div>
+                        )}
+                    </div>
 
-      <div className="p-4 border-t bg-background/95 rounded-b-lg">
-        {imagePreview && (
-          <div className="relative w-24 h-24 mb-2 p-1 border rounded-md">
-            <Image src={imagePreview} alt="Preview" layout="fill" className="object-cover rounded" />
-            <button onClick={() => { setImageFile(null); setImagePreview(null); }} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full h-6 w-6 text-xs">X</button>
-          </div>
-        )}
-        <div className="relative">
-          <Textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
-            placeholder="اسأل عن أي شيء يخص المتجر..."
-            className="w-full rounded-full p-4 pr-24 text-base resize-none"
-            rows={1}
-            disabled={isLoading}
-          />
-          <div className="absolute top-1/2 -translate-y-1/2 left-3 flex gap-1">
-            <Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={isLoading}>
-              <Paperclip />
-            </Button>
-            <input type="file" ref={fileInputRef} onChange={handleImageChange} accept="image/*" className="hidden" />
-            <Button type="submit" size="icon" className="rounded-full" onClick={handleSendMessage} disabled={isLoading || (!input.trim() && !imageFile)}>
-              {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send />}
-            </Button>
-          </div>
+                    {msg.role === 'user' && <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-bold flex-shrink-0">{userAvatarInitial}</div>}
+                    </div>
+                ))}
+                {isLoading && (
+                    <div className="flex items-end gap-3 justify-start">
+                        <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>
+                        <div className="max-w-xl p-3 rounded-2xl bg-background text-foreground rounded-bl-none flex items-center gap-2 shadow-sm">
+                            <Loader2 className="h-5 w-5 animate-spin" />
+                            <p>جاري الكتابة...</p>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </ScrollArea>
+
+        <div className="p-4 border-t bg-background/95 rounded-b-lg shrink-0">
+            {imagePreview && (
+            <div className="relative w-24 h-24 mb-2 p-1 border rounded-md">
+                <Image src={imagePreview} alt="Preview" layout="fill" className="object-cover rounded" />
+                <button onClick={() => { setImageFile(null); setImagePreview(null); }} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full h-6 w-6 text-xs">X</button>
+            </div>
+            )}
+            <div className="relative">
+            <Textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
+                placeholder="اسأل عن أي شيء يخص المتجر..."
+                className="w-full rounded-full p-4 pr-24 text-base resize-none"
+                rows={1}
+                disabled={isLoading}
+            />
+            <div className="absolute top-1/2 -translate-y-1/2 left-3 flex gap-1">
+                <Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={isLoading}>
+                <Paperclip />
+                </Button>
+                <input type="file" ref={fileInputRef} onChange={handleImageChange} accept="image/*" className="hidden" />
+                <Button type="submit" size="icon" className="rounded-full" onClick={handleSendMessage} disabled={isLoading || (!input.trim() && !imageFile)}>
+                {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send />}
+                </Button>
+            </div>
+            </div>
         </div>
-      </div>
     </div>
   );
 }

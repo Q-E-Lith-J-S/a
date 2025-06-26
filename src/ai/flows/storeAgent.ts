@@ -5,7 +5,6 @@
  */
 
 import { ai } from '@/ai/genkit';
-import { googleAI } from '@genkit-ai/googleai';
 import { z } from 'genkit';
 import type { UserRole, Item } from '@/types';
 import { collection, getDocs, query, where, limit, orderBy, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
@@ -225,26 +224,13 @@ const storeAgentFlow = ai.defineFlow(
       - Be conversational and helpful. Use phrases like "تدلل" or "بالخدمة".
     `;
 
-    const model = googleAI.model('gemini-2.0-flash');
-    
-    let response = await ai.generate({
-      model: model,
+    const { response } = await ai.generate({
+      prompt,
+      history: chatHistory,
+      model: 'googleai/gemini-2.0-flash',
       system: systemPrompt,
       tools: availableTools,
-      history: chatHistory,
-      prompt: prompt,
     });
-
-    while (response.isToolRequest) {
-      const toolResponse = await response.callTools();
-      response = await ai.generate({
-        model: model,
-        system: systemPrompt,
-        tools: availableTools,
-        history: [...(chatHistory || []), response.request, toolResponse],
-        prompt: prompt,
-      });
-    }
     
     return response.text;
   }
