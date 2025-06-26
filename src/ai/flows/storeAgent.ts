@@ -11,7 +11,7 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 // Schemas for Input and Output
-export const StoreAgentInputSchema = z.object({
+const StoreAgentInputSchema = z.object({
   prompt: z.string().describe('The user\'s message or question.'),
   chatHistory: z.array(z.object({
       role: z.enum(['user', 'model']),
@@ -96,7 +96,7 @@ const storeAgentFlow = ai.defineFlow(
       If you cannot answer a question with your available tools, say so politely.
     `;
 
-    const output = await ai.generate({
+    const { output } = await ai.generate({
       model: ai.registry.getToolModel(availableTools)!,
       tools: availableTools,
       system: systemPrompt,
@@ -106,7 +106,7 @@ const storeAgentFlow = ai.defineFlow(
       // prompt: [prompt, input.image]
     });
 
-    if (output.isToolCall()) {
+    if (!output) {
       // The model wants to call a tool. In a real scenario, you'd execute the call
       // and return the result to the model. For now, we'll just acknowledge it.
       // This part would need to be built out with a tool execution loop.
