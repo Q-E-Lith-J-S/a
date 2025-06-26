@@ -8,7 +8,7 @@ import { ai } from '@/ai/genkit';
 import { googleAI } from '@genkit-ai/googleai';
 import { z } from 'genkit';
 import type { UserRole, Item, Order } from '@/types';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, query, where, limit, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 const StoreAgentInputSchema = z.object({
@@ -52,6 +52,54 @@ const getStoreItemCount = ai.defineTool(
     }
 );
 
+// New Tool: searchItems
+const searchItems = ai.defineTool(
+    {
+        name: 'searchStoreItems',
+        description: 'Searches for items in the store by name to check their price and availability. Can also be used to list available items if no specific name is provided.',
+        inputSchema: z.object({
+            storeId: z.string().describe("The ID of the store to query."),
+            itemName: z.string().optional().describe("The name or part of the name of the item to search for. If left empty, it will list some available items."),
+        }),
+        outputSchema: z.array(z.object({
+            name: z.string(),
+            quantityInStock: z.number(),
+            clientSalePrice: z.number(),
+            customerSalePrice: z.number(),
+            measurements: z.string().optional(),
+        })).describe("A list of matching items with their details. If empty, it means no items were found."),
+    },
+    async ({ storeId, itemName }) => {
+        try {
+            const itemsRef = collection(db, 'items');
+            const q = query(itemsRef, where('storeId', '==', storeId));
+            const querySnapshot = await getDocs(q);
+            
+            const allItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
+
+            let results;
+            if (itemName && itemName.trim() !== '') {
+                results = allItems.filter(item => item.name.toLowerCase().includes(itemName.toLowerCase()));
+            } else {
+                results = allItems.slice(0, 10);
+            }
+
+            return results.map(item => ({
+                name: item.name,
+                quantityInStock: item.quantityInStock,
+                clientSalePrice: item.clientSalePrice,
+                customerSalePrice: item.customerSalePrice,
+                measurements: item.measurements,
+            }));
+
+        } catch (error) {
+            console.error("Tool Error (searchStoreItems):", error);
+            return []; 
+        }
+    }
+);
+
+
 const storeAgentFlow = ai.defineFlow(
   {
     name: 'storeAgentFlow',
@@ -62,8 +110,9 @@ const storeAgentFlow = ai.defineFlow(
     const { prompt, storeContext, userRole, chatHistory } = input;
     
     const availableTools = [];
-    if (userRole === 'owner' || userRole === 'admin' || userRole === 'assistant') {
+    if (userRole === 'owner' || userRole === 'admin' || userRole === 'assistant' || userRole === 'client') {
         availableTools.push(getStoreItemCount);
+        availableTools.push(searchItems); // Add the new tool
     }
     
     const systemPrompt = `
@@ -74,7 +123,7 @@ const storeAgentFlow = ai.defineFlow(
       Your current user has the role: "${userRole}". This role defines your capabilities.
       - If the role is 'owner' or 'admin', you have full capabilities.
       - If the role is 'assistant', you cannot delete items or see financial summaries.
-      - If the role is 'client', you cannot see purchase prices, profits, or perform any administrative actions. You can only ask about products and their availability for you.
+      - If the role is 'client', you cannot see purchase prices, profits, or perform any administrative actions. You can only ask about products and their availability for you. The price you should give them is the 'customerSalePrice'.
       
       Your main tasks are:
       1. Answer questions about the store and its products based on the information you can access via your tools.
@@ -82,10 +131,13 @@ const storeAgentFlow = ai.defineFlow(
       3. Be conversational and helpful. Use phrases like "تدلل" or "بالخدمة".
       
       When a user asks a question, first determine if you need to use a tool to answer it.
-      For example, if they ask "شكد عدنا منتجات؟" (How many products do we have?), you should use the 'getStoreItemCount' tool.
+      - To find specific items or check their price, use the 'searchStoreItems' tool. For example, if asked "البلانك شكد سعره؟" (How much is the plank?), use the tool with 'itemName' set to "بلانك".
+      - To list available products, use the 'searchStoreItems' tool without an 'itemName'.
+      - To count how many unique products are in the store, use the 'getStoreItemCount' tool.
       
       Base your response on the tool's output. Do not make up information.
-      If you cannot answer a question with your available tools, say so politely.
+      If the tool returns an empty list for a search, it means the item was not found. Inform the user politely.
+      If a user asks for a price, check their role. For 'client' role, provide the 'customerSalePrice'. For other roles, you can provide both 'clientSalePrice' and 'customerSalePrice'.
     `;
 
     const model = googleAI.model('gemini-2.0-flash');
