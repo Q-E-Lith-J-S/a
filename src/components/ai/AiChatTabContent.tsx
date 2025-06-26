@@ -92,20 +92,23 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
     if (!userMessageContent && !imageFile) return;
 
     setIsLoading(true);
+
+    const userMessagePayload: any = {
+      role: 'user',
+      content: userMessageContent,
+      createdAt: serverTimestamp(),
+    };
+    // Only add imageUrl if it exists, to prevent Firestore 'undefined' error
+    if (imagePreview) {
+      userMessagePayload.imageUrl = imagePreview;
+    }
+    
     setInput('');
     setImageFile(null);
     setImagePreview(null);
     
     // Add user message to Firestore
-    const userMessage: Omit<ChatMessage, 'id' | 'createdAt'> = {
-        role: 'user',
-        content: userMessageContent,
-        imageUrl: imagePreview || undefined, // Use preview for immediate display
-    };
-    await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), {
-        ...userMessage,
-        createdAt: serverTimestamp(),
-    });
+    await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), userMessagePayload);
 
 
     try {
