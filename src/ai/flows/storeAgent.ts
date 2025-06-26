@@ -37,80 +37,36 @@ const ItemDetailsSchema = z.array(z.object({
 })).describe("A list of items with their details. An empty list means no items were found.");
 
 
-const getStoreItemCount = ai.defineTool(
+const findItems = ai.defineTool(
     {
-        name: 'getStoreItemCount',
-        description: 'Gets the total number of unique items defined for the current store.',
-        inputSchema: z.object({
-            storeId: z.string().describe("The ID of the store to query.")
-        }),
-        outputSchema: z.object({
-            count: z.number().describe("The total number of items.")
-        }),
-    },
-    async ({ storeId }) => {
-        try {
-            const itemsRef = collection(db, 'items');
-            const q = query(itemsRef, where('storeId', '==', storeId));
-            const querySnapshot = await getDocs(q);
-            return { count: querySnapshot.size };
-        } catch (error) {
-            console.error("Tool Error (getStoreItemCount):", error);
-            return { count: -1 }; 
-        }
-    }
-);
-
-// New Tool 1: Search for a specific item
-const searchItemByName = ai.defineTool(
-    {
-        name: 'searchItemByName',
-        description: 'Searches for a specific item in the store by its name to check its price and availability.',
+        name: 'findItems',
+        description: 'Searches for items in the store. Can search for a specific item by name or list available items if no name is provided.',
         inputSchema: z.object({
             storeId: z.string().describe("The ID of the store to query."),
-            itemName: z.string().describe("The name or part of the name of the item to search for."),
+            itemName: z.string().optional().describe("The name of the item to search for. If omitted, a general list of available items will be returned."),
         }),
         outputSchema: ItemDetailsSchema,
     },
     async ({ storeId, itemName }) => {
         try {
             const itemsRef = collection(db, 'items');
-            const q = query(itemsRef, where('storeId', '==', storeId));
-            const querySnapshot = await getDocs(q);
+            let q;
+            if (itemName) {
+                // This is a simplified search. For a full-text search, a dedicated service like Algolia would be better.
+                // We will filter in-memory for this example to support partial matches.
+                q = query(itemsRef, where('storeId', '==', storeId));
+            } else {
+                q = query(itemsRef, where('storeId', '==', storeId), orderBy('createdAt', 'desc'), limit(10));
+            }
             
-            const allItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
-            const results = allItems.filter(item => item.name.toLowerCase().includes(itemName.toLowerCase()));
-
-            return results.map(item => ({
-                name: item.name,
-                quantityInStock: item.quantityInStock,
-                clientSalePrice: item.clientSalePrice,
-                customerSalePrice: item.customerSalePrice,
-                measurements: item.measurements,
-            }));
-        } catch (error) {
-            console.error("Tool Error (searchItemByName):", error);
-            return []; 
-        }
-    }
-);
-
-// New Tool 2: List available items
-const listAvailableItems = ai.defineTool(
-    {
-        name: 'listAvailableItems',
-        description: 'Lists some of the available items in the store when the user asks for what is available in general.',
-        inputSchema: z.object({
-            storeId: z.string().describe("The ID of the store to query."),
-        }),
-        outputSchema: ItemDetailsSchema,
-    },
-    async ({ storeId }) => {
-        try {
-            const itemsRef = collection(db, 'items');
-            const q = query(itemsRef, where('storeId', '==', storeId), orderBy('createdAt', 'desc'), limit(10));
             const querySnapshot = await getDocs(q);
-            const results = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
+            const allItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
+            
+            let results = allItems;
+            if (itemName) {
+                const searchTerm = itemName.trim().toLowerCase();
+                results = allItems.filter(item => item.name.trim().toLowerCase().includes(searchTerm));
+            }
 
             return results.map(item => ({
                 name: item.name,
@@ -120,8 +76,8 @@ const listAvailableItems = ai.defineTool(
                 measurements: item.measurements,
             }));
         } catch (error) {
-            console.error("Tool Error (listAvailableItems):", error);
-            return []; 
+            console.error("Tool Error (findItems):", error);
+            return []; // Return an empty array on error
         }
     }
 );
@@ -136,12 +92,8 @@ const storeAgentFlow = ai.defineFlow(
   async (input) => {
     const { prompt, storeContext, userRole, chatHistory } = input;
     
-    const availableTools = [];
-    if (userRole === 'owner' || userRole === 'admin' || userRole === 'assistant' || userRole === 'client') {
-        availableTools.push(getStoreItemCount);
-        availableTools.push(searchItemByName); // Add new tool
-        availableTools.push(listAvailableItems); // Add new tool
-    }
+    // The agent now has one powerful tool.
+    const availableTools = [findItems, getStoreItemCount];
     
     const systemPrompt = `
       You are an expert AI assistant for a store called "${storeContext.name}".
@@ -154,19 +106,18 @@ const storeAgentFlow = ai.defineFlow(
       - If the role is 'assistant', you cannot delete items or see financial summaries.
       - If the role is 'client', you cannot see purchase prices, profits, or perform any administrative actions. You can only ask about products and their availability for you. The price you should give them is the 'customerSalePrice'.
       
-      Your main tasks are:
-      1. Answer questions about the store and its products based on the information you can access via your tools.
-      2. Perform actions like listing items, checking stock, or summarizing sales if the user's role permits.
-      3. Be conversational and helpful. Use phrases like "تدلل" or "بالخدمة".
+      Your main tasks are to answer questions about the store and its products by using the 'findItems' tool.
       
-      When a user asks a question, first determine if you need to use a tool to answer it.
-      - To find a specific item and check its price, use the 'searchItemByName' tool. You must provide the 'storeId' and the 'itemName'. For example, if asked "البلانك شكد سعره؟", use the tool with 'itemName' set to "بلانك" and 'storeId' set to "${storeContext.id}".
-      - To list available products in general, use the 'listAvailableItems' tool. You must provide the 'storeId' set to "${storeContext.id}".
-      - To count how many unique products are in the store, use the 'getStoreItemCount' tool with 'storeId' set to "${storeContext.id}".
+      TOOL USAGE RULES:
+      1. To find a SPECIFIC item and check its price or availability, use the 'findItems' tool and provide the 'itemName'. For example, if asked "البلانك شكد سعره؟", you MUST call the tool with 'itemName' set to "بلانك".
+      2. If the user asks a GENERAL question about what is available (e.g., "شنو موجود منتجات؟", "اعرض لي المخزن"), you MUST use the 'findItems' tool but OMIT the 'itemName' parameter.
+      3. To count all unique items in the store, use the 'getStoreItemCount' tool.
       
-      Base your response on the tool's output. Do not make up information.
-      If a tool returns an empty list for a search, it means the item was not found or no items are available. Inform the user politely, for example: "عفواً، ما لكيت هذا المنتج بالمتجر حالياً." (Sorry, I couldn't find this product in the store right now).
-      If a user asks for a price, check their role. For 'client' role, provide the 'customerSalePrice'. For other roles, you can provide both 'clientSalePrice' and 'customerSalePrice'.
+      RESPONSE GUIDELINES:
+      - Base your response *only* on the tool's output. Do not make up information.
+      - If a tool returns an empty list for a search, it means the item was not found or no items are available. Inform the user politely, for example: "عفواً، ما لكيت هذا المنتج بالمتجر حالياً." (Sorry, I couldn't find this product in the store right now).
+      - If a user asks for a price, check their role. For 'client' role, provide the 'customerSalePrice'. For other roles, you can provide both 'clientSalePrice' and 'customerSalePrice'.
+      - Be conversational and helpful. Use phrases like "تدلل" or "بالخدمة".
     `;
 
     const model = googleAI.model('gemini-2.0-flash');
@@ -192,6 +143,31 @@ const storeAgentFlow = ai.defineFlow(
     
     return response.text;
   }
+);
+
+
+const getStoreItemCount = ai.defineTool(
+    {
+        name: 'getStoreItemCount',
+        description: 'Gets the total number of unique items defined for the current store.',
+        inputSchema: z.object({
+            storeId: z.string().describe("The ID of the store to query.")
+        }),
+        outputSchema: z.object({
+            count: z.number().describe("The total number of items.")
+        }),
+    },
+    async ({ storeId }) => {
+        try {
+            const itemsRef = collection(db, 'items');
+            const q = query(itemsRef, where('storeId', '==', storeId));
+            const querySnapshot = await getDocs(q);
+            return { count: querySnapshot.size };
+        } catch (error) {
+            console.error("Tool Error (getStoreItemCount):", error);
+            return { count: -1 }; 
+        }
+    }
 );
 
 
