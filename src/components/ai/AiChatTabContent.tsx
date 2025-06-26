@@ -176,7 +176,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
                     <p className="text-foreground">{welcomeMessage}</p>
                 </div>
             )}
-            {messages.map((msg) => (
+            {messages.filter(Boolean).map((msg) => (
                 <div key={msg.id} className={`flex items-end gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {msg.role === 'model' && <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>}
                 <div className={`max-w-xl p-4 rounded-2xl ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-muted text-foreground rounded-bl-none'}`}>

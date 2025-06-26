@@ -1,12 +1,24 @@
 
 'use client';
 import React from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, Users, LayoutDashboard, Sparkles } from 'lucide-react';
+import { Badge } from "@/components/ui/badge";
+import { 
+    PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, 
+    Users, LayoutDashboard, Sparkles, Settings, UserCircle 
+} from 'lucide-react';
+import { 
+    DropdownMenu, 
+    DropdownMenuContent, 
+    DropdownMenuItem, 
+    DropdownMenuLabel, 
+    DropdownMenuSeparator, 
+    DropdownMenuTrigger 
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from '@/contexts/AuthContext';
-import type { Store, TabKey, StoreMemberPermissions } from '@/types'; 
+import type { Store, TabKey, StoreMemberPermissions, UserRole } from '@/types'; 
 
 interface DashboardHeaderProps {
   activeTab: string;
@@ -26,49 +38,74 @@ const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, perm
 
 
 const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChange, activeStore, currentUserPermissions }) => {
-  const { user, logoutUser } = useAuth();
+  const { user, logoutUser, currentUserRole } = useAuth();
+  const router = useRouter();
 
   const visibleTabs = TABS_CONFIG.filter(tab => currentUserPermissions && currentUserPermissions[tab.permissionFlag]);
+  
+  const roleDisplayMap: Record<UserRole, string> = {
+      owner: 'مالك',
+      admin: 'أدمن',
+      assistant: 'مساعد',
+      client: 'عميل',
+  };
+  const userDisplayName = user?.email?.split('@')[0] || 'مستخدم';
+  const userRoleDisplay = currentUserRole ? roleDisplayMap[currentUserRole] : '';
+
 
   return (
-    <header className="bg-gradient-to-r from-primary to-purple-800 text-primary-foreground p-4 sm:p-5 rounded-xl shadow-lg mb-8">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-4">
-        <h1 className="text-3xl font-bold font-headline">
+    <header className="bg-card border-b p-3 rounded-t-xl shadow-sm mb-6 sticky top-0 z-40">
+      {/* Top row for info and actions */}
+      <div className="flex flex-wrap items-center justify-between gap-y-2 mb-2">
+        <h1 className="text-xl font-bold font-headline">
           {activeStore ? `لوحة تحكم: ${activeStore.name}` : 'لوحة تحكم أعمالي'}
         </h1>
-        <div className="flex items-center gap-2 sm:gap-3 mt-3 sm:mt-0">
-          {user && (
-            <span className="text-sm hidden md:inline">{user.email?.split('@')[0]}</span>
-          )}
-          {activeStore && (
-             <Link href="/stores" passHref>
-                <Button variant="ghost" size="sm" className="text-primary-foreground hover:bg-white/20">
-                    <StoreIcon className="ms-1 h-4 w-4" />
-                    إدارة/تبديل المتاجر
-                </Button>
-             </Link>
-          )}
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={logoutUser} 
-            className="text-primary-foreground hover:bg-white/20"
-          >
-            <LogOut className="ms-1 h-4 w-4" />
-            تسجيل الخروج
-          </Button>
+        <div className="flex items-center gap-2 sm:gap-4">
+            <div className="flex items-center gap-2">
+                <UserCircle className="h-5 w-5 text-muted-foreground" />
+                <div className="text-sm">
+                    <span className="font-semibold">{userDisplayName}</span>
+                    {userRoleDisplay && (
+                        <Badge variant="outline" className="mr-2 text-xs">{userRoleDisplay}</Badge>
+                    )}
+                </div>
+            </div>
+            
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                        <Settings className="h-4 w-4" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" dir="rtl">
+                    <DropdownMenuLabel>الإعدادات والإجراءات</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {activeStore && (
+                        <DropdownMenuItem onClick={() => router.push('/stores')}>
+                            <StoreIcon className="ml-2 h-4 w-4" />
+                            <span>إدارة/تبديل المتاجر</span>
+                        </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={logoutUser} className="text-destructive focus:text-destructive">
+                        <LogOut className="ml-2 h-4 w-4" />
+                        <span>تسجيل الخروج</span>
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+
         </div>
       </div>
+      {/* Bottom row for tabs */}
       {visibleTabs.length > 0 && (
         <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-          <TabsList className="h-auto w-full justify-start rounded-lg bg-black bg-opacity-20 p-1 flex overflow-x-auto">
+          <TabsList className="h-auto w-full justify-start rounded-lg bg-muted p-1 flex overflow-x-auto">
             {visibleTabs.map(tabConfig => (
                 <TabsTrigger 
                   key={tabConfig.value} 
                   value={tabConfig.value} 
-                  className="whitespace-nowrap px-3 py-1.5 sm:px-4 sm:py-2 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
+                  className="whitespace-nowrap px-3 py-1.5 text-xs sm:text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm"
                 >
-                  <tabConfig.icon className="ms-2 h-4 w-4" /> {tabConfig.label}
+                  <tabConfig.icon className="ml-2 h-4 w-4" /> {tabConfig.label}
                 </TabsTrigger>
             ))}
           </TabsList>
