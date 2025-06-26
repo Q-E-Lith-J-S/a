@@ -88,13 +88,12 @@ const storeAgentFlow = ai.defineFlow(
       If you cannot answer a question with your available tools, say so politely.
     `;
 
-    const llm = googleAI.model('gemini-2.0-flash').with({
-        tools: availableTools,
-        system: systemPrompt,
-    });
+    const model = googleAI.model('gemini-2.0-flash');
     
     let response = await ai.generate({
-      model: llm,
+      model: model,
+      system: systemPrompt,
+      tools: availableTools,
       history: chatHistory,
       prompt: prompt,
     });
@@ -102,7 +101,9 @@ const storeAgentFlow = ai.defineFlow(
     while (response.isToolRequest()) {
       const toolResponse = await response.callTools();
       response = await ai.generate({
-        model: llm,
+        model: model,
+        system: systemPrompt,
+        tools: availableTools,
         history: [...(chatHistory || []), response.request, toolResponse],
         prompt: prompt,
       });
