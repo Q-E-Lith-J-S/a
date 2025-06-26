@@ -63,7 +63,6 @@ const storeAgentFlow = ai.defineFlow(
     outputSchema: z.string(),
   },
   async (input) => {
-
     const { prompt, storeContext, userRole, chatHistory } = input;
     
     // Determine which tools are available based on user role
@@ -96,53 +95,14 @@ const storeAgentFlow = ai.defineFlow(
       If you cannot answer a question with your available tools, say so politely.
     `;
 
-    // Create a mutable history array.
-    const history = [
-        ...(chatHistory || []),
-        { role: 'user' as const, parts: [{ text: prompt }] }
-    ];
-
-    while (true) {
-        const response = await ai.generate({
-            tools: availableTools,
-            system: systemPrompt,
-            history: history,
-        });
-
-        const choice = response.choices[0];
-
-        // If the model did NOT request a tool, we're done. Return the text.
-        if (!choice.message.toolRequest) {
-            return response.text || "عفواً، لم أتمكن من إيجاد رد.";
-        }
-
-        // The model requested a tool.
-        const toolRequest = choice.message.toolRequest;
-        
-        // Add the model's request to the history.
-        history.push(choice.message);
-
-        // Find and run the requested tool.
-        const tool = availableTools.find(t => t.name === toolRequest.name);
-        if (!tool) {
-            return `Sorry, I tried to use a tool named ${toolRequest.name} but it's not available.`;
-        }
-
-        const toolOutput = await tool(toolRequest.input);
-
-        // Add the tool's output to the history.
-        history.push({
-            role: 'tool' as const,
-            parts: [{
-                toolResponse: {
-                    name: toolRequest.name,
-                    output: toolOutput,
-                },
-            }],
-        });
-        
-        // Continue the loop to let the model generate a response based on the tool's output.
-    }
+    const response = await ai.generate({
+      tools: availableTools,
+      system: systemPrompt,
+      history: chatHistory,
+      prompt: prompt,
+    });
+    
+    return response.text;
   }
 );
 

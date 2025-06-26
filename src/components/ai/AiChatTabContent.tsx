@@ -159,16 +159,16 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
   const welcomeMessage = activeStore.welcomeMessage || `أهلاً بك في متجر ${activeStore.name}! أنا مساعدك الذكي، كيف يمكنني خدمتك اليوم؟`;
 
   return (
-    <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg flex flex-col h-[calc(100vh-220px)]">
-      <div className="flex-shrink-0 border-b pb-4 mb-4">
-         <h2 className="text-3xl font-bold text-card-foreground font-headline flex items-center gap-2">
+    <div className="flex flex-col h-[calc(100vh-180px)] bg-card rounded-lg shadow-sm border">
+      <div className="flex-shrink-0 border-b p-4">
+         <h2 className="text-2xl font-bold text-card-foreground font-headline flex items-center gap-2">
             <Sparkles className="text-primary" />
             المساعد الذكي
         </h2>
-        <p className="text-muted-foreground mt-1">مدعوم بـ Genkit. اسأل عن المنتجات، المخزون، أو اطلب إجراءات.</p>
+        <p className="text-muted-foreground mt-1 text-sm">مدعوم بـ Genkit. اسأل عن المنتجات، المخزون، أو اطلب إجراءات.</p>
       </div>
 
-      <ScrollArea className="flex-grow pr-4">
+      <ScrollArea className="flex-grow p-4">
         <div className="space-y-6">
             {messages.length === 0 && !isLoading && (
                  <div className="p-4 bg-muted/50 rounded-lg flex items-start gap-4">
@@ -176,7 +176,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
                     <p className="text-foreground">{welcomeMessage}</p>
                 </div>
             )}
-            {messages.filter(Boolean).map((msg) => (
+            {messages.filter(msg => msg && msg.content).map((msg) => (
                 <div key={msg.id} className={`flex items-end gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {msg.role === 'model' && <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>}
                 <div className={`max-w-xl p-4 rounded-2xl ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-muted text-foreground rounded-bl-none'}`}>
@@ -203,7 +203,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
         </div>
       </ScrollArea>
 
-      <div className="flex-shrink-0 mt-4 pt-4 border-t">
+      <div className="flex-shrink-0 mt-auto p-4 border-t bg-background/95 rounded-b-lg">
         {imagePreview && (
           <div className="relative w-24 h-24 mb-2 p-1 border rounded-md">
             <Image src={imagePreview} alt="Preview" layout="fill" className="object-cover rounded" />
