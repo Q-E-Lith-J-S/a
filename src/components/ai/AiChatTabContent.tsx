@@ -43,16 +43,24 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
     const q = query(chatMessagesRef, orderBy('createdAt', 'asc'));
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const msgs = snapshot.docs.map(doc => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          ...data,
-          content: data.content || '', // Gracefully handle missing content
-          createdAt: data.createdAt?.toDate() ?? new Date(),
-        } as ChatMessage;
-      });
-      setMessages(msgs);
+      const msgs = snapshot.docs
+        .map(doc => {
+            const data = doc.data();
+            // Defensive check: ensure data and essential fields exist.
+            if (!data || !data.role) {
+                console.warn("Skipping malformed message doc:", doc.id);
+                return null;
+            }
+            return {
+                id: doc.id,
+                ...data,
+                content: data.content || '', // Gracefully handle missing content
+                createdAt: data.createdAt?.toDate() ?? new Date(),
+            } as ChatMessage;
+        })
+        .filter(Boolean); // Filter out any null entries from malformed docs
+
+      setMessages(msgs as ChatMessage[]);
     }, (error) => {
       console.error("Error fetching chat messages: ", error);
       toast({
@@ -102,7 +110,6 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
       content: userMessageContent,
       createdAt: serverTimestamp(),
     };
-    // Only add imageUrl if it exists, to prevent Firestore 'undefined' error
     if (imagePreview) {
       userMessagePayload.imageUrl = imagePreview;
     }
@@ -114,11 +121,10 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
     // Add user message to Firestore
     await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), userMessagePayload);
 
-
     try {
-      // Filter out any messages that might still have no content, just in case.
+      // Filter out any messages that might be malformed and include image-only messages.
       const validChatHistory = messages
-        .filter(m => m.content) 
+        .filter(m => m && m.role && typeof m.content === 'string') 
         .map(m => ({ role: m.role, parts: [{ text: m.content }] }));
 
       const response = await storeAgent({
