@@ -60,7 +60,8 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
                 console.warn("Skipping malformed message doc (no data or role):", doc.id);
                 return null;
             }
-             const content = typeof data.content === 'string' ? data.content : '';
+             // Defensive coding: ensure content is always a string.
+            const content = (data && typeof data.content === 'string') ? data.content : '';
 
             return {
                 id: doc.id,
@@ -186,10 +187,10 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
                 </div>
             )}
             {messages.filter(msg => msg && (msg.content || msg.imageUrl)).map((msg) => (
-                <div key={msg.id} className={`flex items-end gap-3 w-full ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}>
+                <div key={msg.id} className={`flex items-end gap-3 w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {msg.role === 'model' && <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>}
                 
-                <div className={`max-w-xl p-3 rounded-2xl shadow-sm ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-bl-none' : 'bg-background text-foreground rounded-br-none'}`}>
+                <div className={`max-w-xl p-3 rounded-2xl shadow-sm ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-background text-foreground rounded-bl-none'}`}>
                     {msg.content && <p className="whitespace-pre-wrap">{msg.content}</p>}
                     {msg.imageUrl && (
                         <div className="mt-2">
@@ -202,9 +203,9 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
                 </div>
             ))}
              {isLoading && (
-                <div className="flex items-end gap-3 justify-end">
+                <div className="flex items-end gap-3 justify-start">
                     <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>
-                    <div className="max-w-xl p-3 rounded-2xl bg-background text-foreground rounded-br-none flex items-center gap-2 shadow-sm">
+                    <div className="max-w-xl p-3 rounded-2xl bg-background text-foreground rounded-bl-none flex items-center gap-2 shadow-sm">
                         <Loader2 className="h-5 w-5 animate-spin" />
                         <p>جاري الكتابة...</p>
                     </div>
@@ -226,11 +227,11 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
             placeholder="اسأل عن أي شيء يخص المتجر..."
-            className="w-full rounded-full p-4 pl-24 text-base resize-none"
+            className="w-full rounded-full p-4 pr-24 text-base resize-none"
             rows={1}
             disabled={isLoading}
           />
-          <div className="absolute top-1/2 -translate-y-1/2 right-3 flex gap-1">
+          <div className="absolute top-1/2 -translate-y-1/2 left-3 flex gap-1">
             <Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={isLoading}>
               <Paperclip />
             </Button>
