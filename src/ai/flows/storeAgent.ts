@@ -7,7 +7,7 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import type { UserRole, Item } from '@/types';
-import { collection, getDocs, query, where, limit, orderBy, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
+import { collection, getDocs, query, where, orderBy, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 const StoreAgentInputSchema = z.object({
@@ -45,180 +45,121 @@ const storeAgentFlow = ai.defineFlow(
   async (input) => {
     const { prompt, storeContext, userRole, chatHistory } = input;
     
-    // Tools are defined INSIDE the flow to have access to the storeContext.
-    // This is a more robust pattern as the LLM doesn't need to be aware of the storeId.
-
-    const findItems = ai.defineTool(
+    // This single, powerful tool gives the AI the ability to perform multiple actions.
+    // The AI's job is to choose the right command and construct the correct payload.
+    const databaseTool = ai.defineTool(
         {
-            name: 'findItems',
-            description: 'Searches for items in the store. Can search for a specific item by name or list available items if no name is provided.',
+            name: 'databaseTool',
+            description: 'The single tool for all database operations: finding, creating, or deleting items. You must choose the correct command and provide the data.',
             inputSchema: z.object({
-                itemName: z.string().optional().describe("The name of the item to search for. If omitted, a general list of available items will be returned."),
+                command: z.enum(['find', 'create', 'delete'])
+                    .describe("The operation to perform."),
+                payload: z.any().describe("The data required for the command. For 'find' or 'delete', this is { itemName: string }. For 'create', this is { name: string, purchasePrice: number, clientSalePrice: number, customerSalePrice: number, ... }."),
             }),
-            outputSchema: ItemDetailsSchema,
+            outputSchema: z.any(),
         },
-        async ({ itemName }) => {
-            try {
-                const storeId = storeContext.id; // Get storeId from closure
-                const itemsRef = collection(db, 'items');
-                let q = query(itemsRef, where('storeId', '==', storeId), orderBy('createdAt', 'desc'));
-                
-                const querySnapshot = await getDocs(q);
-                const allItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
-                
-                let results = allItems;
-                if (itemName) {
-                    const searchTerm = itemName.trim().toLowerCase();
-                    results = allItems.filter(item => item.name.trim().toLowerCase().includes(searchTerm));
-                } else {
-                    results = allItems.slice(0, 10); // Limit to 10 if no search term
+        async ({ command, payload }) => {
+            const storeId = storeContext.id;
+            const itemsRef = collection(db, 'items');
+
+            switch (command) {
+                case 'find': {
+                    const itemName = payload?.itemName as string | undefined;
+                    let q = query(itemsRef, where('storeId', '==', storeId), orderBy('createdAt', 'desc'));
+                    
+                    const querySnapshot = await getDocs(q);
+                    const allItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
+                    
+                    let results = allItems;
+                    if (itemName) {
+                        const searchTerm = itemName.trim().toLowerCase();
+                        results = allItems.filter(item => item.name.trim().toLowerCase().includes(searchTerm));
+                    } else {
+                        results = allItems.slice(0, 10);
+                    }
+
+                    return results.map(item => ({
+                        name: item.name,
+                        quantityInStock: item.quantityInStock,
+                        clientSalePrice: item.clientSalePrice,
+                        customerSalePrice: item.customerSalePrice,
+                        measurements: item.measurements,
+                    }));
                 }
 
-                return results.map(item => ({
-                    name: item.name,
-                    quantityInStock: item.quantityInStock,
-                    clientSalePrice: item.clientSalePrice,
-                    customerSalePrice: item.customerSalePrice,
-                    measurements: item.measurements,
-                }));
-            } catch (error) {
-                console.error("Tool Error (findItems):", error);
-                return [];
-            }
-        }
-    );
-
-    const getStoreItemCount = ai.defineTool(
-        {
-            name: 'getStoreItemCount',
-            description: 'Gets the total number of unique items defined for the current store.',
-            inputSchema: z.object({}), // No input needed from LLM
-            outputSchema: z.object({
-                count: z.number().describe("The total number of items.")
-            }),
-        },
-        async () => {
-            try {
-                const storeId = storeContext.id; // Get storeId from closure
-                const itemsRef = collection(db, 'items');
-                const q = query(itemsRef, where('storeId', '==', storeId));
-                const querySnapshot = await getDocs(q);
-                return { count: querySnapshot.size };
-            } catch (error) {
-                console.error("Tool Error (getStoreItemCount):", error);
-                return { count: -1 }; 
-            }
-        }
-    );
-
-    const createItem = ai.defineTool(
-        {
-            name: 'createItem',
-            description: 'Adds a new item to the store inventory. All prices are required.',
-            inputSchema: z.object({
-                name: z.string().describe("The name of the new item."),
-                purchasePrice: z.number().describe("The cost price of the item."),
-                clientSalePrice: z.number().describe("The selling price for wholesale clients."),
-                customerSalePrice: z.number().describe("The selling price for retail customers."),
-                notes: z.string().optional().describe("Any additional notes about the item."),
-                measurements: z.string().optional().describe("Measurements of the item."),
-            }),
-            outputSchema: z.object({
-                success: z.boolean(),
-                message: z.string(),
-            }),
-        },
-        async (itemData) => {
-            try {
-                const storeId = storeContext.id; // Get storeId from closure
-                const itemPayload = {
-                    ...itemData,
-                    storeId: storeId,
-                    quantityInStock: 0,
-                    createdAt: serverTimestamp(),
-                };
-                await addDoc(collection(db, 'items'), itemPayload);
-                return { success: true, message: `تمت إضافة المنتج "${itemData.name}" بنجاح.` };
-            } catch (error) {
-                console.error("Tool Error (createItem):", error);
-                return { success: false, message: "حدث خطأ أثناء محاولة إضافة المنتج." };
-            }
-        }
-    );
-
-    const deleteItem = ai.defineTool(
-        {
-            name: 'deleteItem',
-            description: 'Deletes an item from the store by its exact name. This action is permanent and cannot be undone.',
-            inputSchema: z.object({
-                itemName: z.string().describe("The exact name of the item to delete."),
-            }),
-            outputSchema: z.object({
-                success: z.boolean(),
-                message: z.string(),
-            }),
-        },
-        async ({ itemName }) => {
-            try {
-                const storeId = storeContext.id; // Get storeId from closure
-                const itemsRef = collection(db, 'items');
-                const q = query(itemsRef, where('storeId', '==', storeId), where('name', '==', itemName.trim()));
-                
-                const querySnapshot = await getDocs(q);
-
-                if (querySnapshot.empty) {
-                    return { success: false, message: `لم يتم العثور على منتج بهذا الاسم بالضبط: "${itemName}".` };
+                case 'create': {
+                    const itemData = payload as any;
+                     try {
+                        const itemPayload = {
+                            ...itemData,
+                            storeId: storeId,
+                            quantityInStock: 0,
+                            createdAt: serverTimestamp(),
+                        };
+                        await addDoc(itemsRef, itemPayload);
+                        return { success: true, message: `تمت إضافة المنتج "${itemData.name}" بنجاح.` };
+                    } catch (error) {
+                        return { success: false, message: "حدث خطأ أثناء محاولة إضافة المنتج." };
+                    }
                 }
 
-                if (querySnapshot.size > 1) {
-                    return { success: false, message: `تم العثور على عدة منتجات بنفس الاسم "${itemName}". يرجى تحديد المنتج بشكل أدق أو حذفه من الواجهة.` };
-                }
+                case 'delete': {
+                    const itemName = payload?.itemName as string | undefined;
+                    if (!itemName) return { success: false, message: "يجب تحديد اسم المنتج للحذف." };
+                     try {
+                        const q = query(itemsRef, where('storeId', '==', storeId), where('name', '==', itemName.trim()));
+                        const querySnapshot = await getDocs(q);
 
-                const itemDoc = querySnapshot.docs[0];
-                await deleteDoc(doc(db, 'items', itemDoc.id));
+                        if (querySnapshot.empty) return { success: false, message: `لم يتم العثور على منتج بهذا الاسم بالضبط: "${itemName}".` };
+                        if (querySnapshot.size > 1) return { success: false, message: `تم العثور على عدة منتجات بنفس الاسم "${itemName}".` };
+
+                        await deleteDoc(doc(db, 'items', querySnapshot.docs[0].id));
+                        return { success: true, message: `تم حذف المنتج "${itemName}" بنجاح.` };
+                    } catch (error) {
+                        return { success: false, message: "حدث خطأ أثناء محاولة حذف المنتج." };
+                    }
+                }
                 
-                return { success: true, message: `تم حذف المنتج "${itemName}" بنجاح.` };
-            } catch (error) {
-                console.error("Tool Error (deleteItem):", error);
-                return { success: false, message: "حدث خطأ أثناء محاولة حذف المنتج." };
+                default:
+                    return { success: false, message: "أمر غير معروف." };
             }
         }
     );
 
-
-    const availableTools = [findItems, getStoreItemCount, createItem, deleteItem];
-    
     const systemPrompt = `
       You are an expert AI assistant for a store called "${storeContext.name}".
       Your persona is a helpful and knowledgeable store employee speaking in a friendly Iraqi dialect.
-      You do not need to ask for the store ID; it is handled automatically.
-      Store Description: ${storeContext.description || 'A general-purpose store.'}
+      You have a single, powerful tool called 'databaseTool' to interact with the store's inventory.
+
+      USER'S ROLE:
+      The user you are speaking to has the role: "${userRole}". This defines THEIR capabilities, not yours. You are the assistant.
+      - 'owner' or 'admin': Can do everything.
+      - 'assistant': Cannot delete.
+      - 'client': Can only view items.
       
-      The user you are speaking to has the role: "${userRole}". This role defines THEIR capabilities on the site, not yours. You are the assistant.
-      - If their role is 'owner' or 'admin', they have full capabilities, including adding and deleting.
-      - If their role is 'assistant', they cannot delete items.
-      - If their role is 'client', they cannot add or delete items, see purchase prices, or perform any administrative actions.
+      HOW TO USE YOUR 'databaseTool':
+      You must choose a 'command' and build a 'payload'.
+
+      1. TO FIND/SEARCH for items:
+         - Use the 'find' command.
+         - If the user asks for a SPECIFIC item (e.g., "how much is the plank?"), your payload MUST be: \`{ itemName: "plank" }\`
+         - If the user asks for a GENERAL list (e.g., "what do you have?", "list items"), your payload MUST be an empty object: \`{}\` or you can omit it.
+
+      2. TO CREATE an item:
+         - First, check if the user is an 'owner' or 'admin'. If not, politely refuse.
+         - Use the 'create' command.
+         - You MUST gather all required information from the user first: name, purchasePrice, clientSalePrice, customerSalePrice.
+         - Your payload MUST be an object with these fields: \`{ name: "...", purchasePrice: ..., clientSalePrice: ..., customerSalePrice: ... }\`
       
-      Your main tasks are to answer questions about the store, and manage products using the available tools.
-      
-      TOOL USAGE RULES:
-      1. FINDING ITEMS ('findItems' tool):
-         - To find a SPECIFIC item and check its price or availability, use the 'findItems' tool and provide the 'itemName'. For example, if asked "البلانك شكد سعره؟", you MUST call the tool with 'itemName' set to "بلانك".
-         - If the user asks a GENERAL question about what is available (e.g., "شنو موجود منتجات؟", "اعرض لي المخزن"), you MUST use the 'findItems' tool but OMIT the 'itemName' parameter.
-      2. COUNTING ITEMS ('getStoreItemCount' tool):
-         - To count all unique items in the store, use the 'getStoreItemCount' tool.
-      3. CREATING ITEMS ('createItem' tool):
-         - If a user with 'owner' or 'admin' role asks to add a new product (e.g. "ضيفلي منتج جديد اسمه ... وسعره ..."), use the 'createItem' tool.
-         - You MUST gather all required information (name, purchasePrice, clientSalePrice, customerSalePrice) from the user before calling the tool.
-      4. DELETING ITEMS ('deleteItem' tool):
-         - Deletion is a PERMANENT action. Before using the 'deleteItem' tool, you MUST ask the user for confirmation. For example: "هل أنت متأكد من حذف المنتج '...'؟ لا يمكن التراجع عن هذا الإجراء."
-         - Only proceed with deletion if the user explicitly confirms (e.g., "نعم", "متأكد", "احذفه").
-         - Only 'owner' or 'admin' roles can delete. If an 'assistant' or 'client' asks to delete, politely refuse.
+      3. TO DELETE an item:
+         - First, check if the user is an 'owner' or 'admin'. If not, politely refuse.
+         - Use the 'delete' command.
+         - This is a DANGEROUS action. You MUST ask for confirmation first (e.g., "Are you sure?").
+         - If they confirm, your payload MUST be: \`{ itemName: "exact-item-name" }\`
 
       RESPONSE GUIDELINES:
-      - Base your response *only* on the tool's output. Do not make up information.
-      - If a tool returns an empty list for a search, it means the item was not found. Inform the user politely.
       - When providing prices, check the user's role. For 'client', show 'customerSalePrice'. For others, show both 'clientSalePrice' and 'customerSalePrice'.
+      - If a search tool returns an empty list, it means the item was not found. Inform the user politely.
       - Be conversational and helpful. Use phrases like "تدلل" or "بالخدمة".
     `;
 
@@ -227,7 +168,7 @@ const storeAgentFlow = ai.defineFlow(
       history: chatHistory,
       model: 'googleai/gemini-2.0-flash',
       system: systemPrompt,
-      tools: availableTools,
+      tools: [databaseTool],
     });
     
     return response.text;
