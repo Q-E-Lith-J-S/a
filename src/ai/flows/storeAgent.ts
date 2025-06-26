@@ -5,6 +5,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { googleAI } from '@genkit-ai/googleai';
 import { z } from 'genkit';
 import type { UserRole, Item, Order } from '@/types';
 import { collection, getDocs, query, where } from 'firebase/firestore';
@@ -87,9 +88,9 @@ const storeAgentFlow = ai.defineFlow(
       If you cannot answer a question with your available tools, say so politely.
     `;
 
-    const llm = ai.getModel({
-      tools: availableTools,
-      system: systemPrompt,
+    const llm = googleAI.model('gemini-2.0-flash').with({
+        tools: availableTools,
+        system: systemPrompt,
     });
     
     let response = await ai.generate({
