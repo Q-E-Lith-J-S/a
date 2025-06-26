@@ -27,7 +27,7 @@ const StoreAgentInputSchema = z.object({
   userRole: z.custom<UserRole>(),
   // image: z.custom<Part>().optional().describe('An optional image for analysis.'),
 });
-export type StoreAgentInput = z.infer<typeof StoreAgentInputSchema>;
+type StoreAgentInput = z.infer<typeof StoreAgentInputSchema>;
 
 // Dummy tool for now - gets the count of items in the store
 const getStoreItemCount = ai.defineTool(
@@ -97,7 +97,6 @@ const storeAgentFlow = ai.defineFlow(
     `;
 
     const { output } = await ai.generate({
-      model: ai.registry.getToolModel(availableTools)!,
       tools: availableTools,
       system: systemPrompt,
       history: chatHistory,
