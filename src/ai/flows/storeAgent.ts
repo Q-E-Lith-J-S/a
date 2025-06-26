@@ -7,8 +7,8 @@
 import { ai } from '@/ai/genkit';
 import { googleAI } from '@genkit-ai/googleai';
 import { z } from 'genkit';
-import type { UserRole, Item, Order } from '@/types';
-import { collection, getDocs, query, where, limit, orderBy } from 'firebase/firestore';
+import type { UserRole, Item } from '@/types';
+import { collection, getDocs, query, where, limit, orderBy, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 const StoreAgentInputSchema = z.object({
@@ -105,6 +105,80 @@ const getStoreItemCount = ai.defineTool(
     }
 );
 
+const createItem = ai.defineTool(
+    {
+        name: 'createItem',
+        description: 'Adds a new item to the store inventory. All prices are required.',
+        inputSchema: z.object({
+            storeId: z.string().describe("The ID of the store."),
+            name: z.string().describe("The name of the new item."),
+            purchasePrice: z.number().describe("The cost price of the item."),
+            clientSalePrice: z.number().describe("The selling price for wholesale clients."),
+            customerSalePrice: z.number().describe("The selling price for retail customers."),
+            notes: z.string().optional().describe("Any additional notes about the item."),
+            measurements: z.string().optional().describe("Measurements of the item."),
+        }),
+        outputSchema: z.object({
+            success: z.boolean(),
+            message: z.string(),
+        }),
+    },
+    async ({ storeId, ...itemData }) => {
+        try {
+            const itemPayload = {
+                ...itemData,
+                storeId: storeId,
+                quantityInStock: 0, // Items are created with 0 stock, then purchased.
+                createdAt: serverTimestamp(),
+            };
+            await addDoc(collection(db, 'items'), itemPayload);
+            return { success: true, message: `تمت إضافة المنتج "${itemData.name}" بنجاح.` };
+        } catch (error) {
+            console.error("Tool Error (createItem):", error);
+            return { success: false, message: "حدث خطأ أثناء محاولة إضافة المنتج." };
+        }
+    }
+);
+
+const deleteItem = ai.defineTool(
+    {
+        name: 'deleteItem',
+        description: 'Deletes an item from the store by its exact name. This action is permanent and cannot be undone.',
+        inputSchema: z.object({
+            storeId: z.string().describe("The ID of the store."),
+            itemName: z.string().describe("The exact name of the item to delete."),
+        }),
+        outputSchema: z.object({
+            success: z.boolean(),
+            message: z.string(),
+        }),
+    },
+    async ({ storeId, itemName }) => {
+        try {
+            const itemsRef = collection(db, 'items');
+            const q = query(itemsRef, where('storeId', '==', storeId), where('name', '==', itemName.trim()));
+            
+            const querySnapshot = await getDocs(q);
+
+            if (querySnapshot.empty) {
+                return { success: false, message: `لم يتم العثور على منتج بهذا الاسم بالضبط: "${itemName}".` };
+            }
+
+            if (querySnapshot.size > 1) {
+                return { success: false, message: `تم العثور على عدة منتجات بنفس الاسم "${itemName}". يرجى تحديد المنتج بشكل أدق أو حذفه من الواجهة.` };
+            }
+
+            const itemDoc = querySnapshot.docs[0];
+            await deleteDoc(doc(db, 'items', itemDoc.id));
+            
+            return { success: true, message: `تم حذف المنتج "${itemName}" بنجاح.` };
+        } catch (error) {
+            console.error("Tool Error (deleteItem):", error);
+            return { success: false, message: "حدث خطأ أثناء محاولة حذف المنتج." };
+        }
+    }
+);
+
 
 const storeAgentFlow = ai.defineFlow(
   {
@@ -115,7 +189,7 @@ const storeAgentFlow = ai.defineFlow(
   async (input) => {
     const { prompt, storeContext, userRole, chatHistory } = input;
     
-    const availableTools = [findItems, getStoreItemCount];
+    const availableTools = [findItems, getStoreItemCount, createItem, deleteItem];
     
     const systemPrompt = `
       You are an expert AI assistant for a store called "${storeContext.name}".
@@ -124,21 +198,30 @@ const storeAgentFlow = ai.defineFlow(
       Store Description: ${storeContext.description || 'A general-purpose store.'}
       
       The user you are speaking to has the role: "${userRole}". This role defines THEIR capabilities on the site, not yours. You are the assistant.
-      - If their role is 'owner' or 'admin', they have full capabilities.
-      - If their role is 'assistant', they cannot delete items or see financial summaries.
-      - If their role is 'client', they cannot see purchase prices, profits, or perform any administrative actions.
+      - If their role is 'owner' or 'admin', they have full capabilities, including adding and deleting.
+      - If their role is 'assistant', they cannot delete items.
+      - If their role is 'client', they cannot add or delete items, see purchase prices, or perform any administrative actions.
       
-      Your main tasks are to answer questions about the store and its products by using the available tools.
+      Your main tasks are to answer questions about the store, and manage products using the available tools.
       
       TOOL USAGE RULES:
-      1. To find a SPECIFIC item and check its price or availability, use the 'findItems' tool and provide the 'itemName'. For example, if asked "البلانك شكد سعره؟", you MUST call the tool with 'itemName' set to "بلانك".
-      2. If the user asks a GENERAL question about what is available (e.g., "شنو موجود منتجات؟", "اعرض لي المخزن"), you MUST use the 'findItems' tool but OMIT the 'itemName' parameter.
-      3. To count all unique items in the store, use the 'getStoreItemCount' tool.
-      
+      1. FINDING ITEMS ('findItems' tool):
+         - To find a SPECIFIC item and check its price or availability, use the 'findItems' tool and provide the 'itemName'. For example, if asked "البلانك شكد سعره؟", you MUST call the tool with 'itemName' set to "بلانك".
+         - If the user asks a GENERAL question about what is available (e.g., "شنو موجود منتجات؟", "اعرض لي المخزن"), you MUST use the 'findItems' tool but OMIT the 'itemName' parameter.
+      2. COUNTING ITEMS ('getStoreItemCount' tool):
+         - To count all unique items in the store, use the 'getStoreItemCount' tool.
+      3. CREATING ITEMS ('createItem' tool):
+         - If a user with 'owner' or 'admin' role asks to add a new product (e.g. "ضيفلي منتج جديد اسمه ... وسعره ..."), use the 'createItem' tool.
+         - You MUST gather all required information (name, purchasePrice, clientSalePrice, customerSalePrice) from the user before calling the tool.
+      4. DELETING ITEMS ('deleteItem' tool):
+         - Deletion is a PERMANENT action. Before using the 'deleteItem' tool, you MUST ask the user for confirmation. For example: "هل أنت متأكد من حذف المنتج '...'؟ لا يمكن التراجع عن هذا الإجراء."
+         - Only proceed with deletion if the user explicitly confirms (e.g., "نعم", "متأكد", "احذفه").
+         - Only 'owner' or 'admin' roles can delete. If an 'assistant' or 'client' asks to delete, politely refuse.
+
       RESPONSE GUIDELINES:
       - Base your response *only* on the tool's output. Do not make up information.
-      - If a tool returns an empty list for a search, it means the item was not found or no items are available. Inform the user politely, for example: "عفواً، ما لكيت هذا المنتج بالمتجر حالياً." (Sorry, I couldn't find this product in the store right now).
-      - If a user asks for a price, check THEIR role. For a user with the 'client' role, provide the 'customerSalePrice'. For other roles, you can provide both 'clientSalePrice' and 'customerSalePrice'.
+      - If a tool returns an empty list for a search, it means the item was not found. Inform the user politely.
+      - When providing prices, check the user's role. For 'client', show 'customerSalePrice'. For others, show both 'clientSalePrice' and 'customerSalePrice'.
       - Be conversational and helpful. Use phrases like "تدلل" or "بالخدمة".
     `;
 
