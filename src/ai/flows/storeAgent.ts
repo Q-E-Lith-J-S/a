@@ -96,8 +96,6 @@ const storeAgentFlow = ai.defineFlow(
       If you cannot answer a question with your available tools, say so politely.
     `;
 
-    const model = ai.getModel('googleai/gemini-2.0-flash');
-
     // Create a mutable history array.
     const history = [
         ...(chatHistory || []),
@@ -106,7 +104,6 @@ const storeAgentFlow = ai.defineFlow(
 
     while (true) {
         const response = await ai.generate({
-            model: model,
             tools: availableTools,
             system: systemPrompt,
             history: history,
