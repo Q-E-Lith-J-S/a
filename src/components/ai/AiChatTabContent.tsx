@@ -43,11 +43,15 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
     const q = query(chatMessagesRef, orderBy('createdAt', 'asc'));
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const msgs = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        createdAt: doc.data().createdAt?.toDate() ?? new Date(),
-      } as ChatMessage));
+      const msgs = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          ...data,
+          content: data.content || '', // Gracefully handle missing content
+          createdAt: data.createdAt?.toDate() ?? new Date(),
+        } as ChatMessage;
+      });
       setMessages(msgs);
     }, (error) => {
       console.error("Error fetching chat messages: ", error);
@@ -112,9 +116,14 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
 
 
     try {
+      // Filter out any messages that might still have no content, just in case.
+      const validChatHistory = messages
+        .filter(m => m.content) 
+        .map(m => ({ role: m.role, parts: [{ text: m.content }] }));
+
       const response = await storeAgent({
         prompt: userMessageContent,
-        chatHistory: messages.map(m => ({ role: m.role, parts: [{ text: m.content }] })),
+        chatHistory: validChatHistory,
         storeContext: {
           id: activeStore.id,
           name: activeStore.name,
@@ -126,7 +135,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
       
       const botMessage: Omit<ChatMessage, 'id' | 'createdAt'> = {
           role: 'model',
-          content: response,
+          content: response || "عفواً، لم أتمكن من إيجاد رد.",
       };
       await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), {
             ...botMessage,
