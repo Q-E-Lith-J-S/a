@@ -46,20 +46,22 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
       const msgs = snapshot.docs
         .map(doc => {
             const data = doc.data();
+            // More robust check for malformed data from Firestore
             if (!data || !data.role) {
-                console.warn("Skipping malformed message doc:", doc.id);
+                console.warn("Skipping malformed message doc (no data or role):", doc.id);
                 return null;
             }
             return {
                 id: doc.id,
                 ...data,
-                content: data.content || '',
+                // Ensure content is always a string, defaulting to empty if it's not.
+                content: typeof data.content === 'string' ? data.content : '',
                 createdAt: data.createdAt?.toDate() ?? new Date(),
             } as ChatMessage;
         })
-        .filter(Boolean); 
+        .filter((msg): msg is ChatMessage => msg !== null); // Type guard to filter out nulls
 
-      setMessages(msgs as ChatMessage[]);
+      setMessages(msgs);
     }, (error) => {
       console.error("Error fetching chat messages: ", error);
       toast({
@@ -115,8 +117,9 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
     await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), userMessagePayload);
 
     try {
+      // More robust filtering to ensure valid history is passed to the agent
       const validChatHistory = messages
-        .filter(m => m && m.role && (typeof m.content === 'string' || m.imageUrl)) 
+        .filter(m => m && m.role && (typeof m.content === 'string' || typeof m.imageUrl === 'string')) 
         .map(m => ({ role: m.role, parts: [{ text: m.content || '' }] }));
 
       const response = await storeAgent({
@@ -167,7 +170,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
 
       <ScrollArea className="flex-grow pr-4">
         <div className="space-y-6">
-            {messages.length === 0 && (
+            {messages.length === 0 && !isLoading && (
                  <div className="p-4 bg-muted/50 rounded-lg flex items-start gap-4">
                     <Sparkles className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
                     <p className="text-foreground">{welcomeMessage}</p>
@@ -177,7 +180,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
                 <div key={msg.id} className={`flex items-end gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {msg.role === 'model' && <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground flex-shrink-0"><Sparkles size={20} /></div>}
                 <div className={`max-w-xl p-4 rounded-2xl ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-muted text-foreground rounded-bl-none'}`}>
-                    <p className="whitespace-pre-wrap">{msg?.content || ''}</p>
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
                     {msg.imageUrl && (
                         <div className="mt-2">
                             <Image src={msg.imageUrl} alt="Uploaded content" width={200} height={200} className="rounded-lg" />
