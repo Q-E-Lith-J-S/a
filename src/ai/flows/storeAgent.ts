@@ -28,6 +28,96 @@ const StoreAgentInputSchema = z.object({
 export type StoreAgentInput = z.infer<typeof StoreAgentInputSchema>;
 
 
+const DatabaseToolInputSchema = z.object({
+    command: z.enum(['find', 'create', 'delete'])
+        .describe("The operation to perform."),
+    payload: z.any().describe("The data required for the command. For 'find', this can be { itemName: string } or empty. For 'create', this is { name: string, ... }. For 'delete', this is { itemName: string }."),
+});
+
+// The tool implementation is now a standalone function that accepts the needed context.
+const executeDatabaseTool = async (
+    { command, payload }: z.infer<typeof DatabaseToolInputSchema>, 
+    storeContext: { id: string }, 
+    userRole: UserRole
+) => {
+    const storeId = storeContext.id;
+    const itemsRef = collection(db, 'items');
+
+    // Role-based security check
+    if ((command === 'create' || command === 'delete') && !['owner', 'admin'].includes(userRole)) {
+        return { success: false, message: `Access Denied: User with role '${userRole}' cannot perform the '${command}' operation.` };
+    }
+
+    switch (command) {
+        case 'find': {
+            const itemName = payload?.itemName as string | undefined;
+            const q = query(itemsRef, where('storeId', '==', storeId), orderBy('createdAt', 'desc'));
+            
+            const querySnapshot = await getDocs(q);
+            const allItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
+            
+            let results = allItems;
+            if (itemName) {
+                const searchTerm = itemName.trim().toLowerCase();
+                results = allItems.filter(item => item.name.trim().toLowerCase().includes(searchTerm));
+            } else {
+                results = allItems.slice(0, 10);
+            }
+
+            if (results.length === 0) {
+                return { success: true, data: "No items found." };
+            }
+
+            return { success: true, data: results.map(item => ({
+                name: item.name,
+                quantityInStock: item.quantityInStock,
+                clientSalePrice: item.clientSalePrice,
+                customerSalePrice: item.customerSalePrice,
+                measurements: item.measurements,
+            })) };
+        }
+
+        case 'create': {
+            const itemData = payload as any;
+             try {
+                if (!itemData.name || itemData.purchasePrice === undefined || itemData.clientSalePrice === undefined || itemData.customerSalePrice === undefined) {
+                    return { success: false, message: "Missing required fields for creation (name, purchasePrice, clientSalePrice, customerSalePrice)." };
+                }
+                const itemPayload = {
+                    ...itemData,
+                    storeId: storeId,
+                    quantityInStock: 0,
+                    createdAt: serverTimestamp(),
+                };
+                await addDoc(itemsRef, itemPayload);
+                return { success: true, message: `Item "${itemData.name}" was added successfully.` };
+            } catch (error) {
+                return { success: false, message: `Failed to create item: ${(error as Error).message}` };
+            }
+        }
+
+        case 'delete': {
+            const itemName = payload?.itemName as string | undefined;
+            if (!itemName) return { success: false, message: "Item name must be provided for deletion." };
+             try {
+                const q = query(itemsRef, where('storeId', '==', storeId), where('name', '==', itemName.trim()));
+                const querySnapshot = await getDocs(q);
+
+                if (querySnapshot.empty) return { success: false, message: `No item found with the exact name: "${itemName}".` };
+                if (querySnapshot.size > 1) return { success: false, message: `Multiple items found with the name "${itemName}". Please be more specific.` };
+
+                await deleteDoc(doc(db, 'items', querySnapshot.docs[0].id));
+                return { success: true, message: `Item "${itemName}" was deleted successfully.` };
+            } catch (error) {
+                return { success: false, message: `Failed to delete item: ${(error as Error).message}` };
+            }
+        }
+        
+        default:
+            return { success: false, message: "Unknown command." };
+    }
+};
+
 const storeAgentFlow = ai.defineFlow(
   {
     name: 'storeAgentFlow',
@@ -37,92 +127,12 @@ const storeAgentFlow = ai.defineFlow(
   async (input) => {
     const { prompt, storeContext, userRole, chatHistory } = input;
     
-    // By defining the tool inside the flow, it gains access to the flow's context (like storeContext and userRole)
-    // This is a powerful pattern for creating context-aware tools.
-    const databaseTool = ai.defineTool(
-        {
-            name: 'databaseTool',
-            description: 'The single tool for all database operations: finding, creating, or deleting items. You must choose the correct command and provide the data.',
-            inputSchema: z.object({
-                command: z.enum(['find', 'create', 'delete'])
-                    .describe("The operation to perform."),
-                payload: z.any().describe("The data required for the command. For 'find' or 'delete', this is { itemName: string }. For 'create', this is { name: string, purchasePrice: number, clientSalePrice: number, customerSalePrice: number, ... }."),
-            }),
-            outputSchema: z.any(),
-        },
-        async ({ command, payload }) => {
-            const storeId = storeContext.id; // Tool now automatically knows the storeId from its context.
-            const itemsRef = collection(db, 'items');
-
-            switch (command) {
-                case 'find': {
-                    const itemName = payload?.itemName as string | undefined;
-                    const q = query(itemsRef, where('storeId', '==', storeId), orderBy('createdAt', 'desc'));
-                    
-                    const querySnapshot = await getDocs(q);
-                    const allItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
-                    
-                    let results = allItems;
-                    if (itemName) {
-                        const searchTerm = itemName.trim().toLowerCase();
-                        results = allItems.filter(item => item.name.trim().toLowerCase().includes(searchTerm));
-                    } else {
-                        results = allItems.slice(0, 10);
-                    }
-
-                    return results.map(item => ({
-                        name: item.name,
-                        quantityInStock: item.quantityInStock,
-                        clientSalePrice: item.clientSalePrice,
-                        customerSalePrice: item.customerSalePrice,
-                        measurements: item.measurements,
-                    }));
-                }
-
-                case 'create': {
-                    const itemData = payload as any;
-                     try {
-                        const itemPayload = {
-                            ...itemData,
-                            storeId: storeId,
-                            quantityInStock: 0,
-                            createdAt: serverTimestamp(),
-                        };
-                        await addDoc(itemsRef, itemPayload);
-                        return { success: true, message: `تمت إضافة المنتج "${itemData.name}" بنجاح.` };
-                    } catch (error) {
-                        return { success: false, message: "حدث خطأ أثناء محاولة إضافة المنتج." };
-                    }
-                }
-
-                case 'delete': {
-                    const itemName = payload?.itemName as string | undefined;
-                    if (!itemName) return { success: false, message: "يجب تحديد اسم المنتج للحذف." };
-                     try {
-                        const q = query(itemsRef, where('storeId', '==', storeId), where('name', '==', itemName.trim()));
-                        const querySnapshot = await getDocs(q);
-
-                        if (querySnapshot.empty) return { success: false, message: `لم يتم العثور على منتج بهذا الاسم بالضبط: "${itemName}".` };
-                        if (querySnapshot.size > 1) return { success: false, message: `تم العثور على عدة منتجات بنفس الاسم "${itemName}".` };
-
-                        await deleteDoc(doc(db, 'items', querySnapshot.docs[0].id));
-                        return { success: true, message: `تم حذف المنتج "${itemName}" بنجاح.` };
-                    } catch (error) {
-                        return { success: false, message: "حدث خطأ أثناء محاولة حذف المنتج." };
-                    }
-                }
-                
-                default:
-                    return { success: false, message: "أمر غير معروف." };
-            }
-        }
-    );
-
+    // The system prompt is now cleaner, as context is handled by the flow.
     const systemPrompt = `
       You are an expert AI assistant for a store called "${storeContext.name}".
       Your persona is a helpful and knowledgeable store employee speaking in a friendly Iraqi dialect.
       You have a single, powerful tool called 'databaseTool' to interact with the store's inventory.
-      You do not need to ask for the store ID; it is handled automatically.
+      You do not need to ask for the store ID; it is handled for you.
 
       USER'S ROLE:
       The user you are speaking to has the role: "${userRole}". This defines THEIR capabilities, not yours. You are the assistant.
@@ -134,21 +144,19 @@ const storeAgentFlow = ai.defineFlow(
       You must choose a 'command' and build a 'payload'.
 
       1. TO FIND/SEARCH for items:
-         - Use the 'find' command.
-         - If the user asks for a SPECIFIC item (e.g., "how much is the plank?"), your payload MUST be: \`{ itemName: "plank" }\`
-         - If the user asks for a GENERAL list (e.g., "what do you have?", "list items"), your payload MUST be an empty object: \`{}\` or you can omit it.
+         - Command: 'find'
+         - Payload: If the user asks for a SPECIFIC item (e.g., "how much is the plank?"), your payload MUST be: \`{ itemName: "plank" }\`.
+         - If the user asks for a GENERAL list (e.g., "what do you have?", "list items"), your payload MUST be an empty object: \`{}\`.
 
       2. TO CREATE an item:
-         - First, check if the user is an 'owner' or 'admin'. If not, politely refuse.
-         - Use the 'create' command.
+         - Command: 'create'
          - You MUST gather all required information from the user first: name, purchasePrice, clientSalePrice, customerSalePrice.
-         - Your payload MUST be an object with these fields: \`{ name: "...", purchasePrice: ..., clientSalePrice: ..., customerSalePrice: ... }\`
+         - Payload: \`{ name: "...", purchasePrice: ..., clientSalePrice: ..., customerSalePrice: ... }\`
       
       3. TO DELETE an item:
-         - First, check if the user is an 'owner' or 'admin'. If not, politely refuse.
-         - Use the 'delete' command.
-         - This is a DANGEROUS action. You MUST ask for confirmation first (e.g., "Are you sure?").
-         - If they confirm, your payload MUST be: \`{ itemName: "exact-item-name" }\`
+         - Command: 'delete'
+         - You MUST ask for confirmation first (e.g., "Are you sure?").
+         - Payload: \`{ itemName: "exact-item-name" }\`
 
       RESPONSE GUIDELINES:
       - When providing prices, check the user's role. For 'client', show 'customerSalePrice'. For others, show both 'clientSalePrice' and 'customerSalePrice'.
@@ -156,15 +164,44 @@ const storeAgentFlow = ai.defineFlow(
       - Be conversational and helpful. Use phrases like "تدلل" or "بالخدمة".
     `;
 
-    const { response } = await ai.generate({
-      prompt,
-      history: chatHistory,
-      model: 'googleai/gemini-2.0-flash',
-      system: systemPrompt,
-      tools: [databaseTool],
-    });
-    
-    return response.text;
+    // Agentic Loop Implementation
+    const historyForLoop: any[] = chatHistory ? [...chatHistory] : [];
+    historyForLoop.push({ role: 'user', parts: [{ text: prompt }] });
+
+    for (let i = 0; i < 5; i++) { // Loop to handle tool calls
+      const { response } = await ai.generate({
+        prompt: "Continue the conversation based on the history.",
+        history: historyForLoop,
+        model: 'googleai/gemini-2.0-flash',
+        system: systemPrompt,
+        tools: [{
+            name: 'databaseTool',
+            description: 'The single tool for all database operations on a store\'s inventory: finding, creating, or deleting items.',
+            inputSchema: DatabaseToolInputSchema,
+        }],
+      });
+
+      const choice = response.choices[0];
+      const part = choice.message.parts[0];
+
+      if (part.toolRequest) {
+        historyForLoop.push({ role: 'model', parts: [part] }); // Add tool request to history
+
+        const toolResult = await executeDatabaseTool(part.toolRequest.input, storeContext, userRole);
+        
+        historyForLoop.push({
+          role: 'user', // In Genkit, tool responses are from the 'user' role
+          parts: [{ toolResponse: { name: 'databaseTool', payload: toolResult } }],
+        });
+        
+        continue; // Continue loop to get the final text response from the model
+      }
+
+      // If no tool request, return the text response
+      return choice.message.parts[0].text || "An unexpected error occurred.";
+    }
+
+    return "The request took too long to process. Please try again.";
   }
 );
 

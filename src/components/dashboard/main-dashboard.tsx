@@ -144,19 +144,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         return;
     }
     
-    let uploadedImageUrls: string[] = [];
-    if (itemData.imageFiles && itemData.imageFiles.length > 0) {
-        try {
-            const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
-            uploadedImageUrls = await Promise.all(uploadPromises);
-        } catch (error) {
-            console.error("Error uploading images:", error);
-            toast({ title: "🔴 فشل رفع الصور!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive" });
-            return;
-        }
-    }
-    
-    const itemPayload: Omit<Item, 'id' | 'createdAt'> & { createdAt: any } = {
+    const itemPayload: any = {
         name: itemData.name,
         purchasePrice: itemData.purchasePrice,
         clientSalePrice: itemData.clientSalePrice,
@@ -164,19 +152,24 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         quantityInStock: itemData.quantityInStock,
         storeId: activeStore.id,
         createdAt: serverTimestamp(),
-        // Optional fields are added conditionally to avoid sending `undefined` to Firestore
-        ...(itemData.minSalePrice && { minSalePrice: itemData.minSalePrice }),
-        ...(itemData.maxSalePrice && { maxSalePrice: itemData.maxSalePrice }),
-        ...(itemData.measurements && { measurements: itemData.measurements.trim() }),
-        ...(itemData.notes && { notes: itemData.notes.trim() }),
-        ...(uploadedImageUrls.length > 0 && { imageUrls: uploadedImageUrls }),
     };
 
+    if (itemData.minSalePrice) itemPayload.minSalePrice = itemData.minSalePrice;
+    if (itemData.maxSalePrice) itemPayload.maxSalePrice = itemData.maxSalePrice;
+    if (itemData.measurements) itemPayload.measurements = itemData.measurements.trim();
+    if (itemData.notes) itemPayload.notes = itemData.notes.trim();
+
     try {
-      await addDoc(collection(db, 'items'), itemPayload);
+        if (itemData.imageFiles && itemData.imageFiles.length > 0) {
+            const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
+            const uploadedImageUrls = await Promise.all(uploadPromises);
+            itemPayload.imageUrls = uploadedImageUrls;
+        }
+
+        await addDoc(collection(db, 'items'), itemPayload);
     } catch (error) {
-      console.error("FATAL: Error adding item: ", error);
-      toast({ title: "🔴 فشل إضافة العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+        console.error("FATAL: Error adding item: ", error);
+        toast({ title: "🔴 فشل إضافة العنصر!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, currentUserPermissions, uploadImage]);
 
