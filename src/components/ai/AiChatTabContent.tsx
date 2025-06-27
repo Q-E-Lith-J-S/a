@@ -60,13 +60,14 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
       const msgs = snapshot.docs
         .map(doc => {
             const data = doc.data();
-             // Defensive coding: ensure content is always a string and role exists.
+             // For simplicity, we only store and retrieve text content in Firestore.
+             // The AI flow will reconstruct history for its short-term memory during a single session.
             if (!data || !data.role || typeof data.content !== 'string') {
                 return null;
             }
             return {
                 id: doc.id,
-                ...data,
+                role: data.role,
                 content: data.content,
                 createdAt: data.createdAt?.toDate() ?? new Date(),
             } as ChatMessage;
@@ -116,25 +117,25 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
     setImageFile(null);
     setImagePreview(null);
     
-    try {
-      const userMessagePayload: any = {
-        role: 'user',
+    // Add user message to UI immediately and to Firestore
+    const userMessageForDb = {
+        role: 'user' as const,
         content: userMessageContent,
         createdAt: serverTimestamp(),
-      };
-      if (imagePreview) {
-        userMessagePayload.imageUrl = imagePreview;
-      }
-      
-      await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), userMessagePayload);
+    };
+    await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), userMessageForDb);
+    
+    try {
+      // Reconstruct a simple history for the AI flow.
+      // The flow itself manages the complex, multi-turn tool-use history.
+      const historyForAgent = messages
+        .filter(m => m && m.role && typeof m.content === 'string')
+        .map(m => ({ role: m.role, parts: [{ text: m.content }] })) as any[];
 
-      const validChatHistory = messages
-        .filter(m => m && m.role && (typeof m.content === 'string' || m.imageUrl))
-        .map(m => ({ role: m.role, parts: [{ text: m.content || '' }] }));
 
       const response = await storeAgent({
         prompt: userMessageContent,
-        chatHistory: validChatHistory,
+        chatHistory: historyForAgent,
         storeContext: {
           id: activeStore.id,
           name: activeStore.name,
@@ -143,14 +144,12 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
         userRole: currentUserRole,
       });
       
-      const botMessagePayload: Omit<ChatMessage, 'id' | 'createdAt'> = {
-          role: 'model',
+      const botMessageForDb = {
+          role: 'model' as const,
           content: response || "عفواً، لم أتمكن من إيجاد رد.",
+          createdAt: serverTimestamp(),
       };
-      await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), {
-            ...botMessagePayload,
-            createdAt: serverTimestamp(),
-      });
+      await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), botMessageForDb);
       
     } catch (error) {
       console.error("Error with AI agent:", error);

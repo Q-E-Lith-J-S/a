@@ -13,12 +13,8 @@ import { db } from '@/lib/firebase';
 const StoreAgentInputSchema = z.object({
   prompt: z.string().describe("The user's message or question."),
   chatHistory: z.array(z.object({
-      role: z.enum(['user', 'model']),
-      parts: z.array(z.object({
-          text: z.string().optional(),
-          toolRequest: z.any().optional(),
-          toolResponse: z.any().optional(),
-      }))
+      role: z.enum(['user', 'model', 'tool']),
+      parts: z.array(z.any())
   })).optional().describe("The history of the conversation."),
   storeContext: z.object({
     id: z.string(),
@@ -129,18 +125,18 @@ const storeAgentFlow = ai.defineFlow(
   async (input) => {
     const { prompt, storeContext, userRole, chatHistory } = input;
     
-    // The system prompt is now cleaner, as context is handled by the flow.
     const systemPrompt = `
       You are an expert AI assistant for a store called "${storeContext.name}".
       Your persona is a helpful and knowledgeable store employee speaking in a friendly Iraqi dialect.
       You have a single, powerful tool called 'databaseTool' to interact with the store's inventory.
-      You do not need to ask for the store ID; it is handled for you.
+      The current store context (like storeId) is handled for you automatically. DO NOT ask the user for it.
 
       USER'S ROLE:
       The user you are speaking to has the role: "${userRole}". This defines THEIR capabilities, not yours. You are the assistant.
       - 'owner' or 'admin': Can do everything.
-      - 'assistant': Cannot delete.
-      - 'client': Can only view items.
+      - 'assistant': Can find and create, but cannot delete.
+      - 'client': Can only find/view items.
+      If a user with an insufficient role asks to perform an action, you must politely decline based on their role.
       
       HOW TO USE YOUR 'databaseTool':
       You must choose a 'command' and build a 'payload'.
@@ -161,19 +157,19 @@ const storeAgentFlow = ai.defineFlow(
          - Payload: \`{ itemName: "exact-item-name" }\`
 
       RESPONSE GUIDELINES:
-      - When providing prices, check the user's role. For 'client', show 'customerSalePrice'. For others, show both 'clientSalePrice' and 'customerSalePrice'.
-      - If a search tool returns an empty list, it means the item was not found. Inform the user politely.
+      - When providing prices from the 'find' tool, check the user's role. For 'client', show only 'customerSalePrice'. For others, show both 'clientSalePrice' and 'customerSalePrice'.
+      - If a search tool returns an empty list or a message "No items found", it means the item was not found. Inform the user politely.
       - Be conversational and helpful. Use phrases like "تدلل" or "بالخدمة".
     `;
 
     // Agentic Loop Implementation
-    const historyForLoop: any[] = chatHistory ? [...chatHistory] : [];
-    historyForLoop.push({ role: 'user', parts: [{ text: prompt }] });
+    const history: any[] = chatHistory ? [...chatHistory] : [];
+    history.push({ role: 'user', parts: [{ text: prompt }] });
 
     for (let i = 0; i < 5; i++) { // Loop to handle tool calls
-      const { response } = await ai.generate({
+      const generateResponse = await ai.generate({
         prompt: "Continue the conversation based on the history.",
-        history: historyForLoop,
+        history: history,
         model: 'googleai/gemini-2.0-flash',
         system: systemPrompt,
         tools: [{
@@ -183,24 +179,24 @@ const storeAgentFlow = ai.defineFlow(
         }],
       });
 
-      const choice = response.choices[0];
+      const choice = generateResponse.choices[0];
       const part = choice.message.parts[0];
+      
+      history.push({ role: 'model', parts: choice.message.parts });
 
       if (part.toolRequest) {
-        historyForLoop.push({ role: 'model', parts: [part] }); // Add tool request to history
-
         const toolResult = await executeDatabaseTool(part.toolRequest.input, storeContext, userRole);
         
-        historyForLoop.push({
-          role: 'user', // In Genkit, tool responses are from the 'user' role
-          parts: [{ toolResponse: { name: 'databaseTool', payload: toolResult } }],
+        history.push({
+          role: 'tool',
+          parts: [{ toolResponse: { name: 'databaseTool', output: toolResult } }],
         });
         
         continue; // Continue loop to get the final text response from the model
       }
 
       // If no tool request, return the text response
-      return choice.message.parts[0].text || "An unexpected error occurred.";
+      return choice.message.parts.map(p => p.text).join('') || "An unexpected error occurred.";
     }
 
     return "The request took too long to process. Please try again.";

@@ -1,6 +1,3 @@
-
-
-
 export type UserRole = 'owner' | 'admin' | 'assistant' | 'client';
 
 export interface Item {
@@ -216,6 +213,6 @@ export interface ChatMessage {
     id: string;
     role: 'user' | 'model';
     content: string;
-    imageUrl?: string;
+    imageUrl?: string; // Kept for potential future use, though not directly sent to agent
     createdAt: any; 
 }
