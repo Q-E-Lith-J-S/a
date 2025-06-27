@@ -27,14 +27,6 @@ const StoreAgentInputSchema = z.object({
 });
 export type StoreAgentInput = z.infer<typeof StoreAgentInputSchema>;
 
-const ItemDetailsSchema = z.array(z.object({
-    name: z.string(),
-    quantityInStock: z.number(),
-    clientSalePrice: z.number(),
-    customerSalePrice: z.number(),
-    measurements: z.string().optional(),
-})).describe("A list of items with their details. An empty list means no items were found.");
-
 
 const storeAgentFlow = ai.defineFlow(
   {
@@ -45,8 +37,8 @@ const storeAgentFlow = ai.defineFlow(
   async (input) => {
     const { prompt, storeContext, userRole, chatHistory } = input;
     
-    // This single, powerful tool gives the AI the ability to perform multiple actions.
-    // The AI's job is to choose the right command and construct the correct payload.
+    // By defining the tool inside the flow, it gains access to the flow's context (like storeContext and userRole)
+    // This is a powerful pattern for creating context-aware tools.
     const databaseTool = ai.defineTool(
         {
             name: 'databaseTool',
@@ -59,13 +51,13 @@ const storeAgentFlow = ai.defineFlow(
             outputSchema: z.any(),
         },
         async ({ command, payload }) => {
-            const storeId = storeContext.id;
+            const storeId = storeContext.id; // Tool now automatically knows the storeId from its context.
             const itemsRef = collection(db, 'items');
 
             switch (command) {
                 case 'find': {
                     const itemName = payload?.itemName as string | undefined;
-                    let q = query(itemsRef, where('storeId', '==', storeId), orderBy('createdAt', 'desc'));
+                    const q = query(itemsRef, where('storeId', '==', storeId), orderBy('createdAt', 'desc'));
                     
                     const querySnapshot = await getDocs(q);
                     const allItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
@@ -130,6 +122,7 @@ const storeAgentFlow = ai.defineFlow(
       You are an expert AI assistant for a store called "${storeContext.name}".
       Your persona is a helpful and knowledgeable store employee speaking in a friendly Iraqi dialect.
       You have a single, powerful tool called 'databaseTool' to interact with the store's inventory.
+      You do not need to ask for the store ID; it is handled automatically.
 
       USER'S ROLE:
       The user you are speaking to has the role: "${userRole}". This defines THEIR capabilities, not yours. You are the assistant.

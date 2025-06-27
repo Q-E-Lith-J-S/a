@@ -156,20 +156,21 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         }
     }
     
-    const itemPayload: any = {
-      name: itemData.name,
-      purchasePrice: itemData.purchasePrice,
-      clientSalePrice: itemData.clientSalePrice,
-      customerSalePrice: itemData.customerSalePrice,
-      storeId: activeStore.id,
-      quantityInStock: 0, 
-      createdAt: serverTimestamp()
+    const itemPayload: Omit<Item, 'id' | 'createdAt'> & { createdAt: any } = {
+        name: itemData.name,
+        purchasePrice: itemData.purchasePrice,
+        clientSalePrice: itemData.clientSalePrice,
+        customerSalePrice: itemData.customerSalePrice,
+        quantityInStock: itemData.quantityInStock,
+        storeId: activeStore.id,
+        createdAt: serverTimestamp(),
+        // Optional fields are added conditionally to avoid sending `undefined` to Firestore
+        ...(itemData.minSalePrice && { minSalePrice: itemData.minSalePrice }),
+        ...(itemData.maxSalePrice && { maxSalePrice: itemData.maxSalePrice }),
+        ...(itemData.measurements && { measurements: itemData.measurements.trim() }),
+        ...(itemData.notes && { notes: itemData.notes.trim() }),
+        ...(uploadedImageUrls.length > 0 && { imageUrls: uploadedImageUrls }),
     };
-    if (uploadedImageUrls.length > 0) itemPayload.imageUrls = uploadedImageUrls;
-    if (itemData.measurements?.trim()) itemPayload.measurements = itemData.measurements.trim();
-    if (itemData.notes?.trim()) itemPayload.notes = itemData.notes.trim();
-    if (itemData.minSalePrice) itemPayload.minSalePrice = itemData.minSalePrice;
-    if (itemData.maxSalePrice) itemPayload.maxSalePrice = itemData.maxSalePrice;
 
     try {
       await addDoc(collection(db, 'items'), itemPayload);
