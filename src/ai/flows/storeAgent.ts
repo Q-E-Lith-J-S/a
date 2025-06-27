@@ -15,7 +15,9 @@ const StoreAgentInputSchema = z.object({
   chatHistory: z.array(z.object({
       role: z.enum(['user', 'model']),
       parts: z.array(z.object({
-          text: z.string()
+          text: z.string().optional(),
+          toolRequest: z.any().optional(),
+          toolResponse: z.any().optional(),
       }))
   })).optional().describe("The history of the conversation."),
   storeContext: z.object({
@@ -34,7 +36,7 @@ const DatabaseToolInputSchema = z.object({
     payload: z.any().describe("The data required for the command. For 'find', this can be { itemName: string } or empty. For 'create', this is { name: string, ... }. For 'delete', this is { itemName: string }."),
 });
 
-// The tool implementation is now a standalone function that accepts the needed context.
+// The tool implementation is a standalone function that accepts the needed context.
 const executeDatabaseTool = async (
     { command, payload }: z.infer<typeof DatabaseToolInputSchema>, 
     storeContext: { id: string }, 
