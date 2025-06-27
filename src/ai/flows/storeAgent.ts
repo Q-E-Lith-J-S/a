@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview The main AI agent for interacting with a store.
@@ -31,6 +32,15 @@ const DatabaseToolInputSchema = z.object({
         .describe("The operation to perform."),
     payload: z.any().describe("The data required for the command. For 'find', this can be { itemName: string } or empty. For 'create', this is { name: string, ... }. For 'delete', this is { itemName: string }."),
 });
+
+// This is the static definition of the tool for the AI model.
+// It is defined at the top-level to prevent runtime definition errors.
+const databaseToolDefinition = {
+    name: 'databaseTool',
+    description: 'The single tool for all database operations on a store\'s inventory: finding, creating, or deleting items.',
+    inputSchema: DatabaseToolInputSchema,
+};
+
 
 // The tool implementation is a standalone function that accepts the needed context.
 const executeDatabaseTool = async (
@@ -172,11 +182,7 @@ const storeAgentFlow = ai.defineFlow(
         history: history,
         model: 'googleai/gemini-2.0-flash',
         system: systemPrompt,
-        tools: [{
-            name: 'databaseTool',
-            description: 'The single tool for all database operations on a store\'s inventory: finding, creating, or deleting items.',
-            inputSchema: DatabaseToolInputSchema,
-        }],
+        tools: [databaseToolDefinition], // Pass the static tool definition
       });
 
       const choice = generateResponse.choices[0];
