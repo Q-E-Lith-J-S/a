@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -153,11 +154,11 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
       
     } catch (error) {
       console.error("Error with AI agent:", error);
-      const errorMessage = "عذرًا، حدث خطأ أثناء معالجة طلبك. يرجى المحاولة مرة أخرى.";
-      toast({ title: "خطأ في المساعد الذكي", description: (error as Error).message, variant: "destructive" });
+      const errorMessage = (error as Error).message || "عذرًا، حدث خطأ غير متوقع أثناء معالجة طلبك.";
+      toast({ title: "خطأ في المساعد الذكي", description: errorMessage, variant: "destructive", duration: 10000 });
       await addDoc(collection(db, 'aiChatSessions', activeStore.id, 'users', user.uid, 'messages'), {
           role: 'model',
-          content: errorMessage,
+          content: `عذرًا، حدث خطأ أثناء معالجة طلبك: ${errorMessage}`,
           createdAt: serverTimestamp(),
       });
     } finally {

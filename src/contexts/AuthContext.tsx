@@ -16,7 +16,6 @@ import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderB
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import type { Store, StoreMemberPermissions, UserRole, Customer, CustomerFormData, TabKey, ApiKey } from '@/types';
-import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcryptjs';
 
 interface AuthContextType {
@@ -628,7 +627,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       return null;
     }
 
-    const newKey = `sk_${uuidv4().replace(/-/g, '')}`;
+    const newKey = `sk_${(Date.now().toString(36) + Math.random().toString(36).substring(2)).slice(0, 32)}`; // Simple unique key
     const salt = await bcrypt.genSalt(10);
     const keyHash = await bcrypt.hash(newKey, salt);
 
@@ -642,7 +641,13 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     };
 
     try {
-        await addDoc(collection(db, "apiKeys"), apiKeyData);
+        const newDocRef = await addDoc(collection(db, "apiKeys"), apiKeyData);
+        const newKeyDataWithId = { ...apiKeyData, id: newDocRef.id, createdAt: new Date().toISOString() } as ApiKey;
+
+        // Manually add to local state to avoid re-fetch latency
+        const updatedKeys = await getApiKeys(storeId);
+        setKeys(updatedKeys);
+
         toast({ title: "تم إنشاء المفتاح بنجاح", description: "انسخ المفتاح الآن، لن تتمكن من رؤيته مرة أخرى." });
         return newKey;
     } catch (error) {
@@ -674,7 +679,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     if (!user) {
         throw new Error("User not authenticated for image upload.");
     }
-    const uniqueFileName = `${uuidv4()}-${file.name}`;
+    const uniqueFileName = `${Date.now()}-${Math.round(Math.random() * 1E9)}-${file.name}`;
     const storageRef = ref(storage, `stores/${storeId}/items/${uniqueFileName}`);
     await uploadBytes(storageRef, file);
     const downloadURL = await getDownloadURL(storageRef);
