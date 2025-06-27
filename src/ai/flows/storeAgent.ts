@@ -218,6 +218,12 @@ const storeAgentFlow = ai.defineFlow(
         tools: [databaseToolDefinition],
         toolChoice: 'auto',
       });
+      
+      // Defensive check for blocked or empty responses
+      if (!generateResponse.choices || generateResponse.choices.length === 0) {
+        console.error('AI response was blocked or empty.', generateResponse);
+        throw new Error("لم يتمكن الذكاء الاصطناعي من إنشاء رد. قد يكون السبب هو فلاتر الأمان أو مشكلة في الاتصال بالخدمة.");
+      }
 
       const choice = generateResponse.choices[0];
       const part = choice.message.parts[0];

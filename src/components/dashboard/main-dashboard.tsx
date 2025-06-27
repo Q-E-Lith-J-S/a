@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
@@ -161,15 +162,21 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
 
     try {
         if (itemData.imageFiles && itemData.imageFiles.length > 0) {
-            const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
-            const uploadedImageUrls = await Promise.all(uploadPromises);
-            itemPayload.imageUrls = uploadedImageUrls;
+            try {
+                const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
+                const uploadedImageUrls = await Promise.all(uploadPromises);
+                itemPayload.imageUrls = uploadedImageUrls;
+            } catch (uploadError: any) {
+                // Throw a more specific error for the outer catch block
+                throw new Error(`فشل رفع الصورة إلى التخزين. الخطأ: ${uploadError.message}`);
+            }
         }
 
         await addDoc(collection(db, 'items'), itemPayload);
+        toast({ title: "نجاح", description: `تمت إضافة العنصر "${itemData.name}" بنجاح.` });
     } catch (error) {
         console.error("FATAL: Error adding item: ", error);
-        toast({ title: "🔴 فشل إضافة العنصر!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+        toast({ title: "🔴 فشل إضافة العنصر!", description: `${(error as Error).message}.`, variant: "destructive", duration: 10000 });
     }
   }, [toast, activeStore.id, currentUserPermissions, uploadImage]);
 
