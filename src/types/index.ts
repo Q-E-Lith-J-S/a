@@ -1,5 +1,6 @@
 
 
+
 export type UserRole = 'owner' | 'admin' | 'assistant' | 'client';
 
 export interface Item {
@@ -18,9 +19,18 @@ export interface Item {
   quantityInStock: number;
 }
 
-export type ItemFormData = Omit<Item, 'id' | 'createdAt' | 'storeId' | 'imageUrls'> & {
-  imageFiles?: File[] | null; 
-}; 
+export type ItemFormData = {
+  name: string;
+  purchasePrice: number;
+  clientSalePrice: number;
+  customerSalePrice: number;
+  quantityInStock: number;
+  minSalePrice?: number;
+  maxSalePrice?: number;
+  measurements?: string;
+  notes?: string;
+  imageFiles?: File[] | null;
+};
 
 export type ItemPatchData = Partial<Omit<Item, 'id' | 'createdAt' | 'storeId'>> & {
   imageFiles?: File[] | null;
