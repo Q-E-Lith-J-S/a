@@ -140,28 +140,35 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
 
 
   const handleAddItem = useCallback(async (itemData: ItemFormData) => {
+    console.log('[handleAddItem] Step 1: Starting...');
     if (!activeStore.id || !currentUserPermissions?.canAddItems) {
+        console.error('[handleAddItem] Error: No active store or permissions.');
         toast({title: "غير مصرح به", description: "ليس لديك صلاحية لإضافة عناصر.", variant: "destructive"});
         return;
     }
 
     let uploadedImageUrls: string[] = [];
     if (itemData.imageFiles && itemData.imageFiles.length > 0) {
+        console.log(`[handleAddItem] Step 2: Found ${itemData.imageFiles.length} image(s). Starting upload process.`);
         try {
             const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
             uploadedImageUrls = await Promise.all(uploadPromises);
+            console.log('[handleAddItem] Step 3: Image upload successful. URLs:', uploadedImageUrls);
         } catch (uploadError: any) {
-            console.error("FATAL: Image upload failed for new item: ", uploadError);
+            console.error("[handleAddItem] FATAL: Image upload failed!", uploadError);
             toast({
                 title: "🔴 فشل رفع الصورة!",
-                description: `لم نتمكن من رفع الصورة. تأكد من قواعد الأمان في Firebase Storage. الخطأ: ${uploadError.message}`,
+                description: `فشل رفع الصور إلى التخزين. تحقق من قواعد الأمان في Firebase Storage ومن اتصالك بالإنترنت. الخطأ: ${uploadError.message}`,
                 variant: "destructive",
                 duration: 15000 
             });
             return; 
         }
+    } else {
+      console.log('[handleAddItem] Step 2: No images to upload.');
     }
     
+    console.log('[handleAddItem] Step 4: Preparing item data for Firestore.');
     const itemPayload: any = {
         name: itemData.name,
         purchasePrice: itemData.purchasePrice,
@@ -181,13 +188,15 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (itemData.notes) itemPayload.notes = itemData.notes.trim();
 
     try {
+        console.log('[handleAddItem] Step 5: Saving item payload to Firestore...', itemPayload);
         await addDoc(collection(db, 'items'), itemPayload);
+        console.log('[handleAddItem] Step 6: Item saved successfully.');
         toast({ title: "نجاح", description: `تمت إضافة العنصر "${itemData.name}" بنجاح.` });
     } catch (dbError) {
-        console.error("FATAL: Error adding item to Firestore: ", dbError);
+        console.error("[handleAddItem] FATAL: Firestore save failed!", dbError);
         toast({
              title: "🔴 فشل حفظ العنصر!",
-            description: `تم رفع الصور بنجاح (إن وجدت) ولكن فشل الحفظ في قاعدة البيانات. الخطأ: ${(dbError as Error).message}`,
+            description: `فشل حفظ بيانات العنصر في قاعدة البيانات بعد رفع الصور (إن وجدت). الخطأ: ${(dbError as Error).message}`,
             variant: "destructive",
             duration: 15000 
         });
@@ -200,14 +209,11 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         return;
     }
 
-    const itemRef = doc(db, 'items', itemId);
-    const patchPayload: Record<string, any> = {};
-
+    let newImageUrls: string[] = [];
     if (itemData.imageFiles && itemData.imageFiles.length > 0) {
         try {
             const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
-            const newImageUrls = await Promise.all(uploadPromises);
-            patchPayload.imageUrls = arrayUnion(...newImageUrls);
+            newImageUrls = await Promise.all(uploadPromises);
         } catch (uploadError: any) {
             console.error("FATAL: Image upload failed for item edit: ", uploadError);
             toast({
@@ -218,6 +224,13 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             });
             return;
         }
+    }
+
+    const itemRef = doc(db, 'items', itemId);
+    const patchPayload: Record<string, any> = {};
+
+    if (newImageUrls.length > 0) {
+        patchPayload.imageUrls = arrayUnion(...newImageUrls);
     }
     
     if (itemData.name !== undefined) patchPayload.name = itemData.name;
@@ -313,7 +326,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         toast({ title: "خطأ في الطلب", description: "لا يمكن إنشاء طلب بدون عناصر.", variant: "destructive", duration: 10000 });
         return;
     }
-
+    
     let uploadedImageUrls: string[] = [];
     if (orderData.imageFiles && orderData.imageFiles.length > 0) {
         try {
@@ -479,15 +492,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   
  const handleEditOrder = useCallback(async (orderId: string, formData: OrderEditFormData) => {
     if (!activeStore.id || !user) return;
-    const orderToEdit = orders.find(o => o.id === orderId && o.storeId === activeStore.id);
-     if (!orderToEdit) {
-      toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" }); return;
-    }
-    const canEditThisOrder = currentUserPermissions?.canEditAllOrders;
-    if (!canEditThisOrder) {
-        toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتعديل هذا الطلب.", variant: "destructive" }); return;
-    }
-
+    
     let newImageUrls: string[] = [];
     if (formData.newImageFiles && formData.newImageFiles.length > 0) {
         try {
@@ -630,7 +635,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
       console.error(`FATAL: Error editing order ${orderId}: `, error);
       toast({ title: "🔴 فشل تعديل الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast, items, activeStore.id, currentUserPermissions, user, orders, uploadImage]);
+  }, [toast, items, activeStore.id, user, uploadImage]);
 
 
   const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
