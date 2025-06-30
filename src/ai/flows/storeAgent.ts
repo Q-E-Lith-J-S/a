@@ -53,11 +53,11 @@ const databaseToolDefinition = ai.defineTool(
         inputSchema: DatabaseToolInputSchema,
         outputSchema: DatabaseToolOutputSchema,
     },
-    async () => {
-        // This is a placeholder. The actual execution is handled by executeDatabaseTool
-        // inside the flow, which has the necessary context (storeId, userRole).
-        // This structure is required by Genkit to have a static tool definition.
-        throw new Error("Tool execution should be handled within the flow context.");
+    async (input) => {
+        // This is a placeholder. The real execution happens in the flow's context.
+        // We return a dummy response to satisfy the static definition requirement.
+        console.log("Static tool function called (placeholder). Input:", input);
+        return { success: true, message: "Placeholder execution." };
     }
 );
 

@@ -1,3 +1,4 @@
+
 export type UserRole = 'owner' | 'admin' | 'assistant' | 'client';
 
 export interface Item {
@@ -215,4 +216,16 @@ export interface ChatMessage {
     content: string;
     imageUrl?: string; // Kept for potential future use, though not directly sent to agent
     createdAt: any; 
+}
+
+export interface Notification {
+  id: string;
+  storeId: string;
+  userId: string; // The user who receives the notification
+  title: string;
+  message: string;
+  link: string;
+  isRead: boolean;
+  createdAt: string; // ISO string
+  type: 'new_order' | 'stock_alert' | 'system_message';
 }

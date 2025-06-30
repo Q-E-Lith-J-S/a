@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
-import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, UserRole, TabKey } from '@/types';
+import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, UserRole, TabKey, Notification } from '@/types';
 import DashboardHeader from './dashboard-header';
 import OverviewTabContent from './OverviewTabContent'; 
 import ItemsTabContent from '../items/items-tab-content';
@@ -35,7 +35,8 @@ import {
   getDoc,
   runTransaction,
   deleteField,
-  arrayUnion
+  arrayUnion,
+  limit
 } from 'firebase/firestore';
 import { AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
@@ -45,7 +46,7 @@ interface MainDashboardProps {
 }
 
 function MainDashboardComponent({ activeStore }: MainDashboardProps) {
-  const { currentUserPermissions, currentUserRole, user, activeUserCustomerId, uploadImage } = useAuth(); 
+  const { currentUserPermissions, currentUserRole, user, activeUserCustomerId, uploadImage, fetchUsernameByUid } = useAuth(); 
   
   const router = useRouter();
   const pathname = usePathname();
@@ -55,6 +56,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isMounted, setIsMounted] = useState(false);
   const { toast } = useToast();
   const orderUpdateLockRef = useRef<Set<string>>(new Set());
@@ -75,6 +77,30 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   const handleTabChange = (tab: string) => {
     router.push(`${pathname}?tab=${tab}`);
   };
+
+  useEffect(() => {
+    if (!isMounted || !activeStore.id || !user) return;
+    const notificationsCollectionRef = collection(db, 'notifications');
+    const q = query(
+      notificationsCollectionRef, 
+      where('userId', '==', user.uid), 
+      where('storeId', '==', activeStore.id), 
+      orderBy('createdAt', 'desc'),
+      limit(15)
+    );
+    const unsubscribeNotifications = onSnapshot(q, (snapshot) => {
+      const notificationsData = snapshot.docs.map(docSnapshot => ({
+        ...docSnapshot.data(),
+        id: docSnapshot.id,
+        createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
+      } as Notification));
+      setNotifications(notificationsData);
+    }, (error) => {
+      console.error(`Error fetching notifications for user ${user.uid} in store ${activeStore.id}:`, error);
+      toast({ title: "🔴 فشل في تحميل الإشعارات!", description: (error as Error).message, variant: "destructive" });
+    });
+    return () => unsubscribeNotifications();
+  }, [isMounted, activeStore.id, user, toast]);
 
   useEffect(() => {
     if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewItems || currentUserPermissions?.canViewInventory || currentUserPermissions?.canViewOverview)) return; 
@@ -137,6 +163,91 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     });
     return () => unsubscribeCustomers();
   }, [isMounted, activeStore.id, toast, currentUserPermissions]);
+
+  const handleMarkNotificationAsRead = useCallback(async (notificationId: string) => {
+    const notificationRef = doc(db, 'notifications', notificationId);
+    try {
+      await updateDoc(notificationRef, { isRead: true });
+    } catch (error) {
+      console.error("Error marking notification as read:", error);
+    }
+  }, []);
+
+  const handleMarkAllAsRead = useCallback(async () => {
+    if (!user) return;
+    const batch = writeBatch(db);
+    const unreadNotifs = notifications.filter(n => !n.isRead && n.userId === user.uid);
+    if (unreadNotifs.length === 0) return;
+    
+    unreadNotifs.forEach(n => {
+        const ref = doc(db, 'notifications', n.id);
+        batch.update(ref, { isRead: true });
+    });
+    
+    try {
+      await batch.commit();
+    } catch (error) {
+      console.error("Error marking all notifications as read:", error);
+    }
+  }, [notifications, user]);
+
+  const createNotificationsForNewOrder = useCallback(async (orderId: string, orderData: any) => {
+    if (!activeStore || !user) return;
+
+    try {
+      const batch = writeBatch(db);
+      const notificationsRef = collection(db, "notifications");
+      
+      const placerUsername = (await fetchUsernameByUid(orderData.orderPlacerUserId)) || 'مستخدم غير معروف';
+      
+      const title = `طلب جديد #${orderId.substring(0, 6)}`;
+      const message = `تم إنشاء طلب جديد بواسطة ${placerUsername} للمستلم ${orderData.finalBuyerName}.`;
+      const link = `/?tab=sales&orderId=${orderId}`;
+
+      const recipients = new Set<string>();
+
+      Object.entries(activeStore.memberRoles || {}).forEach(([memberId, role]) => {
+        if (role === 'owner' || role === 'admin') {
+          recipients.add(memberId);
+        }
+      });
+      
+      const placerRole = activeStore.memberRoles?.[orderData.orderPlacerUserId];
+      if (placerRole && placerRole !== 'owner' && placerRole !== 'admin') {
+          recipients.add(orderData.orderPlacerUserId);
+      }
+
+      if (orderData.selectedCustomerId) {
+          const customerDoc = await getDoc(doc(db, 'customers', orderData.selectedCustomerId));
+          if(customerDoc.exists() && customerDoc.data().linkedUserId) {
+              recipients.add(customerDoc.data().linkedUserId);
+          }
+      }
+
+      recipients.forEach(userId => {
+        const newNotifRef = doc(notificationsRef);
+        batch.set(newNotifRef, {
+          userId,
+          storeId: activeStore.id,
+          title,
+          message,
+          link,
+          isRead: false,
+          type: 'new_order',
+          createdAt: serverTimestamp()
+        });
+      });
+
+      await batch.commit();
+    } catch (error) {
+      console.error("Failed to create notifications for new order:", error);
+      toast({
+        title: "فشل في إنشاء الإشعارات",
+        description: `تم إنشاء الطلب بنجاح، ولكن فشل إرسال الإشعارات. الخطأ: ${(error as Error).message}`,
+        variant: "destructive"
+      });
+    }
+  }, [activeStore, user, toast, fetchUsernameByUid]);
 
 
   const handleAddItem = useCallback(async (itemData: ItemFormData) => {
@@ -345,9 +456,11 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     }
     
     const batch = writeBatch(db);
-    const inventoryItemIdsInOrder = orderData.items.filter(oi => !oi.isCustom && oi.itemId).map(oi => oi.itemId as string);
+    const newOrderDocRef = doc(collection(db, 'orders'));
+    let finalOrderDataForFirestore: any = {};
     
     try {
+        const inventoryItemIdsInOrder = orderData.items.filter(oi => !oi.isCustom && oi.itemId).map(oi => oi.itemId as string);
         const inventoryItemsMap = new Map<string, Item>();
         if (inventoryItemIdsInOrder.length > 0) {
             const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', inventoryItemIdsInOrder), where('storeId', '==', activeStore.id));
@@ -378,9 +491,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         const finalTotalSalePrice = orderData.totalSalePrice; 
         const totalProfit = finalTotalSalePrice - totalPurchaseCost; 
 
-        const newOrderDocRef = doc(collection(db, 'orders'));
-        
-        const finalOrderDataForFirestore: any = {
+        finalOrderDataForFirestore = {
           storeId: activeStore.id,
           orderPlacerUserId: user.uid, 
           finalBuyerName: orderData.finalBuyerName,
@@ -427,11 +538,13 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             batch.update(customerRef, { lastTransactionDate: serverTimestamp(), updatedAt: serverTimestamp() });
         }
         await batch.commit();
+        await createNotificationsForNewOrder(newOrderDocRef.id, finalOrderDataForFirestore);
+
     } catch (error) {
         console.error("FATAL: Error adding order: ", error);
         toast({ title: "🔴 فشل إضافة الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
-  }, [toast, activeStore.id, user, uploadImage]);
+  }, [toast, activeStore.id, user, uploadImage, createNotificationsForNewOrder]);
 
   const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus) => {
     if (!activeStore.id || !user) return;
@@ -873,6 +986,9 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         onTabChange={handleTabChange} 
         activeStore={activeStore} 
         currentUserPermissions={currentUserPermissions}
+        notifications={notifications}
+        onMarkNotificationAsRead={handleMarkNotificationAsRead}
+        onMarkAllAsRead={handleMarkAllAsRead}
       />
       <main>
         {noAccessibleTabs && isMounted && (

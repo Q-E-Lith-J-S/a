@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { 
     PackageOpen, Warehouse, LineChart, LogOut, Store as StoreIcon, 
-    Users, LayoutDashboard, Sparkles, Settings, UserCircle 
+    Users, LayoutDashboard, Sparkles, Settings, UserCircle, Bell, CheckCheck
 } from 'lucide-react';
 import { 
     DropdownMenu, 
@@ -18,13 +18,19 @@ import {
     DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from '@/contexts/AuthContext';
-import type { Store, TabKey, StoreMemberPermissions, UserRole } from '@/types'; 
+import type { Store, TabKey, StoreMemberPermissions, UserRole, Notification } from '@/types'; 
+import { ScrollArea } from '../ui/scroll-area';
+import { cn } from '@/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
 interface DashboardHeaderProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   activeStore: Store | null; 
   currentUserPermissions: StoreMemberPermissions | null;
+  notifications: Notification[];
+  onMarkNotificationAsRead: (notificationId: string) => void;
+  onMarkAllAsRead: () => void;
 }
 
 const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, permissionFlag: keyof StoreMemberPermissions }[] = [
@@ -37,7 +43,10 @@ const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, perm
 ];
 
 
-const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChange, activeStore, currentUserPermissions }) => {
+const DashboardHeader: React.FC<DashboardHeaderProps> = ({ 
+    activeTab, onTabChange, activeStore, currentUserPermissions,
+    notifications, onMarkNotificationAsRead, onMarkAllAsRead
+}) => {
   const { user, logoutUser, currentUserRole } = useAuth();
   const router = useRouter();
 
@@ -51,6 +60,13 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
   };
   const userDisplayName = user?.email?.split('@')[0] || 'مستخدم';
   const userRoleDisplay = currentUserRole ? roleDisplayMap[currentUserRole] : '';
+
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+
+  const handleNotificationClick = (notification: Notification) => {
+    onMarkNotificationAsRead(notification.id);
+    router.push(notification.link);
+  };
 
 
   return (
@@ -71,6 +87,50 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({ activeTab, onTabChang
                 </div>
             </div>
             
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="icon" className="relative h-8 w-8">
+                  <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-xs text-white">
+                      {unreadCount}
+                    </span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-80 p-0">
+                  <div className="p-3 border-b flex justify-between items-center">
+                    <h3 className="font-semibold">الإشعارات</h3>
+                    {unreadCount > 0 && (
+                      <Button variant="link" size="sm" className="p-0 h-auto" onClick={onMarkAllAsRead}>
+                        <CheckCheck className="h-4 w-4 ml-1"/>
+                        تمييز الكل كمقروء
+                      </Button>
+                    )}
+                  </div>
+                  <ScrollArea className="h-[300px]">
+                    {notifications.length > 0 ? (
+                      notifications.map(notif => (
+                        <div 
+                          key={notif.id}
+                          onClick={() => handleNotificationClick(notif)}
+                          className={cn(
+                            "p-3 border-b last:border-b-0 hover:bg-muted/50 cursor-pointer",
+                            !notif.isRead && "bg-primary/10"
+                          )}
+                        >
+                          <p className="font-semibold text-sm">{notif.title}</p>
+                          <p className="text-xs text-muted-foreground">{notif.message}</p>
+                          <p className="text-xs text-muted-foreground/80 mt-1">{new Date(notif.createdAt).toLocaleString('ar-EG')}</p>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-center text-muted-foreground py-10">لا توجد إشعارات بعد.</p>
+                    )}
+                  </ScrollArea>
+              </PopoverContent>
+            </Popover>
+
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" className="h-8 w-8">
