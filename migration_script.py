@@ -61,18 +61,18 @@ products_data = [
     (24, 24, ' صينية بيتزا ', 1360.0, 3000.0, 4000.0, 100, '[" 29 "]', ' ', '', '', 136000.0),
     (25, 25, ' صينية بيتزا ', 1500.0, 3000.0, 4500.0, 30, '[" 32 "]', ' ', '', '', 45000.0),
     (26, 26, ' صينية بيتزا ', 1750.0, 3500.0, 5000.0, 30, '[" 36 "]', ' ', '', '', 52500.0),
-    (27, 27, ' تختة ', 5500.0, 8000.0, 10000.0, 12, '[" \u066٣\u066٠ \u0641\u064a \u066٤\u066٠ "]', '', '', '', 66000.0),
-    (28, 28, ' تختة ', 10800.0, 15000.0, 20000.0, 12, '[" \u066٤\u066٠ \u0641\u064a \u066٦\u066٠ "]', '', '', '', 129600.0),
-    (29, 29, ' تختة ', 17500.0, 25000.0, 35000.0, 6, '[" \u066٥\u066٠ \u0641\u064a \u066٧\u066٠ "]', '', '', '', 105000.0),
+    (27, 27, ' تختة ', 5500.0, 8000.0, 10000.0, 12, '[" \u0663\u0660 \u0641\u064a \u0664\u066٠ "]', '', '', '', 66000.0),
+    (28, 28, ' تختة ', 10800.0, 15000.0, 20000.0, 12, '[" \u0664\u066٠ \u0641\u064a \u0666\u066٠ "]', '', '', '', 129600.0),
+    (29, 29, ' تختة ', 17500.0, 25000.0, 35000.0, 6, '[" \u0665\u066٠ \u0641\u064a \u066٧\u066٠ "]', '', '', '', 105000.0),
     (30, 30, ' صينية تقديم ', 2200.0, 3000.0, 5000.0, 25, '[" \u0627\u0635\u0641\u0631 "]', ' ', '', '', 55000.0),
     (31, 31, ' صينية تقديم ', 2200.0, 3000.0, 5000.0, 25, '[" \u0627\u0633\u0648\u062f "]', ' ', '', '', 55000.0),
     (32, 32, ' صينية تقديم ', 2200.0, 3000.0, 5000.0, 25, '[" \u0627\u062d\u0645\u0631 "]', ' ', '', '', 55000.0),
     (33, 33, ' صينية تقديم ', 2200.0, 3000.0, 5000.0, 25, '[" \u0627\u0632\u0631\u0642 "]', ' ', '', '', 55000.0),
     (34, 34, ' سلة فنكر عادي ', 5800.0, 8000.0, 15000.0, 35, '[" \u064a\u062f\u0629 \u0627\u0633\u0648\u062f : \u066٢\u066٤ * \u066١\u066٩ "]', ' ', '', '', 203000.0),
     (35, 35, ' سلة فنكر عادي ', 10000.0, 15000.0, 20000.0, 12, '[" \u064a\u062f\u0629 \u0627\u0632\u0631\u0642 : \u066٢\u066٨ * \u066٢\u066٠ "]', ' ', '', '', 120000.0),
-    (36, 36, ' سلة فنكر 8 لتر ', 13500.0, 17000.0, 25000.0, 10, '[" \u066٨ \u0644\u062a\u0631 "]', ' ', '', '', 135000.0),
-    (37, 37, ' سلة فنكر شبح ', 17600.0, 25000.0, 35000.0, 12, '[" \u066٤\u066٤.\u066٥ * \u066٢\u066٣.\u066٥ "]', ' ', '', '', 211200.0),
-    (38, 38, ' سلة فنكر صناعي ', 10300.0, 15000.0, 20000.0, 20, '[" \u064a\u062f\u0629 \u0627\u0632\u0631\u0642 : \u066٣\u066٣.\u066٥ * \u066١\u066٦.\u066٥ "]', ' ', '', '', 206000.0),
+    (36, 36, ' سلة فنكر 8 لتر ', 13500.0, 17000.0, 25000.0, 10, '[" \u0668 \u0644\u062a\u0631 "]', ' ', '', '', 135000.0),
+    (37, 37, ' سلة فنكر شبح ', 17600.0, 25000.0, 35000.0, 12, '[" \u0664\u0664.\u066٥ * \u066٢\u066٣.\u066٥ "]', ' ', '', '', 211200.0),
+    (38, 38, ' سلة فنكر صناعي ', 10300.0, 15000.0, 20000.0, 20, '[" \u064a\u062f\u0629 \u0627\u0632\u0631\u0642 : \u0663\u0663.\u066٥ * \u066١\u066٦.\u066٥ "]', ' ', '', '', 206000.0),
     (39, 39, ' سلة كنتاكي ', 29750.0, 55000.0, 65000.0, 12, '[" \u0637\u0627\u0628\u0642 \u0648\u0627\u062d\u062f "]', ' ', '', '', 357000.0),
     (40, 40, ' سلة كنتاكي ', 51600.0, 75000.0, 85000.0, 8, '[" \u0637\u0648\u0627\u0628\u0642 "]', ' ', '', '', 412800.0),
     (41, 41, ' مصفي فلافل ', 2250.0, 4000.0, 6000.0, 12, '[" \u066٢\u066٢ "]', ' ', '', '', 27000.0),
@@ -203,7 +203,6 @@ def initialize_firebase():
         return None
     try:
         cred = credentials.Certificate(SERVICE_ACCOUNT_KEY_PATH)
-        # Check if the app is already initialized to avoid errors
         if not firebase_admin._apps:
             firebase_admin.initialize_app(cred)
         print("Firebase Admin SDK initialized successfully.")
@@ -218,7 +217,7 @@ def get_store_id(db, join_code):
     try:
         stores_ref = db.collection('stores')
         query = stores_ref.where('joinCode', '==', join_code).limit(1)
-        results = list(query.stream()) # Use list to check length
+        results = list(query.stream())
         if not results:
             print(f"Error: No store found with join code '{join_code}'.")
             print("Please check the join code and that the store exists.")
@@ -230,6 +229,17 @@ def get_store_id(db, join_code):
     except Exception as e:
         print(f"Error fetching store ID: {e}")
         return None
+
+def check_existing_products(db, store_id):
+    """Checks if the store already has products."""
+    try:
+        items_ref = db.collection('items')
+        query = items_ref.where('storeId', '==', store_id).limit(1)
+        results = list(query.stream())
+        return len(results) > 0
+    except Exception as e:
+        print(f"Warning: Could not check for existing products. Error: {e}")
+        return False
 
 def migrate_products(db, store_id, data):
     """Migrates product data to the 'items' collection in Firestore."""
@@ -246,27 +256,21 @@ def migrate_products(db, store_id, data):
 
     for row in data:
         try:
-            # Extract data from the row tuple
             name = row[2].strip()
             purchase_price = float(row[3])
             client_sale_price = float(row[4])
             customer_sale_price = float(row[5])
             quantity_in_stock = int(row[6])
             
-            # Parse measurements from JSON string
             measurements_str = ""
             try:
-                # The data might contain unicode escapes that python can handle directly
                 measurements_list = json.loads(row[7])
                 if isinstance(measurements_list, list):
-                    # Filter out empty strings after stripping
                     cleaned_list = [str(s).strip() for s in measurements_list if str(s).strip()]
                     measurements_str = ", ".join(cleaned_list)
             except (json.JSONDecodeError, TypeError):
-                # If it's not a valid JSON list, treat it as a plain string
                 measurements_str = str(row[7]).strip() if row[7] else ""
 
-            # Combine descriptions into notes
             notes_parts = []
             if row[8] and str(row[8]).strip():
                 notes_parts.append(str(row[8]).strip())
@@ -276,7 +280,6 @@ def migrate_products(db, store_id, data):
             
             image_url = str(row[10]).strip() if row[10] else ""
 
-            # Create the document payload for Firestore
             item_payload = {
                 'name': name,
                 'purchasePrice': purchase_price,
@@ -290,22 +293,19 @@ def migrate_products(db, store_id, data):
                 'createdAt': firestore.SERVER_TIMESTAMP
             }
             
-            # Add the new item document operation to the batch
             new_item_ref = items_ref.document()
             batch.set(new_item_ref, item_payload)
             count += 1
             
-            # Commit in chunks of 400 to stay within Firestore batch limits
             if count % 400 == 0:
                 print(f"Committing batch of 400 items... ({count}/{total_items})")
                 batch.commit()
-                batch = db.batch() # Start a new batch
+                batch = db.batch()
 
         except (ValueError, TypeError, IndexError) as e:
             print(f"Skipping row due to data error: {row}. Error: {e}")
             continue
             
-    # Commit any remaining items in the last batch
     if count % 400 != 0 and count > 0:
         print(f"Committing final batch of {count % 400} items...")
         batch.commit()
@@ -318,10 +318,21 @@ if __name__ == '__main__':
     if db_client:
         target_store_id = get_store_id(db_client, TARGET_STORE_JOIN_CODE)
         if target_store_id:
-            confirm = input(f"This will add {len(products_data)} items to the store with ID '{target_store_id}'.\\nDo you want to continue? (y/n): ")
-            if confirm.lower() == 'y':
+            if check_existing_products(db_client, target_store_id):
+                print("\n\n\033[93m*** WARNING: This store already contains products! ***\033[0m")
+                print("Running this script will ADD all products from the script to the existing ones.")
+                print("It will NOT delete or overwrite existing products.")
+
+            print(f"\nThis script will add {len(products_data)} product entries to the store with join code '{TARGET_STORE_JOIN_CODE}'.")
+            
+            # Stronger confirmation
+            confirm_code = input(f"To confirm this action, please type the join code '{TARGET_STORE_JOIN_CODE}': ")
+            if confirm_code.strip() == TARGET_STORE_JOIN_CODE:
+                print("Confirmation successful. Starting migration...")
                 migrate_products(db_client, target_store_id, products_data)
             else:
-                print("Migration cancelled by user.")
+                print("\033[91mConfirmation failed. Migration cancelled by user.\033[0m")
     else:
         print("Could not connect to Firebase. Migration aborted.")
+
+    
