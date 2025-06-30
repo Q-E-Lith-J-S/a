@@ -5,8 +5,20 @@ import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getAuth, type Auth } from 'firebase/auth'; 
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+// ====================================================================
+// هام جداً: تأكد من أن هذه الإعدادات تطابق مشروع Firebase
+// الذي يحتوي على بياناتك الحقيقية (المتاجر والمنتجات).
+//
+// كيفية الحصول على الإعدادات الصحيحة:
+// 1. اذهب إلى لوحة تحكم مشروعك في Firebase (console.firebase.google.com).
+// 2. اختر المشروع الذي يحتوي على بياناتك.
+// 3. اضغط على أيقونة الإعدادات (الترس) > Project settings.
+// 4. في تبويب "General"، انزل إلى "Your apps".
+// 5. اضغط على أيقونة </> لتطبيق الويب الخاص بك.
+// 6. اختر "Config" وانسخ الكائن بالكامل والصقه هنا.
+// ====================================================================
+
+// <<< الصق إعدادات Firebase الصحيحة هنا >>>
 const firebaseConfig = {
   apiKey: "AIzaSyBKwFBACwKqzO6lWPj85lKb2_dA_k-ykFA",
   authDomain: "dashbord-c2517.firebaseapp.com",
@@ -22,6 +34,7 @@ let db: Firestore;
 let auth: Auth; 
 let storage: FirebaseStorage;
 
+// التأكد من عدم تهيئة التطبيق أكثر من مرة
 if (getApps().length === 0) {
   app = initializeApp(firebaseConfig);
 } else {
