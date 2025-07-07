@@ -251,35 +251,35 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
 
 
   const handleAddItem = useCallback(async (itemData: ItemFormData) => {
-    console.log('[handleAddItem] Step 1: Starting...');
+    console.log('[handleAddItem] Function started.');
     if (!activeStore.id || !currentUserPermissions?.canAddItems) {
-        console.error('[handleAddItem] Error: No active store or permissions.');
+        console.error('[handleAddItem] Pre-check failed: No active store or insufficient permissions.');
         toast({title: "غير مصرح به", description: "ليس لديك صلاحية لإضافة عناصر.", variant: "destructive"});
         return;
     }
 
     let uploadedImageUrls: string[] = [];
     if (itemData.imageFiles && itemData.imageFiles.length > 0) {
-        console.log(`[handleAddItem] Step 2: Found ${itemData.imageFiles.length} image(s). Starting upload process.`);
+        console.log(`[handleAddItem] Attempting to upload ${itemData.imageFiles.length} image(s).`);
         try {
             const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
             uploadedImageUrls = await Promise.all(uploadPromises);
-            console.log('[handleAddItem] Step 3: Image upload successful. URLs:', uploadedImageUrls);
+            console.log('[handleAddItem] Image upload successful. URLs obtained:', uploadedImageUrls);
         } catch (uploadError: any) {
-            console.error("[handleAddItem] FATAL: Image upload failed!", uploadError);
+            console.error("[handleAddItem] CRITICAL ERROR during image upload:", uploadError);
             toast({
-                title: "🔴 فشل رفع الصورة!",
-                description: `فشل رفع الصور إلى التخزين. تحقق من قواعد الأمان في Firebase Storage ومن اتصالك بالإنترنت. الخطأ: ${uploadError.message}`,
+                title: "🔴 فشل كارثي في رفع الصورة!",
+                description: `حدث خطأ غير متوقع أثناء الرفع. تحقق من قواعد أمان Storage واتصالك. الخطأ: ${uploadError.message}`,
                 variant: "destructive",
                 duration: 15000 
             });
-            return; 
+            return; // Stop execution if upload fails
         }
     } else {
-      console.log('[handleAddItem] Step 2: No images to upload.');
+      console.log('[handleAddItem] No images to upload, skipping upload step.');
     }
     
-    console.log('[handleAddItem] Step 4: Preparing item data for Firestore.');
+    console.log('[handleAddItem] Preparing item data for Firestore.');
     const itemPayload: any = {
         name: itemData.name,
         purchasePrice: itemData.purchasePrice,
@@ -293,21 +293,22 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (uploadedImageUrls.length > 0) {
         itemPayload.imageUrls = uploadedImageUrls;
     }
+    // Optional fields
     if (itemData.minSalePrice) itemPayload.minSalePrice = itemData.minSalePrice;
     if (itemData.maxSalePrice) itemPayload.maxSalePrice = itemData.maxSalePrice;
     if (itemData.measurements) itemPayload.measurements = itemData.measurements.trim();
     if (itemData.notes) itemPayload.notes = itemData.notes.trim();
 
     try {
-        console.log('[handleAddItem] Step 5: Saving item payload to Firestore...', itemPayload);
+        console.log('[handleAddItem] Attempting to write the following payload to Firestore:', itemPayload);
         await addDoc(collection(db, 'items'), itemPayload);
-        console.log('[handleAddItem] Step 6: Item saved successfully.');
+        console.log('[handleAddItem] Firestore write successful.');
         toast({ title: "نجاح", description: `تمت إضافة العنصر "${itemData.name}" بنجاح.` });
-    } catch (dbError) {
-        console.error("[handleAddItem] FATAL: Firestore save failed!", dbError);
+    } catch (dbError: any) {
+        console.error("[handleAddItem] CRITICAL ERROR during Firestore write:", dbError);
         toast({
-             title: "🔴 فشل حفظ العنصر!",
-            description: `فشل حفظ بيانات العنصر في قاعدة البيانات بعد رفع الصور (إن وجدت). الخطأ: ${(dbError as Error).message}`,
+             title: "🔴 فشل حفظ العنصر في قاعدة البيانات!",
+            description: `حدث خطأ أثناء الحفظ. تحقق من قواعد أمان Firestore. الخطأ: ${dbError.message}`,
             variant: "destructive",
             duration: 15000 
         });
@@ -608,22 +609,25 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     
     let newImageUrls: string[] = [];
     if (formData.newImageFiles && formData.newImageFiles.length > 0) {
-        try {
-            const uploadPromises = formData.newImageFiles.map(file => uploadImage(file, activeStore.id));
-            newImageUrls = await Promise.all(uploadPromises);
-        } catch (uploadError: any) {
-            console.error("FATAL: Image upload failed for order edit: ", uploadError);
-            toast({
-                title: "🔴 فشل رفع صور الطلب الجديدة!",
-                description: `لم نتمكن من رفع الصور. تأكد من قواعد الأمان في Firebase Storage. الخطأ: ${uploadError.message}`,
-                variant: "destructive",
-                duration: 15000
-            });
-            return;
-        }
+      console.log(`[handleEditOrder] Attempting to upload ${formData.newImageFiles.length} new image(s).`);
+      try {
+        const uploadPromises = formData.newImageFiles.map(file => uploadImage(file, activeStore.id));
+        newImageUrls = await Promise.all(uploadPromises);
+        console.log('[handleEditOrder] New image upload successful.');
+      } catch (uploadError: any) {
+        console.error("FATAL: Image upload failed for order edit: ", uploadError);
+        toast({
+          title: "🔴 فشل رفع صور الطلب الجديدة!",
+          description: `لم نتمكن من رفع الصور. تأكد من قواعد الأمان في Firebase Storage. الخطأ: ${uploadError.message}`,
+          variant: "destructive",
+          duration: 15000
+        });
+        return; 
+      }
     }
 
     try {
+      console.log('[handleEditOrder] Starting Firestore transaction.');
       await runTransaction(db, async (transaction) => {
         const orderRef = doc(db, 'orders', orderId);
         const orderSnapshot = await transaction.get(orderRef);
@@ -743,6 +747,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
              transaction.update(doc(db, 'customers', newSelectedClientId), { updatedAt: serverTimestamp() }); 
         }
       });
+      console.log('[handleEditOrder] Firestore transaction successful.');
       toast({ title: "نجاح", description: "تم تعديل الطلب بنجاح."});
     } catch (error) {
       console.error(`FATAL: Error editing order ${orderId}: `, error);
