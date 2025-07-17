@@ -143,15 +143,20 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   useEffect(() => {
     if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewCustomersTab || currentUserPermissions?.canViewOverview)) return; 
     const customersCollectionRef = collection(db, 'customers');
-    const q = query(customersCollectionRef, where('storeId', '==', activeStore.id), orderBy('createdAt', 'desc'));
+    // Simplified query: Remove orderBy to avoid needing a complex index. Sorting will be done client-side.
+    const q = query(customersCollectionRef, where('storeId', '==', activeStore.id));
     const unsubscribeCustomers = onSnapshot(q, (snapshot) => {
-      const customersData = snapshot.docs.map(docSnapshot => ({
+      let customersData = snapshot.docs.map(docSnapshot => ({
         ...docSnapshot.data(),
         id: docSnapshot.id,
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
         updatedAt: (docSnapshot.data().updatedAt as Timestamp)?.toDate().toISOString(),
         lastTransactionDate: (docSnapshot.data().lastTransactionDate as Timestamp)?.toDate().toISOString(),
       } as Customer));
+      
+      // Sort customers by creation date client-side
+      customersData.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
       setCustomers(customersData);
     }, (error) => {
       console.error(`FATAL: Error fetching customers for store ${activeStore.id}: `, error);
