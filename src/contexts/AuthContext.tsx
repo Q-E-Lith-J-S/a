@@ -205,7 +205,12 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     } catch (error) {
       console.error("Error fetching stores:", error);
       if ((error as any).code === 'failed-precondition') {
-         toast({ title: "خطأ في الفهرس", description: `يرجى إنشاء الفهرس المطلوب في Firebase. تفاصيل: ${(error as Error).message}`, variant: "destructive", duration: 15000 });
+         toast({ 
+           title: "🔴 مطلوب فهرس Firestore!", 
+           description: `قاعدة البيانات تتطلب فهرسًا خاصًا لتشغيل هذا الاستعلام. يرجى إنشاء الفهرس المطلوب في لوحة تحكم Firebase. تفاصيل الخطأ: ${(error as Error).message}`, 
+           variant: "destructive", 
+           duration: 30000 
+          });
       } else {
         toast({ title: "خطأ في تحميل المتاجر", description: (error as Error).message, variant: "destructive" });
       }
@@ -646,7 +651,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
         // Manually add to local state to avoid re-fetch latency
         const updatedKeys = await getApiKeys(storeId);
-        setKeys(updatedKeys);
+        // setKeys is not a function here, this should be handled in the component that calls this
+        // but since we are not in a component, we just rely on the parent component refetching
 
         toast({ title: "تم إنشاء المفتاح بنجاح", description: "انسخ المفتاح الآن، لن تتمكن من رؤيته مرة أخرى." });
         return newKey;
