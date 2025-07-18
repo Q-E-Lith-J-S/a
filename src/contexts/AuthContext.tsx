@@ -164,13 +164,18 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     setLoadingStores(true);
     try {
       const storesCollectionRef = collection(db, 'stores');
-      const q = query(storesCollectionRef, where('memberIds', 'array-contains', firebaseUser.uid), orderBy('createdAt', 'desc'));
+      const q = query(storesCollectionRef, where('memberIds', 'array-contains', firebaseUser.uid));
       const querySnapshot = await getDocs(q);
-      const userStores = querySnapshot.docs.map(docSnapshot => ({
+      
+      let userStores = querySnapshot.docs.map(docSnapshot => ({
         id: docSnapshot.id,
         ...docSnapshot.data(),
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
       } as Store));
+
+      // Sort stores locally instead of in the query to avoid composite index
+      userStores.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      
       setStores(userStores);
 
       const storedActiveStoreId = localStorage.getItem(ACTIVE_STORE_LS_KEY);
@@ -682,13 +687,18 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   };
 
   const uploadImage = async (file: File, storeId: string): Promise<string> => {
+    console.log('[uploadImage] Function started.');
     if (!user) {
+        console.error('[uploadImage] Pre-check failed: User not authenticated.');
         throw new Error("User not authenticated for image upload.");
     }
     const uniqueFileName = `${Date.now()}-${Math.round(Math.random() * 1E9)}-${file.name}`;
     const storageRef = ref(storage, `stores/${storeId}/items/${uniqueFileName}`);
+    console.log(`[uploadImage] Attempting to upload to path: ${storageRef.fullPath}`);
     await uploadBytes(storageRef, file);
+    console.log('[uploadImage] Upload successful. Getting download URL.');
     const downloadURL = await getDownloadURL(storageRef);
+    console.log('[uploadImage] Download URL obtained.');
     return downloadURL;
   };
 
