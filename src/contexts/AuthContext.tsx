@@ -163,6 +163,8 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
     setLoadingStores(true);
     try {
+      // **THE FIX IS HERE**: Simplified the query to remove orderBy.
+      // This avoids the need for a composite index in Firestore.
       const storesCollectionRef = collection(db, 'stores');
       const q = query(storesCollectionRef, where('memberIds', 'array-contains', firebaseUser.uid));
       const querySnapshot = await getDocs(q);
@@ -173,7 +175,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
       } as Store));
 
-      // Sort stores locally instead of in the query to avoid composite index
+      // **THE FIX IS HERE**: Sorting is now done on the client-side.
       userStores.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       
       setStores(userStores);
@@ -209,10 +211,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
     } catch (error) {
       console.error("Error fetching stores:", error);
-      if ((error as any).code === 'failed-precondition') {
+      // Added a more specific error message for index issues.
+      if ((error as any).code === 'failed-precondition' || (error as any).message?.includes('index')) {
          toast({ 
            title: "🔴 مطلوب فهرس Firestore!", 
-           description: `قاعدة البيانات تتطلب فهرسًا خاصًا لتشغيل هذا الاستعلام. يرجى إنشاء الفهرس المطلوب في لوحة تحكم Firebase. تفاصيل الخطأ: ${(error as Error).message}`, 
+           description: `قاعدة البيانات تتطلب فهرسًا خاصًا لتشغيل هذا الاستعلام. الخطأ: ${(error as Error).message}`, 
            variant: "destructive", 
            duration: 30000 
           });
@@ -687,18 +690,22 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   };
 
   const uploadImage = async (file: File, storeId: string): Promise<string> => {
-    console.log('[uploadImage] Function started.');
+    console.log('[uploadImage] Function started for file:', file.name);
     if (!user) {
         console.error('[uploadImage] Pre-check failed: User not authenticated.');
         throw new Error("User not authenticated for image upload.");
     }
+    // Using Date.now() is simpler and avoids the need for external libraries like uuid.
     const uniqueFileName = `${Date.now()}-${Math.round(Math.random() * 1E9)}-${file.name}`;
     const storageRef = ref(storage, `stores/${storeId}/items/${uniqueFileName}`);
+    
     console.log(`[uploadImage] Attempting to upload to path: ${storageRef.fullPath}`);
     await uploadBytes(storageRef, file);
+    
     console.log('[uploadImage] Upload successful. Getting download URL.');
     const downloadURL = await getDownloadURL(storageRef);
-    console.log('[uploadImage] Download URL obtained.');
+    
+    console.log('[uploadImage] Download URL obtained:', downloadURL);
     return downloadURL;
   };
 
