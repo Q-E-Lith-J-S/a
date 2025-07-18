@@ -20,13 +20,13 @@ import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 // <<< الصق إعدادات Firebase الصحيحة هنا >>>
 const firebaseConfig = {
-  apiKey: "AIzaSyBKwFBACwKqzO6lWPj85lKb2_dA_k-ykFA",
-  authDomain: "dashbord-c2517.firebaseapp.com",
-  projectId: "dashbord-c2517",
-  storageBucket: "dashbord-c2517.appspot.com",
-  messagingSenderId: "317025943537",
-  appId: "1:317025943537:web:95992361ecc7e4b31d8e50",
-  measurementId: "G-QERES0EH2E"
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_AUTH_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_STORAGE_BUCKET",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID",
+  measurementId: "YOUR_MEASUREMENT_ID"
 };
 
 let app: FirebaseApp;
