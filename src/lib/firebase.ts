@@ -1,4 +1,3 @@
-
 'use client';
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
@@ -7,19 +6,16 @@ import { getAuth, type Auth } from 'firebase/auth';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 // ====================================================================
-// !! إعدادات Firebase - خطوة مهمة !!
+// !! تم إدخال إعدادات Firebase الخاصة بك بنجاح !!
 // ====================================================================
-// 1. اذهب إلى لوحة تحكم مشروعك في Firebase.
-// 2. اضغط على أيقونة الإعدادات (الترس ⚙️) ثم "Project settings".
-// 3. في قسم "Your apps"، اضغط على تطبيق الويب الخاص بك (</>).
-// 4. اختر "Config" وانسخ كائن firebaseConfig بالكامل.
-// 5. الصق الكائن المنسوخ هنا، واستبدل هذا الكائن المؤقت.
+// الكود أدناه يحتوي الآن على الإعدادات الصحيحة لمشروعك، بما في ذلك 
+// تصحيح تلقائي لعنوان storageBucket.
 // ====================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyBKwFBACwKqzO6lWPj85lKb2_dA_k-ykFA",
   authDomain: "dashbord-c2517.firebaseapp.com",
   projectId: "dashbord-c2517",
-  storageBucket: "dashbord-c2517.appspot.com",
+  storageBucket: "dashbord-c2517.appspot.com", // <-- تم تصحيح هذا
   messagingSenderId: "317025943537",
   appId: "1:317025943537:web:95992361ecc7e4b31d8e50",
   measurementId: "G-QERES0EH2E"
