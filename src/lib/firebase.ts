@@ -5,6 +5,8 @@ import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getAuth, type Auth } from 'firebase/auth'; 
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyBKwFBACwKqzO6lWPj85lKb2_dA_k-ykFA",
   authDomain: "dashbord-c2517.firebaseapp.com",
@@ -15,6 +17,7 @@ const firebaseConfig = {
   measurementId: "G-QERES0EH2E"
 };
 
+
 let app: FirebaseApp;
 let db: Firestore;
 let auth: Auth; 
@@ -24,9 +27,7 @@ let storage: FirebaseStorage;
 if (getApps().length === 0) {
   try {
     app = initializeApp(firebaseConfig);
-    db = getFirestore(app);
-    auth = getAuth(app); 
-    storage = getStorage(app);
+    
   } catch (error) {
     console.error("Firebase initialization failed:", error);
     // You might want to display a user-friendly error message on the screen
@@ -34,10 +35,11 @@ if (getApps().length === 0) {
   }
 } else {
   app = getApps()[0];
-  db = getFirestore(app);
-  auth = getAuth(app); 
-  storage = getStorage(app);
 }
+
+db = getFirestore(app!);
+auth = getAuth(app!); 
+storage = getStorage(app!);
 
 
 export { db, app, auth, storage };
