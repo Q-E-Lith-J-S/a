@@ -1,41 +1,20 @@
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  transpilePackages: ['undici'],
   typescript: {
+    // !! WARN !!
+    // Dangerously allow production builds to successfully complete even if
+    // your project has type errors.
+    // !! WARN !!
     ignoreBuildErrors: true,
   },
   eslint: {
+    // Warning: This allows production builds to successfully complete even if
+    // your project has ESLint errors.
     ignoreDuringBuilds: true,
   },
-  images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'placehold.co',
-        port: '',
-        pathname: '/**',
-      },
-      {
-        protocol: 'https',
-        hostname: 'firebasestorage.googleapis.com',
-        port: '',
-        pathname: '/**',
-      }
-    ],
-  },
   experimental: {
+    // This is the key change to prevent the build error from `undici`.
     serverComponentsExternalPackages: ['undici'],
-  },
-  webpack: (config, { isServer }) => {
-    // This is to ignore the warning from undici that is causing the build to fail.
-    // The warning is about a bug in node.js that is not relevant to our use case.
-    config.ignoreWarnings = (config.ignoreWarnings || []).concat([
-        /Critical dependency: the request of a dependency is an expression/,
-        /util\.js/,
-    ]);
-
-    return config;
   },
 };
 
