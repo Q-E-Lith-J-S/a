@@ -256,35 +256,29 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
 
 
   const handleAddItem = useCallback(async (itemData: ItemFormData) => {
-    console.log('[handleAddItem] Function started.');
     if (!activeStore.id || !currentUserPermissions?.canAddItems) {
-        console.error('[handleAddItem] Pre-check failed: No active store or insufficient permissions.');
         toast({title: "غير مصرح به", description: "ليس لديك صلاحية لإضافة عناصر.", variant: "destructive"});
         return;
     }
 
+    toast({ title: "جاري الحفظ...", description: `جاري حفظ العنصر "${itemData.name}" في قاعدة البيانات.` });
+
     let uploadedImageUrls: string[] = [];
     if (itemData.imageFiles && itemData.imageFiles.length > 0) {
-        console.log(`[handleAddItem] Attempting to upload ${itemData.imageFiles.length} image(s).`);
         try {
             const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
             uploadedImageUrls = await Promise.all(uploadPromises);
-            console.log('[handleAddItem] Image upload successful. URLs obtained:', uploadedImageUrls);
         } catch (uploadError: any) {
-            console.error("[handleAddItem] CRITICAL ERROR during image upload:", uploadError);
             toast({
                 title: "🔴 فشل كارثي في رفع الصورة!",
-                description: `حدث خطأ غير متوقع أثناء الرفع. تحقق من قواعد أمان Storage واتصالك. الخطأ: ${uploadError.message}`,
+                description: `لم يتم حفظ العنصر. الخطأ: ${uploadError.message}`,
                 variant: "destructive",
                 duration: 15000 
             });
-            return; // Stop execution if upload fails
+            return;
         }
-    } else {
-      console.log('[handleAddItem] No images to upload, skipping upload step.');
     }
     
-    console.log('[handleAddItem] Preparing item data for Firestore.');
     const itemPayload: any = {
         name: itemData.name,
         purchasePrice: itemData.purchasePrice,
@@ -298,22 +292,18 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (uploadedImageUrls.length > 0) {
         itemPayload.imageUrls = uploadedImageUrls;
     }
-    // Optional fields
     if (itemData.minSalePrice) itemPayload.minSalePrice = itemData.minSalePrice;
     if (itemData.maxSalePrice) itemPayload.maxSalePrice = itemData.maxSalePrice;
     if (itemData.measurements) itemPayload.measurements = itemData.measurements.trim();
     if (itemData.notes) itemPayload.notes = itemData.notes.trim();
 
     try {
-        console.log('[handleAddItem] Attempting to write the following payload to Firestore:', itemPayload);
         await addDoc(collection(db, 'items'), itemPayload);
-        console.log('[handleAddItem] Firestore write successful.');
-        toast({ title: "نجاح", description: `تمت إضافة العنصر "${itemData.name}" بنجاح.` });
+        toast({ title: "✅ نجاح", description: `تمت إضافة العنصر "${itemData.name}" بنجاح.` });
     } catch (dbError: any) {
-        console.error("[handleAddItem] CRITICAL ERROR during Firestore write:", dbError);
         toast({
              title: "🔴 فشل حفظ العنصر في قاعدة البيانات!",
-            description: `حدث خطأ أثناء الحفظ. تحقق من قواعد أمان Firestore. الخطأ: ${dbError.message}`,
+            description: `حدث خطأ أثناء الحفظ. الخطأ: ${dbError.message}`,
             variant: "destructive",
             duration: 15000 
         });
@@ -326,16 +316,17 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         return;
     }
 
+    toast({ title: "جاري التعديل...", description: `جاري تعديل العنصر في قاعدة البيانات.` });
+
     let newImageUrls: string[] = [];
     if (itemData.imageFiles && itemData.imageFiles.length > 0) {
         try {
             const uploadPromises = itemData.imageFiles.map(file => uploadImage(file, activeStore.id));
             newImageUrls = await Promise.all(uploadPromises);
         } catch (uploadError: any) {
-            console.error("FATAL: Image upload failed for item edit: ", uploadError);
             toast({
                 title: "🔴 فشل رفع الصور الجديدة!",
-                description: `لم نتمكن من رفع الصور الجديدة. تأكد من قواعد الأمان في Firebase Storage. الخطأ: ${uploadError.message}`,
+                description: `لم نتمكن من رفع الصور الجديدة. الخطأ: ${uploadError.message}`,
                 variant: "destructive",
                 duration: 15000
             });
@@ -363,13 +354,14 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     try {
         if (Object.keys(patchPayload).length > 0) {
             await updateDoc(itemRef, patchPayload);
-            toast({ title: "نجاح", description: "تم تعديل العنصر بنجاح."});
+            toast({ title: "✅ نجاح", description: "تم تعديل العنصر بنجاح."});
+        } else {
+             toast({ title: "معلومة", description: "لم يتم إجراء أي تغييرات.", variant: 'default' });
         }
     } catch (dbError) {
-        console.error(`FATAL: Error editing item ${itemId}: `, dbError);
         toast({
             title: "🔴 فشل تعديل العنصر!",
-            description: `فشل تحديث بيانات العنصر في قاعدة البيانات. الخطأ: ${(dbError as Error).message}.`,
+            description: `فشل تحديث بيانات العنصر. الخطأ: ${(dbError as Error).message}.`,
             variant: "destructive",
             duration: 15000
         });
@@ -392,10 +384,13 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         toast({ title: "لا يمكن حذف العنصر", description: "هذا العنصر مستخدم في طلب واحد على الأقل.", variant: "destructive", duration: 10000 });
         return;
     }
+
+    toast({ title: "جاري الحذف...", description: `جاري حذف العنصر من قاعدة البيانات.` });
+
     try {
         await deleteDoc(itemRef);
+        toast({ title: "✅ نجاح", description: "تم حذف العنصر بنجاح."});
     } catch (error) {
-        console.error(`FATAL: Error deleting item ${itemId}: `, error);
         toast({ title: "🔴 فشل حذف العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, orders, currentUserPermissions]);
@@ -406,10 +401,13 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
       return;
     }
     const itemRef = doc(db, 'items', itemToPurchase.id);
+    
+    toast({ title: "جاري الشراء...", description: `جاري إضافة ${quantity} قطعة من "${itemToPurchase.name}" إلى المخزون.` });
+
     try {
       await updateDoc(itemRef, { quantityInStock: increment(quantity) });
+      toast({ title: "✅ نجاح", description: `تمت إضافة ${quantity} قطعة بنجاح.` });
     } catch (error) {
-      console.error("FATAL: Error purchasing item: ", error);
       toast({ title: "🔴 فشل شراء العنصر!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, currentUserPermissions]);
@@ -420,10 +418,11 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
       return;
     }
     const itemRef = doc(db, 'items', itemId);
+    toast({ title: "جاري التصفير...", description: `جاري تصفير كمية المنتج في المخزون.` });
     try {
       await updateDoc(itemRef, { quantityInStock: 0 });
+      toast({ title: "✅ نجاح", description: "تم تصفير كمية المنتج بنجاح." });
     } catch (error) {
-      console.error(`FATAL: Error setting stock to zero for item ${itemId}: `, error);
       toast({ title: "🔴 فشل تصفير المخزون!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, currentUserPermissions]);
@@ -444,16 +443,17 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         return;
     }
     
+    toast({ title: "جاري إنشاء الطلب...", description: `جاري حفظ طلب المستلم "${orderData.finalBuyerName}".` });
+
     let uploadedImageUrls: string[] = [];
     if (orderData.imageFiles && orderData.imageFiles.length > 0) {
         try {
             const uploadPromises = orderData.imageFiles.map(file => uploadImage(file, activeStore.id));
             uploadedImageUrls = await Promise.all(uploadPromises);
         } catch (uploadError: any) {
-             console.error("FATAL: Image upload failed for new order: ", uploadError);
-            toast({
+             toast({
                 title: "🔴 فشل رفع صور الطلب!",
-                description: `لم نتمكن من رفع الصور. تأكد من قواعد الأمان في Firebase Storage. الخطأ: ${uploadError.message}`,
+                description: `لم يتم إنشاء الطلب. الخطأ: ${uploadError.message}`,
                 variant: "destructive",
                 duration: 15000
             });
@@ -545,9 +545,9 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         }
         await batch.commit();
         await createNotificationsForNewOrder(newOrderDocRef.id, finalOrderDataForFirestore);
+        toast({ title: "✅ نجاح", description: `تم إنشاء الطلب #${newOrderDocRef.id.substring(0,6)} بنجاح.` });
 
     } catch (error) {
-        console.error("FATAL: Error adding order: ", error);
         toast({ title: "🔴 فشل إضافة الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, user, uploadImage, createNotificationsForNewOrder]);
@@ -568,6 +568,8 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (orderUpdateLockRef.current.has(lockKey)) return;
     orderUpdateLockRef.current.add(lockKey);
     
+    toast({ title: "جاري التحديث...", description: `جاري تحديث حالة الطلب #${orderId.substring(0, 6)}.` });
+
     const originalStatus = orderToUpdate.deliveryStatus;
     let itemsNeedStockAdjustment = false;
     let stockAdjustmentFactor = 0;
@@ -588,7 +590,11 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
                 else if (currentItem.quantityInStock < orderItem.quantity) { canDeductAll = false; toast({ title: "كمية غير كافية", description: `مخزون ${orderItem.itemName} (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`, variant: "destructive" }); break; }
             }
         }
-        if (!canDeductAll) { orderUpdateLockRef.current.delete(lockKey); return; }
+        if (!canDeductAll) { 
+            toast({ title: "فشل التحديث", description: `لا يمكن تحديث الحالة بسبب عدم كفاية المخزون لمنتج واحد على الأقل.`, variant: "destructive" });
+            orderUpdateLockRef.current.delete(lockKey); 
+            return; 
+        }
         itemsNeedStockAdjustment = true; stockAdjustmentFactor = -1; 
       }
     }
@@ -601,8 +607,8 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     }
     try {
       await batch.commit();
+      toast({ title: "✅ نجاح", description: `تم تحديث حالة الطلب بنجاح.` });
     } catch (error) {
-      console.error(`FATAL: Error updating order status for ${orderId}: `, error);
       toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     } finally {
       setTimeout(() => orderUpdateLockRef.current.delete(lockKey), 300); 
@@ -612,18 +618,17 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
  const handleEditOrder = useCallback(async (orderId: string, formData: OrderEditFormData) => {
     if (!activeStore.id || !user) return;
     
+    toast({ title: "جاري تعديل الطلب...", description: `جاري حفظ التعديلات للطلب #${orderId.substring(0, 6)}.` });
+
     let newImageUrls: string[] = [];
     if (formData.newImageFiles && formData.newImageFiles.length > 0) {
-      console.log(`[handleEditOrder] Attempting to upload ${formData.newImageFiles.length} new image(s).`);
       try {
         const uploadPromises = formData.newImageFiles.map(file => uploadImage(file, activeStore.id));
         newImageUrls = await Promise.all(uploadPromises);
-        console.log('[handleEditOrder] New image upload successful.');
       } catch (uploadError: any) {
-        console.error("FATAL: Image upload failed for order edit: ", uploadError);
         toast({
           title: "🔴 فشل رفع صور الطلب الجديدة!",
-          description: `لم نتمكن من رفع الصور. تأكد من قواعد الأمان في Firebase Storage. الخطأ: ${uploadError.message}`,
+          description: `لم يتم حفظ التعديلات. الخطأ: ${uploadError.message}`,
           variant: "destructive",
           duration: 15000
         });
@@ -632,7 +637,6 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     }
 
     try {
-      console.log('[handleEditOrder] Starting Firestore transaction.');
       await runTransaction(db, async (transaction) => {
         const orderRef = doc(db, 'orders', orderId);
         const orderSnapshot = await transaction.get(orderRef);
@@ -752,10 +756,8 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
              transaction.update(doc(db, 'customers', newSelectedClientId), { updatedAt: serverTimestamp() }); 
         }
       });
-      console.log('[handleEditOrder] Firestore transaction successful.');
-      toast({ title: "نجاح", description: "تم تعديل الطلب بنجاح."});
+      toast({ title: "✅ نجاح", description: "تم تعديل الطلب بنجاح."});
     } catch (error) {
-      console.error(`FATAL: Error editing order ${orderId}: `, error);
       toast({ title: "🔴 فشل تعديل الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, items, activeStore.id, user, uploadImage]);
@@ -769,12 +771,14 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (!canChangeThisOrder) {
         toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة تقسيم هذا الطلب.", variant: "destructive" }); return;
     }
+    
+    toast({ title: "جاري التحديث...", description: `جاري تحديث حالة تقسيم الطلب #${orderId.substring(0, 6)}.` });
 
     const orderRef = doc(db, 'orders', orderId);
     try {
       await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
+       toast({ title: "✅ نجاح", description: "تم تحديث حالة التقسيم بنجاح." });
     } catch (error) {
-      console.error(`FATAL: Error updating order division status for ${orderId}: `, error);
       toast({ title: "🔴 فشل تحديث حالة التقسيم!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, currentUserPermissions, user, orders]);
@@ -788,6 +792,8 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
      if (!canDeleteThisOrder) {
         toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لحذف هذا الطلب.", variant: "destructive" }); return;
     }
+
+    toast({ title: "جاري الحذف...", description: `جاري حذف الطلب #${orderId.substring(0, 6)}.` });
 
     const batch = writeBatch(db);
     const orderRef = doc(db, 'orders', orderId);
@@ -804,8 +810,8 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
       }
       batch.delete(orderRef);
       await batch.commit();
+      toast({ title: "✅ نجاح", description: "تم حذف الطلب بنجاح." });
     } catch (error) {
-      console.error(`FATAL: Error deleting order ${orderId}: `, error);
       toast({ title: "🔴 فشل حذف الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, currentUserPermissions, user, orders]);
@@ -823,10 +829,13 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (customerData.deliveryType?.trim()) customerPayload.deliveryType = customerData.deliveryType.trim();
     if (customerData.region?.trim()) customerPayload.region = customerData.region.trim();
     if (customerData.linkedUserId) customerPayload.linkedUserId = customerData.linkedUserId;
+    
+    toast({ title: "جاري الحفظ...", description: `جاري إضافة العميل "${customerData.name}".` });
+
     try {
       await addDoc(collection(db, 'customers'), customerPayload);
+      toast({ title: "✅ نجاح", description: "تمت إضافة العميل بنجاح." });
     } catch (error) {
-      console.error("FATAL: Error adding customer: ", error);
       toast({ title: "🔴 فشل إضافة العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, currentUserPermissions]);
@@ -850,10 +859,17 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (customerData.region !== undefined) {
       patchPayload.region = customerData.region.trim() === '' ? deleteField() : customerData.region.trim();
     }
+
+    toast({ title: "جاري التعديل...", description: `جاري تعديل بيانات العميل.` });
+
     try {
-        if (Object.keys(patchPayload).length > 1) await updateDoc(customerRef, patchPayload);
+        if (Object.keys(patchPayload).length > 1) {
+            await updateDoc(customerRef, patchPayload);
+            toast({ title: "✅ نجاح", description: "تم تعديل بيانات العميل بنجاح." });
+        } else {
+            toast({ title: "معلومة", description: "لم يتم إجراء أي تغييرات.", variant: "default" });
+        }
     } catch (error) {
-        console.error(`FATAL: Error editing customer ${customerId}: `, error);
         toast({ title: "🔴 فشل تعديل العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, currentUserPermissions]);
@@ -880,14 +896,17 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             toast({ title: "لا يمكن حذف العميل", description: "هذا العميل مرتبط بطلب واحد على الأقل.", variant: "destructive", duration: 10000 });
             return;
         }
+
+        toast({ title: "جاري الحذف...", description: `جاري حذف العميل ومعاملاته.` });
+
         const transactionsRef = collection(db, 'customers', customerId, 'transactions');
         const transactionsSnapshot = await getDocs(transactionsRef);
         const deleteBatch = writeBatch(db);
         transactionsSnapshot.docs.forEach(docSnap => deleteBatch.delete(docSnap.ref));
         deleteBatch.delete(customerRef); 
         await deleteBatch.commit();
+        toast({ title: "✅ نجاح", description: "تم حذف العميل بنجاح." });
     } catch (error) {
-        console.error(`FATAL: Error deleting customer ${customerId}: `, error);
         toast({ title: "🔴 فشل حذف العميل!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, currentUserPermissions, customers, currentUserRole, user?.uid]);
@@ -919,11 +938,14 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if (transactionData.buyerName?.trim()) transactionPayload.buyerName = transactionData.buyerName.trim();
     if (transactionData.buyerPhone?.trim()) transactionPayload.buyerPhone = transactionData.buyerPhone.trim();
     if (transactionData.buyerAddress?.trim()) transactionPayload.buyerAddress = transactionData.buyerAddress.trim();
+
+    toast({ title: "جاري الحفظ...", description: `جاري إضافة معاملة جديدة للعميل.` });
+
     try {
       await addDoc(collection(db, 'customers', customerId, 'transactions'), transactionPayload);
       await updateDoc(doc(db, 'customers', customerId), { lastTransactionDate: Timestamp.fromDate(new Date(transactionData.date)), updatedAt: serverTimestamp() });
+       toast({ title: "✅ نجاح", description: "تمت إضافة المعاملة بنجاح." });
     } catch (error) {
-      console.error("FATAL: Error adding customer transaction: ", error);
       toast({ title: "🔴 فشل إضافة معاملة!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, currentUserPermissions]);
