@@ -16,7 +16,6 @@ import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderB
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import type { Store, StoreMemberPermissions, UserRole, Customer, CustomerFormData, TabKey, ApiKey } from '@/types';
-import bcrypt from 'bcryptjs';
 
 interface AuthContextType {
   user: FirebaseUser | null;
@@ -163,8 +162,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
     setLoadingStores(true);
     try {
-      // **THE FIX IS HERE**: Simplified the query to remove orderBy.
-      // This avoids the need for a composite index in Firestore.
       const storesCollectionRef = collection(db, 'stores');
       const q = query(storesCollectionRef, where('memberIds', 'array-contains', firebaseUser.uid));
       const querySnapshot = await getDocs(q);
@@ -175,7 +172,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         createdAt: (docSnapshot.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
       } as Store));
 
-      // **THE FIX IS HERE**: Sorting is now done on the client-side.
       userStores.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       
       setStores(userStores);
@@ -211,7 +207,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
     } catch (error) {
       console.error("Error fetching stores:", error);
-      // Added a more specific error message for index issues.
       if ((error as any).code === 'failed-precondition' || (error as any).message?.includes('index')) {
          toast({ 
            title: "🔴 مطلوب فهرس Firestore!", 
@@ -562,7 +557,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         await setActiveStore(storeToJoin); router.push('/'); return true;
       }
 
-      // --- All reads first ---
       const userDocSnap = await getDoc(doc(db, "users", user.uid));
       const userData = userDocSnap.data();
       const displayName = userData?.fullName || userData?.username || user.uid;
@@ -578,7 +572,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         const storeSnap = await transaction.get(storeRef);
         if (!storeSnap.exists()) throw new Error("المتجر لم يعد موجودًا.");
         
-        // --- All writes next ---
         const currentStoreData = storeSnap.data() as Store;
         const updatedMemberUsernames = { ...(currentStoreData.memberUsernames || {}), [user.uid]: displayName };
         const updatedMemberRoles = { ...(currentStoreData.memberRoles || {}), [user.uid]: 'client' as UserRole };
@@ -640,13 +633,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       return null;
     }
 
-    const newKey = `sk_${(Date.now().toString(36) + Math.random().toString(36).substring(2)).slice(0, 32)}`; // Simple unique key
-    const salt = await bcrypt.genSalt(10);
-    const keyHash = await bcrypt.hash(newKey, salt);
-
+    const newKey = `sk_${(Date.now().toString(36) + Math.random().toString(36).substring(2)).slice(0, 48)}`;
+    
     const apiKeyData = {
         name: keyName,
-        keyHash,
+        key: newKey, // Storing the key directly
         storeId,
         firstChars: newKey.substring(0, 6),
         createdAt: serverTimestamp(),
@@ -654,14 +645,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     };
 
     try {
-        const newDocRef = await addDoc(collection(db, "apiKeys"), apiKeyData);
-        const newKeyDataWithId = { ...apiKeyData, id: newDocRef.id, createdAt: new Date().toISOString() } as ApiKey;
-
-        // Manually add to local state to avoid re-fetch latency
-        const updatedKeys = await getApiKeys(storeId);
-        // setKeys is not a function here, this should be handled in the component that calls this
-        // but since we are not in a component, we just rely on the parent component refetching
-
+        await addDoc(collection(db, "apiKeys"), apiKeyData);
         toast({ title: "تم إنشاء المفتاح بنجاح", description: "انسخ المفتاح الآن، لن تتمكن من رؤيته مرة أخرى." });
         return newKey;
     } catch (error) {

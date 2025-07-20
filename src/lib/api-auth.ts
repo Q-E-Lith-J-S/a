@@ -1,9 +1,8 @@
 
 import { type NextRequest, NextResponse } from 'next/server';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { ApiKey, Store } from '@/types';
-import bcrypt from 'bcryptjs';
 
 type AuthenticatedContext = {
     store: Store;
@@ -33,25 +32,11 @@ export function withApiKeyAuth(handler: AuthenticatedHandler) {
 
         try {
             const apiKeysRef = collection(db, 'apiKeys');
-            const q = query(apiKeysRef, where('storeId', '==', storeId));
+            const q = query(apiKeysRef, where('storeId', '==', storeId), where('key', '==', apiKey));
             const querySnapshot = await getDocs(q);
 
             if (querySnapshot.empty) {
                 return NextResponse.json({ error: 'Forbidden: Invalid API key or store ID.' }, { status: 403 });
-            }
-
-            let isValidKey = false;
-            for (const doc of querySnapshot.docs) {
-                const keyData = doc.data() as ApiKey;
-                const match = await bcrypt.compare(apiKey, keyData.keyHash);
-                if (match) {
-                    isValidKey = true;
-                    break;
-                }
-            }
-
-            if (!isValidKey) {
-                return NextResponse.json({ error: 'Forbidden: Invalid API key.' }, { status: 403 });
             }
 
             // Key is valid, now fetch the store details to pass to the handler

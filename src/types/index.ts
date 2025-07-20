@@ -204,7 +204,7 @@ export type CustomerTransactionPatchData = Partial<CustomerTransactionFormData>;
 export interface ApiKey {
   id: string;
   name: string;
-  keyHash: string;
+  key: string;
   storeId: string;
   createdAt: string;
   firstChars: string;
