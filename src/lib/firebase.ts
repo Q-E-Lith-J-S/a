@@ -5,33 +5,15 @@ import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getAuth, type Auth } from 'firebase/auth'; 
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
-// ====================================================================
-// ====================>  الخطوة الحاسمة لحل المشكلة  <====================
-//
-// المشكلة الحالية هي أن التطبيق لا يستطيع الاتصال بقاعدة بياناتك.
-// لحل هذه المشكلة، يرجى اتباع الخطوات التالية بدقة:
-//
-// 1. اذهب إلى لوحة تحكم مشروعك في Firebase (console.firebase.google.com).
-// 2. اختر المشروع الصحيح الذي تريد ربط التطبيق به.
-// 3. اضغط على أيقونة الإعدادات (الترس ⚙️) > Project settings.
-// 4. في تبويب "General"، انزل إلى قسم "Your apps".
-// 5. اضغط على أيقونة </> لتطبيق الويب الخاص بك.
-// 6. اختر "Config" وانسخ الكائن بالكامل.
-// 7. استبدل الكائن أدناه بالكائن الذي نسخته.
-//
-// ====================================================================
-
-// <<< الصق إعدادات Firebase الصحيحة هنا، استبدل هذا الكائن بالكامل >>>
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY_HERE",
-  authDomain: "YOUR_AUTH_DOMAIN_HERE",
-  projectId: "YOUR_PROJECT_ID_HERE",
-  storageBucket: "YOUR_STORAGE_BUCKET_HERE",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID_HERE",
-  appId: "YOUR_APP_ID_HERE"
+  apiKey: "AIzaSyBKwFBACwKqzO6lWPj85lKb2_dA_k-ykFA",
+  authDomain: "dashbord-c2517.firebaseapp.com",
+  projectId: "dashbord-c2517",
+  storageBucket: "dashbord-c2517.appspot.com",
+  messagingSenderId: "317025943537",
+  appId: "1:317025943537:web:95992361ecc7e4b31d8e50",
+  measurementId: "G-QERES0EH2E"
 };
-// =====================================================================
-
 
 let app: FirebaseApp;
 let db: Firestore;
