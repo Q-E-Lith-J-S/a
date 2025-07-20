@@ -693,20 +693,31 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     console.log('[uploadImage] Function started for file:', file.name);
     if (!user) {
         console.error('[uploadImage] Pre-check failed: User not authenticated.');
+        toast({ title: "🔴 فشل رفع الصورة!", description: "يجب تسجيل الدخول لرفع الصور.", variant: "destructive", duration: 15000 });
         throw new Error("User not authenticated for image upload.");
     }
-    // Using Date.now() is simpler and avoids the need for external libraries like uuid.
     const uniqueFileName = `${Date.now()}-${Math.round(Math.random() * 1E9)}-${file.name}`;
     const storageRef = ref(storage, `stores/${storeId}/items/${uniqueFileName}`);
     
-    console.log(`[uploadImage] Attempting to upload to path: ${storageRef.fullPath}`);
-    await uploadBytes(storageRef, file);
-    
-    console.log('[uploadImage] Upload successful. Getting download URL.');
-    const downloadURL = await getDownloadURL(storageRef);
-    
-    console.log('[uploadImage] Download URL obtained:', downloadURL);
-    return downloadURL;
+    try {
+        console.log(`[uploadImage] Attempting to upload to path: ${storageRef.fullPath}`);
+        await uploadBytes(storageRef, file);
+        
+        console.log('[uploadImage] Upload successful. Getting download URL.');
+        const downloadURL = await getDownloadURL(storageRef);
+        
+        console.log('[uploadImage] Download URL obtained:', downloadURL);
+        return downloadURL;
+    } catch (uploadError: any) {
+        console.error("[uploadImage] CRITICAL ERROR during image upload:", uploadError);
+        toast({
+            title: "🔴 فشل رفع الصورة إلى التخزين!",
+            description: `فشل الرفع. تحقق من قواعد أمان Storage في Firebase Console. الخطأ: ${uploadError.code || uploadError.message}`,
+            variant: "destructive",
+            duration: 15000 
+        });
+        throw uploadError; // Re-throw the error to be caught by the calling function
+    }
   };
 
 
