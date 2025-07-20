@@ -1,3 +1,4 @@
+
 'use client';
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
@@ -5,8 +6,15 @@ import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getAuth, type Auth } from 'firebase/auth'; 
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+// ====================================================================
+// !! إعدادات Firebase - خطوة مهمة !!
+// ====================================================================
+// 1. اذهب إلى لوحة تحكم مشروعك في Firebase.
+// 2. اضغط على أيقونة الإعدادات (الترس ⚙️) ثم "Project settings".
+// 3. في قسم "Your apps"، اضغط على تطبيق الويب الخاص بك (</>).
+// 4. اختر "Config" وانسخ كائن firebaseConfig بالكامل.
+// 5. الصق الكائن المنسوخ هنا، واستبدل هذا الكائن المؤقت.
+// ====================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyBKwFBACwKqzO6lWPj85lKb2_dA_k-ykFA",
   authDomain: "dashbord-c2517.firebaseapp.com",
@@ -18,20 +26,18 @@ const firebaseConfig = {
 };
 
 
+// ================== لا تقم بتعديل الكود أدناه ==================
 let app: FirebaseApp;
 let db: Firestore;
 let auth: Auth; 
 let storage: FirebaseStorage;
 
-// التأكد من عدم تهيئة التطبيق أكثر من مرة
 if (getApps().length === 0) {
   try {
     app = initializeApp(firebaseConfig);
-    
   } catch (error) {
     console.error("Firebase initialization failed:", error);
-    // You might want to display a user-friendly error message on the screen
-    // This is a critical error, so the app won't work without a valid config.
+    // هذا الخطأ الحرج يعني أن كائن firebaseConfig غير صحيح.
   }
 } else {
   app = getApps()[0];
@@ -40,6 +46,5 @@ if (getApps().length === 0) {
 db = getFirestore(app!);
 auth = getAuth(app!); 
 storage = getStorage(app!);
-
 
 export { db, app, auth, storage };
