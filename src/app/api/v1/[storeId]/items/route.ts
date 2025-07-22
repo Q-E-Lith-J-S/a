@@ -1,6 +1,6 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
-import { collection, addDoc, serverTimestamp, getDocs, query, where } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, getDocs, query, where, type Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { withApiKeyAuth } from '@/lib/api-auth';
 import type { Item, ItemFormData } from '@/types';

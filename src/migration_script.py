@@ -15,7 +15,7 @@ import sys
 #    - تأكد من وجود ملف قاعدة بيانات SQLite بامتداد `.db` في نفس المجلد الذي يوجد فيه هذا السكربت.
 #    - قم بتحديث اسم ملف قاعدة البيانات في المتغير أدناه.
 #
-DB_FILE_NAME = 'gtxh.db' # <-- تأكد من أن هذا هو اسم ملف قاعدة البيانات الصحيح
+DB_FILE_NAME = 'database.db'
 #
 #  الخطوة 2: الحصول على معرف المتجر (Store ID)
 #    - افتح التطبيق في المتصفح واختر المتجر الذي تريد ترحيل البيانات إليه.
@@ -37,7 +37,7 @@ API_KEY = 'YOUR_API_KEY_HERE' # <-- الصق مفتاح الـ API هنا
 #      1. ابحث عن عنوان IP المحلي لجهاز الكمبيوتر (مثل 192.168.1.X).
 #      2. استبدل الرابط أدناه بعنوان IP هذا متبوعًا بـ 3000.
 #      3. مثال: APP_BASE_URL = 'http://192.168.1.5:3000'
-#    - **إذا كان تطبيقك مستضافًا على Firebase (كما في حالتك):**
+#    - **إذا كان تطبيقك مستضافًا على Firebase:**
 #      1. استخدم رابط الاستضافة العام الذي يوفره Firebase.
 #      2. مثال: APP_BASE_URL = 'https://studio--daftar-g58hn.us-central1.hosted.app'
 #
@@ -160,5 +160,3 @@ if __name__ == '__main__':
         print("Error: Store ID cannot be empty. Aborting.")
     else:
         migrate_products_via_api(DB_FILE_NAME, APP_BASE_URL, target_store_id, API_KEY)
-
-    
