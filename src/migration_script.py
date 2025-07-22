@@ -15,24 +15,32 @@ import sys
 #    - اذهب إلى تبويب "حسابات الخدمة" (Service Accounts).
 #    - اضغط على زر "إنشاء مفتاح خاص جديد" (Generate new private key).
 #    - سيتم تحميل ملف بامتداد .json.
-#    - **هام:** أعد تسمية هذا الملف إلى "serviceAccountKey.json" وضعه في نفس المجلد الذي يوجد فيه هذا السكربت.
+#    - **هام:** يجب أن يكون اسم هذا الملف "serviceAccountKey.json" وأن يكون في نفس المجلد مع هذا السكربت.
 #
-#  الخطوة 2: الحصول على معرف المتجر (Store ID)
+#  الخطوة 2: أدخل معرف المتجر (Store ID) هنا
 #    - افتح التطبيق في المتصفح واختر المتجر الذي تريد ترحيل البيانات إليه.
 #    - من داخل التطبيق، اذهب إلى "إدارة المتاجر" (من قائمة الإعدادات). بجانب اسم المتجر، ستجد معرف المتجر.
-#    - **ملاحظة:** ستحتاج إلى إدخال هذا المعرف عند تشغيل السكربت.
+#    - الصق معرف المتجر الذي نسخته في المتغير أدناه.
+#
+TARGET_STORE_ID = '5Y67SK' # <-- الصق معرف المتجر هنا بين علامتي الاقتباس
 #
 #  الخطوة 3: تثبيت المكتبات المطلوبة
 #    - افتح الطرفية (Terminal) في هذا المجلد وقم بتشغيل الأمر:
 #      pip install firebase-admin
+#    - أو إذا لم يعمل الأمر السابق، جرب:
+#      python3 -m pip install firebase-admin
 #
 #  الخطوة 4: تشغيل السكربت
 #    - بعد إكمال الخطوات السابقة، قم بتشغيل السكربت من الطرفية بالأمر:
-#      python migration_script.py
+#      python3 migration_script.py
 #
 # =================================================================================
 
 def migrate_products_directly(store_id, products_data):
+    if not store_id or store_id == 'YOUR_STORE_ID_HERE':
+        print("Error: Please set the TARGET_STORE_ID variable at the top of the script.")
+        return
+
     try:
         cred = credentials.Certificate("serviceAccountKey.json")
         firebase_admin.initialize_app(cred)
@@ -295,12 +303,9 @@ if __name__ == '__main__':
 
     print("="*60)
     print("Starting Firebase Direct Migration Script...")
-    print("Please ensure you have placed 'serviceAccountKey.json' in the same directory.")
+    print("Please ensure you have placed 'serviceAccountKey.json' in this directory and set the TARGET_STORE_ID.")
     print("="*60)
 
-    target_store_id = input("Please paste the Store ID here and press Enter: ").strip()
+    migrate_products_directly(TARGET_STORE_ID, products)
 
-    if not target_store_id:
-        print("Error: Store ID cannot be empty. Aborting.")
-    else:
-        migrate_products_directly(target_store_id, products)
+    
