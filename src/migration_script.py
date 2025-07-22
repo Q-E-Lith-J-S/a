@@ -304,5 +304,3 @@ if __name__ == '__main__':
         print("Error: Store ID cannot be empty. Aborting.")
     else:
         migrate_products_directly(target_store_id, products)
-
-  
