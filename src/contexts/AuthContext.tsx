@@ -282,15 +282,23 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   };
 
   const loginWithEmail = async (constructedEmail: string, pass: string) => {
+    toast({ title: "جاري تسجيل الدخول...", description: "يتم إرسال طلبك إلى قاعدة البيانات." });
     try {
       await signInWithEmailAndPassword(auth, constructedEmail, pass);
+      // On success, the onAuthStateChanged listener will handle redirects.
     } catch (error: any) {
-      console.error("Login error", error);
+      console.error("Login error details:", error);
       let description = "حدث خطأ غير متوقع.";
-      if (error.code === 'auth/configuration-not-found') description = "فشل المصادقة. تحقق من إعدادات Firebase.";
-      else if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') description = "اسم المستخدم أو كلمة المرور غير صحيحة."
-      else if (error.code === 'auth/invalid-email') description = `اسم المستخدم المدخل (${constructedEmail.split('@')[0]}) غير صالح.`;
-      toast({ title: "خطأ في تسجيل الدخول", description, variant: "destructive" });
+      if (error.code === 'auth/configuration-not-found') {
+        description = "فشل المصادقة. تحقق من إعدادات Firebase في الكود.";
+      } else if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+        description = "اسم المستخدم أو كلمة المرور غير صحيحة.";
+      } else if (error.code === 'auth/invalid-email') {
+        description = `اسم المستخدم المدخل (${constructedEmail.split('@')[0]}) غير صالح.`;
+      } else if (error.code === 'auth/network-request-failed') {
+        description = "فشل الاتصال بالشبكة. يرجى التحقق من اتصالك بالإنترنت.";
+      }
+      toast({ title: "فشل تسجيل الدخول", description, variant: "destructive" });
     }
   };
 
@@ -701,5 +709,3 @@ export const useAuth = () => {
   if (context === undefined) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };
-
-    
