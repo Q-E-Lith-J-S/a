@@ -1,104 +1,69 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // Helper function to check if a user is authenticated
-    function isSignedIn() {
+    function isAuthenticated() {
       return request.auth != null;
     }
 
-    // Helper function to get the user's role for a specific store
-    function getRole(storeId) {
-      return get(/databases/$(database)/documents/stores/$(storeId)).data.memberRoles[request.auth.uid];
+    // Helper function to check if the user is the owner of a store
+    function isStoreOwner(storeId) {
+      return request.auth.uid == get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId;
     }
-     // Helper function to check if user is a member of a store
-    function isMember(storeId) {
+
+    // Helper function to check if the user is a member of a store
+    function isStoreMember(storeId) {
       return request.auth.uid in get(/databases/$(database)/documents/stores/$(storeId)).data.memberIds;
     }
-
-    // USERS: Can be read by anyone, but only the user themselves can create or update their own document.
+    
+    // USERS
+    // - Allow users to read their own user document.
+    // - Allow users to create their own user document upon signup.
     match /users/{userId} {
-      allow read: if true;
-      allow create, update: if isSignedIn() && request.auth.uid == userId;
+      allow read, create: if isAuthenticated() && request.auth.uid == userId;
     }
 
-    // STORES:
+    // STORES
+    // - Allow members to read the store document.
+    // - Allow authenticated users to create a new store (they become owner).
+    // - Allow the owner to update or delete the store.
     match /stores/{storeId} {
-      // READ: Allow if the user is listed in the store's memberIds array.
-      allow read: if isSignedIn() && isMember(storeId);
-      
-      // CREATE: Allow any signed-in user to create a new store document.
-      allow create: if isSignedIn();
-
-      // UPDATE: Allow if the user is the owner OR if their role is 'admin'.
-      allow update: if isSignedIn() && (
-        resource.data.ownerId == request.auth.uid || getRole(storeId) == 'admin'
-      );
-      
-      // DELETE: Only the owner can delete the store.
-      allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow read: if isAuthenticated() && isStoreMember(storeId);
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && isStoreOwner(storeId);
     }
 
-    // ITEMS:
-    match /items/{itemId} {
-        // READ, CREATE, UPDATE, DELETE: Allowed if the user is a member of the linked store.
-        // More granular checks (e.g., owner/admin for delete) should be in backend logic/security rules if needed.
-        allow read, write: if isSignedIn() && isMember(request.resource.data.storeId);
+    // ITEMS, ORDERS, CUSTOMERS (and subcollections)
+    // General rule: Users must be a member of the store to access its data.
+    match /{collection}/{docId} {
+      allow read, write: if isAuthenticated() && isStoreMember(request.resource.data.storeId);
     }
     
-    // ORDERS:
-    match /orders/{orderId} {
-        // READ: Allow if user is a member of the store. (UI will filter further).
-        allow read: if isSignedIn() && isMember(resource.data.storeId);
-        
-        // CREATE: Allow if user is a member of the store.
-        allow create: if isSignedIn() && isMember(request.resource.data.storeId);
-        
-        // UPDATE: Allow if user is an admin/owner. (Logic for assistants editing own orders is in backend).
-        allow update: if isSignedIn() && (
-            get(/databases/$(database)/documents/stores/$(request.resource.data.storeId)).data.ownerId == request.auth.uid 
-            || getRole(request.resource.data.storeId) == 'admin'
-        );
-        
-        // DELETE: Allow if user is an admin/owner.
-        allow delete: if isSignedIn() && (
-            get(/databases/$(database)/documents/stores/$(resource.data.storeId)).data.ownerId == request.auth.uid
-            || getRole(resource.data.storeId) == 'admin'
-        );
+    // Customer Transactions Subcollection
+    match /customers/{customerId}/transactions/{transactionId} {
+       allow read, write: if isAuthenticated() && isStoreMember(get(/databases/$(database)/documents/customers/$(customerId)).data.storeId);
     }
     
-    // CUSTOMERS and their transactions
-    match /customers/{customerId} {
-        // READ, WRITE: Allowed if the user is a member of the linked store.
-        allow read, write: if isSignedIn() && isMember(request.resource.data.storeId);
-
-        match /transactions/{transactionId} {
-            // READ, WRITE: Allowed if the user is a member of the linked store.
-            allow read, write: if isSignedIn() && isMember(request.resource.data.storeId);
-        }
-    }
-
-    // API Keys
+     // API Keys Collection
     match /apiKeys/{keyId} {
-        // Only backend/server-side logic with admin privileges should access this.
-        // No client-side access is typically allowed.
-        allow read, write: if false;
+      // Only store owners can manage API keys
+      allow read, create, delete: if isAuthenticated() && isStoreOwner(request.resource.data.storeId);
     }
-
-    // AI Chat Sessions
-    match /aiChatSessions/{storeId}/users/{userId}/messages/{messageId} {
-        // Allow user to read/write their own chat messages within a store they are a member of.
-        allow read, write: if isSignedIn() && request.auth.uid == userId && isMember(storeId);
+    
+    // AI Chat Sessions Subcollection
+    match /aiChatSessions/{storeId}/users/{userId}/{messageId} {
+      // User must be a member of the store and can only access their own chat history.
+      allow read, create: if isAuthenticated() && isStoreMember(storeId) && request.auth.uid == userId;
     }
-
-    // Notifications
+    
+    // Notifications Collection
     match /notifications/{notificationId} {
-        // Allow a user to read/update their own notifications.
-        allow read, update: if isSignedIn() && resource.data.userId == request.auth.uid;
-        // Prevent users from creating or deleting notifications directly. This should be a backend process.
-        allow create, delete: if false;
+      // Users can only read or update (mark as read) their own notifications.
+      // System/backend creates notifications.
+      allow read, update: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow create: if isAuthenticated(); // More specific rules can be added if needed
     }
   }
 }
