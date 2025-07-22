@@ -160,3 +160,5 @@ if __name__ == '__main__':
         print("Error: Store ID cannot be empty. Aborting.")
     else:
         migrate_products_via_api(DB_FILE_NAME, APP_BASE_URL, target_store_id, API_KEY)
+
+    
