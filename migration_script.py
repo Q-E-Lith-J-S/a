@@ -19,7 +19,6 @@ DB_FILE_NAME = 'database.db'
 #
 #  الخطوة 2: الحصول على معرف المتجر (Store ID)
 #    - افتح التطبيق في المتصفح واختر المتجر الذي تريد ترحيل البيانات إليه.
-#    - انظر إلى شريط العنوان في المتصفح. ستجد رابطًا مثل: `http://localhost:3000/?tab=overview`
 #    - من داخل التطبيق، اذهب إلى "إدارة المتاجر". بجانب اسم المتجر، ستجد معرف المتجر.
 #    - **ملاحظة:** ستحتاج إلى إدخال هذا المعرف عند تشغيل السكربت.
 #
@@ -34,7 +33,12 @@ DB_FILE_NAME = 'database.db'
 API_KEY = 'YOUR_API_KEY_HERE' # <-- الصق مفتاح الـ API هنا
 #
 #  الخطوة 5: أدخل رابط التطبيق
-#    - تأكد من أن رابط التطبيق أدناه صحيح. إذا كان تطبيقك يعمل على رابط مختلف، قم بتغييره.
+#    - تأكد من أن رابط التطبيق أدناه صحيح.
+#    - إذا كنت تشغل السكربت من جهاز مختلف عن الذي يعمل عليه التطبيق (مثلاً، تشغل السكربت من هاتفك والتطبيق على الكمبيوتر):
+#      1. ابحث عن عنوان IP المحلي لجهاز الكمبيوتر (مثل 192.168.1.X).
+#      2. استبدل 'localhost' بعنوان IP هذا.
+#      3. تأكد من أن الجهازين على نفس شبكة Wi-Fi.
+#    - مثال: APP_BASE_URL = 'http://192.168.1.5:3000'
 #
 APP_BASE_URL = 'http://localhost:3000' # أو الرابط الذي يعمل عليه تطبيقك
 #
@@ -113,7 +117,7 @@ def migrate_products_via_api(db_path, base_url, store_id, api_key):
                 sys.stdout.write(f"\rMigrating: [{progress_bar:<20}] {i+1}/{total_products} - {payload['name']}")
                 sys.stdout.flush()
 
-                response = requests.post(api_endpoint, headers=headers, data=json.dumps(payload))
+                response = requests.post(api_endpoint, headers=headers, data=json.dumps(payload, ensure_ascii=False).encode('utf-8'))
 
                 if response.status_code == 201:
                     migrated_count += 1
