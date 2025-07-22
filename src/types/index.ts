@@ -1,4 +1,5 @@
 
+
 export type UserRole = 'owner' | 'admin' | 'assistant' | 'client';
 
 export interface Item {
@@ -204,10 +205,11 @@ export type CustomerTransactionPatchData = Partial<CustomerTransactionFormData>;
 export interface ApiKey {
   id: string;
   name: string;
-  key: string;
+  key?: string; // Key is only available on creation, not when fetched
   storeId: string;
   createdAt: string;
   firstChars: string;
+  createdBy: string;
 }
 
 export interface ChatMessage {

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Trash2, KeyRound, Copy, Check, Eye } from 'lucide-react';
+import { Loader2, Trash2, KeyRound, Copy, Check, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../ui/alert-dialog';
 import { Separator } from '../ui/separator';
@@ -160,7 +160,7 @@ export default function ApiKeysManagerModal({ isOpen, onClose, store }: ApiKeysM
                 <div className="relative p-4 bg-muted rounded-md font-mono text-sm break-all">
                     {isKeyVisible ? generatedKey : '************************************************************'}
                     <Button variant="ghost" size="icon" className="absolute top-2 left-2 h-6 w-6" onClick={() => setIsKeyVisible(!isKeyVisible)}>
-                       <Eye className="h-4 w-4" />
+                       {isKeyVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </Button>
                 </div>
                  <AlertDialogFooter>

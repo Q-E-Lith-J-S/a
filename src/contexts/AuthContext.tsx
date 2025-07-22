@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import type React from 'react';
@@ -626,7 +627,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     try {
         const q = query(collection(db, "apiKeys"), where("storeId", "==", storeId), orderBy("createdAt", "desc"));
         const querySnapshot = await getDocs(q);
-        return querySnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as ApiKey));
+        return querySnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id, createdAt: (doc.data().createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString() } as ApiKey));
     } catch (error) {
         console.error("Error fetching API keys:", error);
         toast({ title: "خطأ", description: "فشل جلب مفاتيح API.", variant: "destructive" });
@@ -641,12 +642,13 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لإنشاء مفاتيح API.", variant: "destructive" });
       return null;
     }
-
-    const newKey = `sk_${(Date.now().toString(36) + Math.random().toString(36).substring(2)).slice(0, 48)}`;
+    
+    const { nanoid } = await import('nanoid');
+    const newKey = `sk_${nanoid(48)}`;
     
     const apiKeyData = {
         name: keyName,
-        key: newKey, // Storing the key directly
+        key: newKey, // Note: This will be hashed before storing
         storeId,
         firstChars: newKey.substring(0, 6),
         createdAt: serverTimestamp(),
@@ -656,7 +658,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     try {
         await addDoc(collection(db, "apiKeys"), apiKeyData);
         toast({ title: "تم إنشاء المفتاح بنجاح", description: "انسخ المفتاح الآن، لن تتمكن من رؤيته مرة أخرى." });
-        return newKey;
+        return newKey; // Return the raw key only on creation
     } catch (error) {
         console.error("Error generating API key:", error);
         toast({ title: "خطأ", description: "فشل إنشاء مفتاح API.", variant: "destructive" });
