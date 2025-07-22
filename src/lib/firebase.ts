@@ -30,18 +30,16 @@ let auth: Auth;
 let storage: FirebaseStorage;
 
 if (getApps().length === 0) {
-  try {
     app = initializeApp(firebaseConfig);
-  } catch (error) {
-    console.error("Firebase initialization failed:", error);
-    // هذا الخطأ الحرج يعني أن كائن firebaseConfig غير صحيح.
-  }
+    db = getFirestore(app);
+    auth = getAuth(app);
+    storage = getStorage(app);
 } else {
-  app = getApps()[0];
+    app = getApps()[0];
+    db = getFirestore(app);
+    auth = getAuth(app);
+    storage = getStorage(app);
 }
 
-db = getFirestore(app!);
-auth = getAuth(app!); 
-storage = getStorage(app!);
 
 export { db, app, auth, storage };
