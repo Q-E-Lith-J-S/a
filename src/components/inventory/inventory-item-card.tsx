@@ -4,12 +4,16 @@ import type { Item, UserRole } from '@/types';
 import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Pencil, PackageSearch, AlertTriangle, EyeOff, DollarSign } from 'lucide-react'; 
+import { Input } from '@/components/ui/input';
+import { Pencil, PackageSearch, AlertTriangle, EyeOff, DollarSign, Plus, Minus } from 'lucide-react'; 
+import { cn } from '@/lib/utils';
 
 interface InventoryItemCardProps {
   item: Item;
   onEditItemDetails: (item: Item) => void; 
-  onRemoveFromInventory: (item: Item) => void; 
+  onSetStockToZero: (item: Item) => void; 
+  onAddToCart: (item: Item, quantity: number) => void;
+  cartQuantity: number;
   currentUserRole: UserRole | null;
   canEditItems: boolean;
   canSeePurchasePrices: boolean;
@@ -28,7 +32,7 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
 const LOW_STOCK_THRESHOLD = 5;
 
 export default function InventoryItemCard({ 
-  item, onEditItemDetails, onRemoveFromInventory, 
+  item, onEditItemDetails, onSetStockToZero, onAddToCart, cartQuantity,
   currentUserRole, canEditItems, canSeePurchasePrices
 }: InventoryItemCardProps) {
   const placeholderUrl = `https://placehold.co/600x400.png`;
@@ -36,8 +40,34 @@ export default function InventoryItemCard({
   const isLowStock = item.quantityInStock < LOW_STOCK_THRESHOLD && item.quantityInStock > 0;
   const isOutOfStock = item.quantityInStock <= 0;
 
+  const handleQuantityChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    // Allow empty input to clear it, otherwise parse to number
+    if (value === '') {
+      onAddToCart(item, 0); // Or handle as needed, maybe set quantity to 0
+    } else {
+      const newQuantity = parseInt(value, 10);
+      if (!isNaN(newQuantity) && newQuantity >= 0) {
+        onAddToCart(item, Math.min(newQuantity, item.quantityInStock));
+      }
+    }
+  };
+  
+  const handleIncrement = () => {
+    if (cartQuantity < item.quantityInStock) {
+        onAddToCart(item, cartQuantity + 1);
+    }
+  };
+
+  const handleDecrement = () => {
+    if (cartQuantity > 0) {
+        onAddToCart(item, cartQuantity - 1);
+    }
+  };
+
+
   return (
-    <Card className="shadow-md flex flex-col">
+    <Card className={cn("shadow-md flex flex-col transition-all duration-200", cartQuantity > 0 ? "border-primary ring-2 ring-primary/50" : "border-border")}>
       <CardHeader>
          <div className="relative w-full h-48 mb-4">
           <Image
@@ -48,6 +78,11 @@ export default function InventoryItemCard({
           {item.imageUrls && item.imageUrls.length > 1 && (
             <div className="absolute bottom-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded-full">
               +{item.imageUrls.length - 1} صور
+            </div>
+          )}
+          {cartQuantity > 0 && (
+            <div className="absolute top-2 right-2 bg-primary text-primary-foreground text-sm font-bold w-8 h-8 flex items-center justify-center rounded-full shadow-lg">
+                {cartQuantity}
             </div>
           )}
         </div>
@@ -84,19 +119,37 @@ export default function InventoryItemCard({
 
         {item.measurements && <p><span className="font-semibold">القياسات:</span> {item.measurements}</p>}
       </CardContent>
-      <CardFooter className="mt-auto pt-4">
-        <div className="flex w-full space-x-2 rtl:space-x-reverse">
-            {canEditItems && (
-              <Button onClick={() => onEditItemDetails(item)} variant="outline" className="flex-1">
-                  <Pencil className="ms-1 h-4 w-4" /> تعديل التفاصيل
-              </Button>
-            )}
-            {canEditItems && (
-              <Button onClick={() => onRemoveFromInventory(item)} variant="destructive" className="flex-1" disabled={isOutOfStock}>
-                  <PackageSearch className="ms-1 h-4 w-4" /> تصفير المخزون
-              </Button>
-            )}
-        </div>
+       <CardFooter className="mt-auto pt-4 flex-col gap-2">
+            <div className="flex w-full items-center gap-2">
+                <Button onClick={handleDecrement} variant="outline" size="icon" className="h-10 w-10" disabled={isOutOfStock || cartQuantity === 0}>
+                    <Minus className="h-4 w-4" />
+                </Button>
+                <Input
+                    type="number"
+                    value={cartQuantity}
+                    onChange={handleQuantityChange}
+                    className="h-10 text-center text-lg font-bold"
+                    placeholder="0"
+                    disabled={isOutOfStock}
+                    max={item.quantityInStock}
+                    min="0"
+                />
+                <Button onClick={handleIncrement} variant="outline" size="icon" className="h-10 w-10" disabled={isOutOfStock || cartQuantity >= item.quantityInStock}>
+                    <Plus className="h-4 w-4" />
+                </Button>
+            </div>
+            <div className="flex w-full space-x-2 rtl:space-x-reverse mt-2">
+                {canEditItems && (
+                <Button onClick={() => onEditItemDetails(item)} variant="outline" className="flex-1">
+                    <Pencil className="ms-1 h-4 w-4" /> تعديل
+                </Button>
+                )}
+                {canEditItems && (
+                <Button onClick={() => onSetStockToZero(item)} variant="destructive" className="flex-1" disabled={isOutOfStock}>
+                    <PackageSearch className="ms-1 h-4 w-4" /> تصفير
+                </Button>
+                )}
+            </div>
       </CardFooter>
     </Card>
   );

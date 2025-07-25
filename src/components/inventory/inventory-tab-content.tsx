@@ -1,9 +1,8 @@
-
 'use client';
 
 import type React from 'react';
-import { useState, useMemo } from 'react';
-import type { Item, Order, ItemPatchData, Customer, UserRole } from '@/types'; 
+import { useState, useMemo, useCallback } from 'react';
+import type { Item, Order, ItemPatchData, Customer, UserRole, OrderItem } from '@/types'; 
 import InventoryItemCard from './inventory-item-card';
 import AddOrderModal from './add-order-modal';
 import EditItemModal from '../items/edit-item-modal';
@@ -13,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { PlusCircle, Warehouse, Search, XCircle, CalendarDays } from 'lucide-react';
+import { PlusCircle, Warehouse, Search, XCircle, CalendarDays, ShoppingCart } from 'lucide-react';
 import { Calendar } from "@/components/ui/calendar"; 
 import { format, startOfDay, endOfDay } from 'date-fns';
 import Fuse from 'fuse.js';
@@ -51,6 +50,8 @@ export default function InventoryTabContent({
   const [isConfirmRemoveInventoryDialogOpen, setIsConfirmRemoveInventoryDialogOpen] = useState(false);
   const [itemToRemoveFromInventory, setItemToRemoveFromInventory] = useState<Item | null>(null);
 
+  const [cart, setCart] = useState<Map<string, number>>(new Map());
+
   const [itemNameSearch, setItemNameSearch] = useState('');
   const [minPurchasePrice, setMinPurchasePrice] = useState('');
   const [maxPurchasePrice, setMaxPurchasePrice] = useState('');
@@ -63,7 +64,27 @@ export default function InventoryTabContent({
   const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined);
   const [dateTo, setDateTo] = useState<Date | undefined>(undefined);
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
+  
+  const handleAddToCart = useCallback((item: Item, quantity: number) => {
+    setCart(prevCart => {
+        const newCart = new Map(prevCart);
+        if (quantity > 0) {
+            newCart.set(item.id, Math.min(quantity, item.quantityInStock));
+        } else {
+            newCart.delete(item.id);
+        }
+        return newCart;
+    });
+  }, []);
 
+  const handleOpenOrderModal = () => {
+    setIsAddOrderModalOpen(true);
+  };
+  
+  const handleAddOrderAndClearCart = (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId' | 'recipientName'> & { recipientName?: string; }): void => {
+    onAddOrder(orderData);
+    setCart(new Map());
+  }
 
   const handleOpenEditItemModal = (item: Item) => {
     if (!canEditItems) return;
@@ -80,6 +101,11 @@ export default function InventoryTabContent({
   const confirmRemoveItemFromInventory = () => {
     if (itemToRemoveFromInventory) {
       onSetStockToZero(itemToRemoveFromInventory.id);
+      setCart(prevCart => {
+        const newCart = new Map(prevCart);
+        newCart.delete(itemToRemoveFromInventory.id);
+        return newCart;
+      });
     }
   };
 
@@ -127,6 +153,28 @@ export default function InventoryTabContent({
     return filteredItems;
   }, [allItems, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice, minQuantityInStock, maxQuantityInStock, dateFrom, dateTo, canSeePurchasePrices]);
   
+  const cartItemsForModal: OrderItem[] = useMemo(() => {
+    const items: OrderItem[] = [];
+    cart.forEach((quantity, itemId) => {
+        const itemDetails = allItems.find(i => i.id === itemId);
+        if (itemDetails && quantity > 0) {
+            let priceForChannel = itemDetails.customerSalePrice;
+            if (currentUserRole === 'assistant') { // Example logic, adjust based on actual requirements
+                priceForChannel = itemDetails.clientSalePrice;
+            }
+            items.push({
+                itemId: itemDetails.id,
+                itemName: itemDetails.name,
+                quantity: quantity,
+                priceAtSale: priceForChannel, // Adjust price logic as needed
+                purchasePriceAtSale: itemDetails.purchasePrice,
+                imageUrl: itemDetails.imageUrls?.[0],
+                isCustom: false,
+            });
+        }
+    });
+    return items;
+  }, [cart, allItems, currentUserRole]);
 
   return (
     <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
@@ -171,8 +219,8 @@ export default function InventoryTabContent({
                   </ScrollArea>
                 </PopoverContent>
             </Popover>
-            <Button onClick={() => setIsAddOrderModalOpen(true)}>
-              <PlusCircle className="ms-2 h-4 w-4" /> إضافة طلب جديد
+            <Button onClick={handleOpenOrderModal}>
+              <PlusCircle className="ms-2 h-4 w-4" /> إضافة طلب فارغ
             </Button>
         </div>
       </div>
@@ -182,8 +230,10 @@ export default function InventoryTabContent({
           {displayedInventoryItems.map((item) => (
             <InventoryItemCard 
               key={item.id} item={item}
+              cartQuantity={cart.get(item.id) || 0}
+              onAddToCart={handleAddToCart}
               onEditItemDetails={handleOpenEditItemModal}
-              onRemoveFromInventory={handleOpenRemoveInventoryDialog}
+              onSetStockToZero={handleOpenRemoveInventoryDialog}
               currentUserRole={currentUserRole}
               canEditItems={canEditItems}
               canSeePurchasePrices={canSeePurchasePrices}
@@ -197,9 +247,20 @@ export default function InventoryTabContent({
         </div>
       )}
 
+      {cart.size > 0 && (
+        <Button 
+            onClick={handleOpenOrderModal}
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 h-14 rounded-full shadow-2xl z-50 text-lg animate-bounce"
+        >
+            <ShoppingCart className="ms-2 h-6 w-6" />
+            <span>عرض السلة وإكمال الطلب ({cart.size} منتجات)</span>
+        </Button>
+      )}
+
       <AddOrderModal
         isOpen={isAddOrderModalOpen} onClose={() => setIsAddOrderModalOpen(false)}
-        inventoryItems={allItems} customers={customers} onAddOrder={onAddOrder}
+        inventoryItems={allItems} customers={customers} onAddOrder={handleAddOrderAndClearCart}
+        initialCartItems={cartItemsForModal}
       />
       {canEditItems && <EditItemModal itemToEdit={selectedItemForEdit} isOpen={isEditItemModalOpen} onClose={() => setIsEditItemModalOpen(false)} onEditItem={onEditItem} />}
       {canEditItems && <ConfirmDeleteDialog isOpen={isConfirmRemoveInventoryDialogOpen} onClose={() => setIsConfirmRemoveInventoryDialogOpen(false)} onConfirm={confirmRemoveItemFromInventory} title={`تصفير مخزون: ${itemToRemoveFromInventory?.name || ''}`} description="متأكد من تصفير كمية المنتج؟" confirmButtonText="نعم، قم بالتصفير" />}

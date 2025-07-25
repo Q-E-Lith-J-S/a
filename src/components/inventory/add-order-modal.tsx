@@ -26,13 +26,14 @@ interface AddOrderModalProps {
   inventoryItems: Item[];
   customers: Customer[]; 
   onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> & { imageFiles?: File[] }) => void;
+  initialCartItems?: OrderItem[];
 }
 
 interface SelectedProductForOrder extends OrderItem {
   maxQuantity?: number; 
 }
 
-export default function AddOrderModal({ isOpen, onClose, inventoryItems, customers, onAddOrder }: AddOrderModalProps) {
+export default function AddOrderModal({ isOpen, onClose, inventoryItems, customers, onAddOrder, initialCartItems = [] }: AddOrderModalProps) {
   const { toast } = useToast();
   const { user, currentUserRole, activeUserCustomerId } = useAuth();
 
@@ -97,6 +98,17 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   useEffect(() => {
     if (isOpen) {
       resetForm();
+      if (initialCartItems.length > 0) {
+        const cartItemsWithMaxQty = initialCartItems.map(item => {
+            const inventoryItem = inventoryItems.find(i => i.id === item.itemId);
+            return {
+                ...item,
+                maxQuantity: inventoryItem?.quantityInStock || 0,
+            };
+        });
+        setSelectedProducts(cartItemsWithMaxQty);
+      }
+      
       const isClientOrAssistant = currentUserRole === 'client' || currentUserRole === 'assistant';
       if (isClientOrAssistant) {
           setSaleChannel('client');
@@ -110,7 +122,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
           }
       }
     }
-  }, [isOpen, currentUserRole, activeUserCustomerId, customers]);
+  }, [isOpen, currentUserRole, activeUserCustomerId, customers, initialCartItems, inventoryItems]);
 
   useEffect(() => {
     let subtotal = 0;
