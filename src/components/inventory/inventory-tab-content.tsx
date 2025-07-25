@@ -2,7 +2,7 @@
 
 import type React from 'react';
 import { useState, useMemo, useCallback } from 'react';
-import type { Item, Order, ItemPatchData, Customer, UserRole, OrderItem } from '@/types'; 
+import type { Item, Order, ItemPatchData, Customer, UserRole, OrderItem } from '@/types';
 import InventoryItemCard from './inventory-item-card';
 import AddOrderModal from './add-order-modal';
 import EditItemModal from '../items/edit-item-modal';
@@ -12,17 +12,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { PlusCircle, Warehouse, Search, XCircle, CalendarDays, ShoppingCart } from 'lucide-react';
-import { Calendar } from "@/components/ui/calendar"; 
+import { PlusCircle, Warehouse, Search, XCircle, CalendarDays, ShoppingCart, Ban } from 'lucide-react';
+import { Calendar } from "@/components/ui/calendar";
 import { format, startOfDay, endOfDay } from 'date-fns';
 import Fuse from 'fuse.js';
 
 interface InventoryTabContentProps {
-  inventoryItems: Item[]; 
-  customers: Customer[]; 
+  inventoryItems: Item[];
+  customers: Customer[];
   onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId' | 'recipientName'> & { recipientName?: string } ) => void;
   onEditItem: (itemId: string, itemData: ItemPatchData) => void;
-  onSetStockToZero: (itemId: string) => void; 
+  onSetStockToZero: (itemId: string) => void;
   currentUserRole: UserRole | null;
   canEditItems: boolean;
   canSeePurchasePrices: boolean;
@@ -34,10 +34,10 @@ const fuseOptions = {
   includeScore: true,
 };
 
-export default function InventoryTabContent({ 
-  inventoryItems: allItems, 
-  customers, 
-  onAddOrder, 
+export default function InventoryTabContent({
+  inventoryItems: allItems,
+  customers,
+  onAddOrder,
   onEditItem,
   onSetStockToZero,
   currentUserRole,
@@ -64,7 +64,7 @@ export default function InventoryTabContent({
   const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined);
   const [dateTo, setDateTo] = useState<Date | undefined>(undefined);
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
-  
+
   const handleAddToCart = useCallback((item: Item, quantity: number) => {
     setCart(prevCart => {
         const newCart = new Map(prevCart);
@@ -80,9 +80,13 @@ export default function InventoryTabContent({
   const handleOpenOrderModal = () => {
     setIsAddOrderModalOpen(true);
   };
-  
+
   const handleAddOrderAndClearCart = (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId' | 'recipientName'> & { recipientName?: string; }): void => {
     onAddOrder(orderData);
+    setCart(new Map()); // Clear cart after successful order
+  }
+  
+  const handleClearCart = () => {
     setCart(new Map());
   }
 
@@ -149,10 +153,10 @@ export default function InventoryTabContent({
       const fuse = new Fuse(filteredItems, fuseOptions);
       return fuse.search(itemNameSearch.trim()).map(result => result.item);
     }
-    
+
     return filteredItems;
   }, [allItems, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice, minQuantityInStock, maxQuantityInStock, dateFrom, dateTo, canSeePurchasePrices]);
-  
+
   const cartItemsForModal: OrderItem[] = useMemo(() => {
     const items: OrderItem[] = [];
     cart.forEach((quantity, itemId) => {
@@ -219,8 +223,14 @@ export default function InventoryTabContent({
                   </ScrollArea>
                 </PopoverContent>
             </Popover>
+             {cart.size > 0 && (
+                 <Button onClick={handleClearCart} variant="destructive">
+                    <Ban className="ms-2 h-4 w-4" /> إلغاء الطلب
+                </Button>
+            )}
             <Button onClick={handleOpenOrderModal}>
-              <PlusCircle className="ms-2 h-4 w-4" /> إضافة طلب فارغ
+              {cart.size > 0 ? <ShoppingCart className="ms-2 h-4 w-4" /> : <PlusCircle className="ms-2 h-4 w-4" />}
+              {cart.size > 0 ? `إكمال الطلب (${cart.size} منتجات)` : 'إضافة طلب فارغ'}
             </Button>
         </div>
       </div>
@@ -228,7 +238,7 @@ export default function InventoryTabContent({
       {displayedInventoryItems.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {displayedInventoryItems.map((item) => (
-            <InventoryItemCard 
+            <InventoryItemCard
               key={item.id} item={item}
               cartQuantity={cart.get(item.id) || 0}
               onAddToCart={handleAddToCart}
@@ -246,21 +256,12 @@ export default function InventoryTabContent({
           <p className="text-xl">{allItems.length === 0 ? 'المخزون فارغ.' : 'لا منتجات تطابق الفلترة.'}</p>
         </div>
       )}
-
-      {cart.size > 0 && (
-        <Button 
-            onClick={handleOpenOrderModal}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 h-14 rounded-full shadow-2xl z-50 text-lg animate-bounce"
-        >
-            <ShoppingCart className="ms-2 h-6 w-6" />
-            <span>عرض السلة وإكمال الطلب ({cart.size} منتجات)</span>
-        </Button>
-      )}
-
+      
       <AddOrderModal
         isOpen={isAddOrderModalOpen} onClose={() => setIsAddOrderModalOpen(false)}
         inventoryItems={allItems} customers={customers} onAddOrder={handleAddOrderAndClearCart}
         initialCartItems={cartItemsForModal}
+        setCart={setCart}
       />
       {canEditItems && <EditItemModal itemToEdit={selectedItemForEdit} isOpen={isEditItemModalOpen} onClose={() => setIsEditItemModalOpen(false)} onEditItem={onEditItem} />}
       {canEditItems && <ConfirmDeleteDialog isOpen={isConfirmRemoveInventoryDialogOpen} onClose={() => setIsConfirmRemoveInventoryDialogOpen(false)} onConfirm={confirmRemoveItemFromInventory} title={`تصفير مخزون: ${itemToRemoveFromInventory?.name || ''}`} description="متأكد من تصفير كمية المنتج؟" confirmButtonText="نعم، قم بالتصفير" />}

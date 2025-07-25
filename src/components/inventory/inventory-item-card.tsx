@@ -5,13 +5,14 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Pencil, PackageSearch, AlertTriangle, EyeOff, DollarSign, Plus, Minus } from 'lucide-react'; 
+import { Pencil, PackageSearch, AlertTriangle, EyeOff, DollarSign, Plus, Minus, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Badge } from '../ui/badge';
 
 interface InventoryItemCardProps {
   item: Item;
-  onEditItemDetails: (item: Item) => void; 
-  onSetStockToZero: (item: Item) => void; 
+  onEditItemDetails: (item: Item) => void;
+  onSetStockToZero: (item: Item) => void;
   onAddToCart: (item: Item, quantity: number) => void;
   cartQuantity: number;
   currentUserRole: UserRole | null;
@@ -31,7 +32,7 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
 
 const LOW_STOCK_THRESHOLD = 5;
 
-export default function InventoryItemCard({ 
+export default function InventoryItemCard({
   item, onEditItemDetails, onSetStockToZero, onAddToCart, cartQuantity,
   currentUserRole, canEditItems, canSeePurchasePrices
 }: InventoryItemCardProps) {
@@ -52,7 +53,7 @@ export default function InventoryItemCard({
       }
     }
   };
-  
+
   const handleIncrement = () => {
     if (cartQuantity < item.quantityInStock) {
         onAddToCart(item, cartQuantity + 1);
@@ -81,9 +82,9 @@ export default function InventoryItemCard({
             </div>
           )}
           {cartQuantity > 0 && (
-            <div className="absolute top-2 right-2 bg-primary text-primary-foreground text-sm font-bold w-8 h-8 flex items-center justify-center rounded-full shadow-lg">
-                {cartQuantity}
-            </div>
+            <Badge className="absolute top-2 right-2 flex items-center gap-1 text-lg h-8">
+                <Check /> {cartQuantity}
+            </Badge>
           )}
         </div>
         <CardTitle className="text-xl font-bold text-gray-800 mb-2">{item.name}</CardTitle>
@@ -97,7 +98,7 @@ export default function InventoryItemCard({
           {isLowStock && <AlertTriangle className="h-5 w-5 text-orange-500 ml-1" title={`أقل من ${LOW_STOCK_THRESHOLD}`} />}
           {isOutOfStock && <AlertTriangle className="h-5 w-5 text-red-600 ml-1" title="نفذت الكمية" />}
         </p>
-        
+
         {currentUserRole === 'client' ? (
           <>
             <p className="flex items-center"><DollarSign className="h-4 w-4 ml-1 text-green-600"/> <span className="font-semibold">سعر الشراء لك:</span> <span className="mr-1">{item.clientSalePrice.toLocaleString()} د.ع</span></p>
