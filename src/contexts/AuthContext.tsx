@@ -105,7 +105,7 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
       return {
         ...allFalse,
         canViewOverview: true, // Will be filtered data
-        canViewItems: true,    // To see item details for orders
+        canViewItems: false,    // To see item details for orders
         canViewInventory: true,// To add orders
         canViewSales: true,    // Will be filtered data
         canSeePurchasePrices: false, 
