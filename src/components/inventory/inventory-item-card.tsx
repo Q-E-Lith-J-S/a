@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { Item, UserRole } from '@/types';
@@ -12,6 +13,7 @@ import { Badge } from '../ui/badge';
 interface InventoryItemCardProps {
   item: Item;
   onEditItemDetails: (item: Item) => void;
+  onViewItemDetails: (item: Item) => void;
   onSetStockToZero: (item: Item) => void;
   onAddToCart: (item: Item, quantity: number) => void;
   cartQuantity: number;
@@ -33,7 +35,7 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
 const LOW_STOCK_THRESHOLD = 5;
 
 export default function InventoryItemCard({
-  item, onEditItemDetails, onSetStockToZero, onAddToCart, cartQuantity,
+  item, onEditItemDetails, onViewItemDetails, onSetStockToZero, onAddToCart, cartQuantity,
   currentUserRole, canEditItems, canSeePurchasePrices
 }: InventoryItemCardProps) {
   const placeholderUrl = `https://placehold.co/600x400.png`;
@@ -67,7 +69,10 @@ export default function InventoryItemCard({
 
 
   return (
-    <Card className={cn("shadow-md flex flex-col transition-all duration-200", cartQuantity > 0 ? "border-primary ring-2 ring-primary/50" : "border-border")}>
+    <Card 
+        className={cn("shadow-md flex flex-col transition-all duration-200 cursor-pointer", cartQuantity > 0 ? "border-primary ring-2 ring-primary/50" : "border-border")}
+        onClick={() => onViewItemDetails(item)}
+    >
       <CardHeader>
          <div className="relative w-full h-48 mb-4">
           <Image
@@ -119,7 +124,10 @@ export default function InventoryItemCard({
 
         {item.measurements && <p><span className="font-semibold">القياسات:</span> {item.measurements}</p>}
       </CardContent>
-       <CardFooter className="mt-auto pt-4 flex-col gap-2">
+       <CardFooter 
+          className="mt-auto pt-4 flex-col gap-2"
+          onClick={(e) => e.stopPropagation()} // Prevent card click when using controls
+       >
             <div className="flex w-full items-center gap-2">
                 <Button onClick={handleDecrement} variant="outline" size="icon" className="h-10 w-10" disabled={isOutOfStock || cartQuantity === 0}>
                     <Minus className="h-4 w-4" />

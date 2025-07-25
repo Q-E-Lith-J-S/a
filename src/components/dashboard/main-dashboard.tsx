@@ -571,23 +571,23 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     }
   }, [toast, activeStore.id, user, uploadImage, createNotificationsForNewOrder]);
 
-  const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus) => {
+  const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus, isBulk: boolean = false) => {
     if (!activeStore.id || !user) return;
     const orderToUpdate = orders.find(o => o.id === orderId && o.storeId === activeStore.id);
     if (!orderToUpdate) {
-      toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" }); return;
+      if(!isBulk) toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" }); return;
     }
     
     const canChangeThisOrderStatus = currentUserPermissions?.canChangeOrderStatusForAll;
     if (!canChangeThisOrderStatus) {
-        toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة هذا الطلب.", variant: "destructive" }); return;
+        if(!isBulk) toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة هذا الطلب.", variant: "destructive" }); return;
     }
 
     const lockKey = `status-${orderId}-${newStatus}`;
     if (orderUpdateLockRef.current.has(lockKey)) return;
     orderUpdateLockRef.current.add(lockKey);
     
-    toast({ title: "جاري التحديث...", description: `جاري تحديث حالة الطلب #${orderId.substring(0, 6)}.` });
+    if(!isBulk) toast({ title: "جاري التحديث...", description: `جاري تحديث حالة الطلب #${orderId.substring(0, 6)}.` });
 
     const originalStatus = orderToUpdate.deliveryStatus;
     let itemsNeedStockAdjustment = false;
@@ -606,11 +606,11 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
                 if (orderItem.isCustom || !orderItem.itemId) continue; 
                 const currentItem = inventoryItemsMap.get(orderItem.itemId);
                 if (!currentItem) { canDeductAll = false; break; } 
-                else if (currentItem.quantityInStock < orderItem.quantity) { canDeductAll = false; toast({ title: "كمية غير كافية", description: `مخزون ${orderItem.itemName} (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`, variant: "destructive" }); break; }
+                else if (currentItem.quantityInStock < orderItem.quantity) { canDeductAll = false; if(!isBulk) toast({ title: "كمية غير كافية", description: `مخزون ${orderItem.itemName} (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`, variant: "destructive" }); break; }
             }
         }
         if (!canDeductAll) { 
-            toast({ title: "فشل التحديث", description: `لا يمكن تحديث الحالة بسبب عدم كفاية المخزون لمنتج واحد على الأقل.`, variant: "destructive" });
+            if(!isBulk) toast({ title: "فشل التحديث", description: `لا يمكن تحديث الحالة بسبب عدم كفاية المخزون لمنتج واحد على الأقل.`, variant: "destructive" });
             orderUpdateLockRef.current.delete(lockKey); 
             return; 
         }
@@ -626,9 +626,9 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     }
     try {
       await batch.commit();
-      toast({ title: "✅ نجاح", description: `تم تحديث حالة الطلب بنجاح.` });
+      if(!isBulk) toast({ title: "✅ نجاح", description: `تم تحديث حالة الطلب بنجاح.` });
     } catch (error) {
-      toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+      if(!isBulk) toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     } finally {
       setTimeout(() => orderUpdateLockRef.current.delete(lockKey), 300); 
     }
@@ -782,23 +782,23 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   }, [toast, items, activeStore.id, user, uploadImage]);
 
 
-  const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
+  const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus, isBulk: boolean = false) => {
     if (!activeStore.id || !user) return;
     const orderToUpdate = orders.find(o => o.id === orderId && o.storeId === activeStore.id);
-    if (!orderToUpdate) { toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return; }
+    if (!orderToUpdate) { if(!isBulk) toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return; }
     const canChangeThisOrder = currentUserPermissions?.canEditAllOrders;
     if (!canChangeThisOrder) {
-        toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة تقسيم هذا الطلب.", variant: "destructive" }); return;
+        if(!isBulk) toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة تقسيم هذا الطلب.", variant: "destructive" }); return;
     }
     
-    toast({ title: "جاري التحديث...", description: `جاري تحديث حالة تقسيم الطلب #${orderId.substring(0, 6)}.` });
+    if(!isBulk) toast({ title: "جاري التحديث...", description: `جاري تحديث حالة تقسيم الطلب #${orderId.substring(0, 6)}.` });
 
     const orderRef = doc(db, 'orders', orderId);
     try {
       await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
-       toast({ title: "✅ نجاح", description: "تم تحديث حالة التقسيم بنجاح." });
+       if(!isBulk) toast({ title: "✅ نجاح", description: "تم تحديث حالة التقسيم بنجاح." });
     } catch (error) {
-      toast({ title: "🔴 فشل تحديث حالة التقسيم!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+      if(!isBulk) toast({ title: "🔴 فشل تحديث حالة التقسيم!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, currentUserPermissions, user, orders]);
 
@@ -1051,7 +1051,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
                 </AlertDescription>
             </Alert>
         )}
-        <Tabs value={activeTab} onValueChange={handleTabChange} dir="rtl">
+        <Tabs value={activeTab} onValueChange={handleTabChange} dir="rtl" className="w-full">
           {currentUserPermissions.canViewOverview && (
             <TabsContent value="overview">
               <OverviewTabContent 

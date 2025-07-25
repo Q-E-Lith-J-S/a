@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { Item } from '@/types';
@@ -11,6 +12,7 @@ interface ItemCardProps {
   onPurchase: (item: Item) => void;
   onEdit: (item: Item) => void;
   onDelete: (item: Item) => void;
+  onViewDetails: (item: Item) => void;
   canEdit: boolean;
   canDelete: boolean;
 }
@@ -25,12 +27,15 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
   return placeholder;
 };
 
-export default function ItemCard({ item, onPurchase, onEdit, onDelete, canEdit, canDelete }: ItemCardProps) {
+export default function ItemCard({ item, onPurchase, onEdit, onDelete, onViewDetails, canEdit, canDelete }: ItemCardProps) {
   const placeholderUrl = `https://placehold.co/600x400.png`;
   const imageUrl = getSafeImageUrl(item.imageUrls?.[0], placeholderUrl);
 
   return (
-    <Card className="flex flex-col justify-between shadow-lg hover:shadow-xl transition-shadow duration-300">
+    <Card 
+      className="flex flex-col justify-between shadow-lg hover:shadow-xl transition-shadow duration-300 cursor-pointer"
+      onClick={() => onViewDetails(item)}
+    >
       <CardHeader>
         <div className="relative w-full h-48 mb-4">
           <Image
@@ -54,7 +59,10 @@ export default function ItemCard({ item, onPurchase, onEdit, onDelete, canEdit, 
         {item.notes && <p><span className="font-semibold">ملاحظات:</span> {item.notes}</p>}
         <p className="text-xs text-gray-400 mt-2">أضيف في: {new Date(item.createdAt).toLocaleString('ar-EG')}</p>
       </CardContent>
-      <CardFooter className="flex-col space-y-2">
+      <CardFooter 
+        className="flex-col space-y-2"
+        onClick={(e) => e.stopPropagation()} // Prevent card click when interacting with footer
+      >
         <Button onClick={() => onPurchase(item)} className="w-full bg-green-600 hover:bg-green-700">
           <PlusCircle className="ms-2 h-4 w-4" /> شراء (إضافة للمخزون)
         </Button>

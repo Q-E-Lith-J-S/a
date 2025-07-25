@@ -7,6 +7,7 @@ import type { Item, Order, ItemPatchData, Customer, UserRole, OrderItem } from '
 import InventoryItemCard from './inventory-item-card';
 import AddOrderModal from './add-order-modal';
 import EditItemModal from '../items/edit-item-modal';
+import ItemDetailsModal from '../items/item-details-modal';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,7 +47,9 @@ export default function InventoryTabContent({
 }: InventoryTabContentProps) {
   const [isAddOrderModalOpen, setIsAddOrderModalOpen] = useState(false);
   const [isEditItemModalOpen, setIsEditItemModalOpen] = useState(false);
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedItemForEdit, setSelectedItemForEdit] = useState<Item | null>(null);
+  const [selectedItemForDetails, setSelectedItemForDetails] = useState<Item | null>(null);
   const [isConfirmRemoveInventoryDialogOpen, setIsConfirmRemoveInventoryDialogOpen] = useState(false);
   const [itemToRemoveFromInventory, setItemToRemoveFromInventory] = useState<Item | null>(null);
 
@@ -90,6 +93,11 @@ export default function InventoryTabContent({
     if (!canEditItems) return;
     setSelectedItemForEdit(item);
     setIsEditItemModalOpen(true);
+  };
+
+  const handleOpenDetailsModal = (item: Item) => {
+    setSelectedItemForDetails(item);
+    setIsDetailsModalOpen(true);
   };
 
   const handleOpenRemoveInventoryDialog = (item: Item) => {
@@ -178,55 +186,57 @@ export default function InventoryTabContent({
   }, [cart, allItems, currentUserRole]);
 
   return (
-    <div className="space-y-6">
-       <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-        <h2 className="text-3xl font-bold text-card-foreground font-headline">المخزون</h2>
-        <div className="flex items-center gap-2">
-            <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
-                <PopoverTrigger asChild>
-                <Button variant="outline"> <Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`} </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-80" align="end">
-                    <div className="grid gap-4 p-4 max-h-[70vh] overflow-y-auto">
-                      <div className="space-y-2"><h4 className="font-medium">فلاتر المخزون</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
-                      <div className="grid gap-2">
-                        <div><Label htmlFor="invItemNameSearchFltr">اسم المنتج</Label><Input id="invItemNameSearchFltr" value={itemNameSearch} onChange={(e) => setItemNameSearch(e.target.value)} /></div>
-                        {canSeePurchasePrices && (
+    <div className="space-y-4">
+      <div className="sticky top-[64px] z-30 bg-background/95 backdrop-blur-sm -mx-4 sm:-mx-6 px-4 sm:px-6 py-4 border-b">
+        <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+            <h2 className="text-2xl font-bold text-card-foreground font-headline">المخزون</h2>
+            <div className="flex items-center gap-2">
+                <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
+                    <PopoverTrigger asChild>
+                    <Button variant="outline"> <Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`} </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-80" align="end">
+                        <div className="grid gap-4 p-4 max-h-[70vh] overflow-y-auto">
+                        <div className="space-y-2"><h4 className="font-medium">فلاتر المخزون</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
+                        <div className="grid gap-2">
+                            <div><Label htmlFor="invItemNameSearchFltr">اسم المنتج</Label><Input id="invItemNameSearchFltr" value={itemNameSearch} onChange={(e) => setItemNameSearch(e.target.value)} /></div>
+                            {canSeePurchasePrices && (
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div><Label htmlFor="invMinPPFltr">أقل سعر شراء</Label><Input id="invMinPPFltr" type="number" value={minPurchasePrice} onChange={(e) => setMinPurchasePrice(e.target.value)} /></div>
+                                    <div><Label htmlFor="invMaxPPFltr">أقصى سعر شراء</Label><Input id="invMaxPPFltr" type="number" value={maxPurchasePrice} onChange={(e) => setMaxPurchasePrice(e.target.value)} /></div>
+                                </div>
+                            )}
                             <div className="grid grid-cols-2 gap-2">
-                                <div><Label htmlFor="invMinPPFltr">أقل سعر شراء</Label><Input id="invMinPPFltr" type="number" value={minPurchasePrice} onChange={(e) => setMinPurchasePrice(e.target.value)} /></div>
-                                <div><Label htmlFor="invMaxPPFltr">أقصى سعر شراء</Label><Input id="invMaxPPFltr" type="number" value={maxPurchasePrice} onChange={(e) => setMaxPurchasePrice(e.target.value)} /></div>
+                                <div><Label htmlFor="invMinCSPFltr">أقل سعر عميل</Label><Input id="invMinCSPFltr" type="number" value={minClientSalePrice} onChange={(e) => setMinClientSalePrice(e.target.value)} /></div>
+                                <div><Label htmlFor="invMaxCSPFltr">أقصى سعر عميل</Label><Input id="invMaxCSPFltr" type="number" value={maxClientSalePrice} onChange={(e) => setMaxClientSalePrice(e.target.value)} /></div>
                             </div>
-                        )}
-                        <div className="grid grid-cols-2 gap-2">
-                            <div><Label htmlFor="invMinCSPFltr">أقل سعر عميل</Label><Input id="invMinCSPFltr" type="number" value={minClientSalePrice} onChange={(e) => setMinClientSalePrice(e.target.value)} /></div>
-                            <div><Label htmlFor="invMaxCSPFltr">أقصى سعر عميل</Label><Input id="invMaxCSPFltr" type="number" value={maxClientSalePrice} onChange={(e) => setMaxClientSalePrice(e.target.value)} /></div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div><Label htmlFor="invMinCustSPFltr">أقل سعر زبون</Label><Input id="invMinCustSPFltr" type="number" value={minCustomerSalePrice} onChange={(e) => setMinCustomerSalePrice(e.target.value)} /></div>
+                                <div><Label htmlFor="invMaxCustSPFltr">أقصى سعر زبون</Label><Input id="invMaxCustSPFltr" type="number" value={maxCustomerSalePrice} onChange={(e) => setMaxCustomerSalePrice(e.target.value)} /></div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div><Label htmlFor="invMinQtyFltr">أقل كمية</Label><Input id="invMinQtyFltr" type="number" value={minQuantityInStock} onChange={(e) => setMinQuantityInStock(e.target.value)} /></div>
+                                <div><Label htmlFor="invMaxQtyFltr">أقصى كمية</Label><Input id="invMaxQtyFltr" type="number" value={maxQuantityInStock} onChange={(e) => setMaxQuantityInStock(e.target.value)} /></div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div><Label htmlFor="dateFromFilterInv">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterInv" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
+                                <div><Label htmlFor="dateToFilterInv">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterInv" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
+                            </div>
+                            <Button onClick={() => clearAllFilters(true)} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <div><Label htmlFor="invMinCustSPFltr">أقل سعر زبون</Label><Input id="invMinCustSPFltr" type="number" value={minCustomerSalePrice} onChange={(e) => setMinCustomerSalePrice(e.target.value)} /></div>
-                            <div><Label htmlFor="invMaxCustSPFltr">أقصى سعر زبون</Label><Input id="invMaxCustSPFltr" type="number" value={maxCustomerSalePrice} onChange={(e) => setMaxCustomerSalePrice(e.target.value)} /></div>
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <div><Label htmlFor="invMinQtyFltr">أقل كمية</Label><Input id="invMinQtyFltr" type="number" value={minQuantityInStock} onChange={(e) => setMinQuantityInStock(e.target.value)} /></div>
-                            <div><Label htmlFor="invMaxQtyFltr">أقصى كمية</Label><Input id="invMaxQtyFltr" type="number" value={maxQuantityInStock} onChange={(e) => setMaxQuantityInStock(e.target.value)} /></div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <div><Label htmlFor="dateFromFilterInv">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterInv" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
-                            <div><Label htmlFor="dateToFilterInv">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterInv" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
-                        </div>
-                        <Button onClick={() => clearAllFilters(true)} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
-                      </div>
-                    </div>
-                </PopoverContent>
-            </Popover>
-             {cart.size > 0 && (
-                 <Button onClick={clearCartAndState} variant="destructive">
-                    <Ban className="ms-2 h-4 w-4" /> إلغاء الطلب
+                    </PopoverContent>
+                </Popover>
+                {cart.size > 0 && (
+                    <Button onClick={clearCartAndState} variant="destructive">
+                        <Ban className="ms-2 h-4 w-4" /> إلغاء الطلب
+                    </Button>
+                )}
+                <Button onClick={handleOpenOrderModal} className="min-w-[150px]">
+                {cart.size > 0 ? <ShoppingCart className="ms-2 h-4 w-4" /> : <Plus className="ms-2 h-4 w-4" />}
+                {cart.size > 0 ? `إكمال الطلب (${cart.size})` : 'إضافة طلب'}
                 </Button>
-            )}
-            <Button onClick={handleOpenOrderModal} className="min-w-[150px]">
-              {cart.size > 0 ? <ShoppingCart className="ms-2 h-4 w-4" /> : <Plus className="ms-2 h-4 w-4" />}
-              {cart.size > 0 ? `إكمال الطلب (${cart.size})` : 'إضافة طلب'}
-            </Button>
+            </div>
         </div>
       </div>
       
@@ -238,6 +248,7 @@ export default function InventoryTabContent({
               cartQuantity={cart.get(item.id) || 0}
               onAddToCart={handleAddToCart}
               onEditItemDetails={handleOpenEditItemModal}
+              onViewItemDetails={handleOpenDetailsModal}
               onSetStockToZero={handleOpenRemoveInventoryDialog}
               currentUserRole={currentUserRole}
               canEditItems={canEditItems}
@@ -263,6 +274,13 @@ export default function InventoryTabContent({
         clearCartAndState={clearCartAndState}
       />
       {canEditItems && <EditItemModal itemToEdit={selectedItemForEdit} isOpen={isEditItemModalOpen} onClose={() => setIsEditItemModalOpen(false)} onEditItem={onEditItem} />}
+      <ItemDetailsModal 
+        isOpen={isDetailsModalOpen} 
+        onClose={() => setIsDetailsModalOpen(false)} 
+        item={selectedItemForDetails}
+        currentUserRole={currentUserRole}
+        canSeePurchasePrices={canSeePurchasePrices}
+      />
       {canEditItems && <ConfirmDeleteDialog isOpen={isConfirmRemoveInventoryDialogOpen} onClose={() => setIsConfirmRemoveInventoryDialogOpen(false)} onConfirm={confirmRemoveItemFromInventory} title={`تصفير مخزون: ${itemToRemoveFromInventory?.name || ''}`} description="متأكد من تصفير كمية المنتج؟" confirmButtonText="نعم، قم بالتصفير" />}
     </div>
   );
