@@ -171,7 +171,7 @@ export default function SalesTabContent({
   };
   
   const handleBulkUpdate = useCallback(async (
-    updateFunction: (orderId: string, value: any, isBulk: boolean) => void, 
+    updateFunction: (orderId: string, value: any, isBulk: boolean) => Promise<void> | void, 
     value: any, 
     type: string
   ) => {
@@ -183,10 +183,13 @@ export default function SalesTabContent({
     });
 
     try {
-      const promises = Array.from(selectedOrders).map(orderId => 
-        updateFunction(orderId, value, true)
+      // Using Promise.all to wait for all updates to complete
+      const updatePromises = Array.from(selectedOrders).map(orderId => 
+        Promise.resolve(updateFunction(orderId, value, true))
       );
-      await Promise.all(promises);
+      
+      await Promise.all(updatePromises);
+      
       toast({
         title: "✅ نجاح",
         description: `تم تحديث ${type} للطلبات المحددة بنجاح.`,
@@ -194,7 +197,7 @@ export default function SalesTabContent({
     } catch (error) {
       toast({
         title: "🔴 فشل",
-        description: `حدث خطأ أثناء التحديث: ${(error as Error).message}`,
+        description: `حدث خطأ أثناء التحديث الجماعي: ${(error as Error).message}`,
         variant: "destructive",
       });
     } finally {
@@ -345,7 +348,7 @@ export default function SalesTabContent({
         </div>
       </div>
 
-      <SalesDashboardStats orders={orders} />
+      <SalesDashboardStats orders={displayedOrders} />
       
        {selectedOrders.size > 0 && (
          <div className="p-3 bg-accent/20 rounded-lg flex flex-col sm:flex-row items-center justify-between gap-3">

@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -17,7 +18,7 @@ interface SalesStats {
 }
 
 interface SalesDashboardStatsProps {
-  orders: Order[];
+  orders: Order[]; // This will now receive filtered or all orders
 }
 
 export default function SalesDashboardStats({ orders }: SalesDashboardStatsProps) {
@@ -26,10 +27,11 @@ export default function SalesDashboardStats({ orders }: SalesDashboardStatsProps
   const pathname = usePathname();
   
   const calculateStats = (
+    ordersToCalc: Order[],
     filterDeliveryStatus?: OrderStatus, 
     filterDivisionStatus?: OrderDivisionStatus
   ): SalesStats => {
-    let filteredOrders = orders;
+    let filteredOrders = ordersToCalc;
 
     if (filterDeliveryStatus) {
       filteredOrders = filteredOrders.filter(o => o.deliveryStatus === filterDeliveryStatus);
@@ -53,12 +55,13 @@ export default function SalesDashboardStats({ orders }: SalesDashboardStatsProps
     router.push(`${pathname}?${searchParams.toString()}`);
   }
 
-  const allOrdersStats = calculateStats();
-  const pendingStats = calculateStats('pending');
-  const deliveredStats = calculateStats('delivered');
-  const returnedStats = calculateStats('returned');
-  const dividedStats = calculateStats(undefined, 'divided');
-  const notDividedStats = calculateStats(undefined, 'not_divided');
+  // Calculate stats based on the passed 'orders' prop (which is already filtered)
+  const allOrdersStats = calculateStats(orders);
+  const pendingStats = calculateStats(orders, 'pending');
+  const deliveredStats = calculateStats(orders, 'delivered');
+  const returnedStats = calculateStats(orders, 'returned');
+  const dividedStats = calculateStats(orders, undefined, 'divided');
+  const notDividedStats = calculateStats(orders, undefined, 'not_divided');
 
   const StatCard: React.FC<{
     title: string;
@@ -84,12 +87,9 @@ export default function SalesDashboardStats({ orders }: SalesDashboardStatsProps
             <p className="text-3xl font-bold">{stats.count.toLocaleString()}</p>
             <div className="text-xs mt-1 space-y-0.5 text-white/90">
             <p>إجمالي البيع: {stats.totalSalePrice.toLocaleString()} د.ع</p>
-            {currentUserRole !== 'client' && (
-                <>
-                <p>إجمالي الشراء: {stats.totalPurchaseCost.toLocaleString()} د.ع</p>
-                <p>إجمالي الربح: <span className={`font-semibold ${stats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}`}>{stats.totalProfit.toLocaleString()} د.ع</span></p>
-                </>
-            )}
+            {/* Always show profit and purchase cost for simplicity and based on user request */}
+            <p>إجمالي الشراء: {stats.totalPurchaseCost.toLocaleString()} د.ع</p>
+            <p>إجمالي الربح: <span className={`font-semibold ${stats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}`}>{stats.totalProfit.toLocaleString()} د.ع</span></p>
             </div>
         </CardContent>
         </Card>
@@ -99,7 +99,7 @@ export default function SalesDashboardStats({ orders }: SalesDashboardStatsProps
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
       <StatCard 
-        title="إجمالي الطلبات" 
+        title="إجمالي الطلبات (المفلترة)" 
         stats={allOrdersStats} 
         className="bg-gradient-to-br from-primary to-purple-700" 
         icon={<BarChart className="h-5 w-5 text-white/80" />} 
