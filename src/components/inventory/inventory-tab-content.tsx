@@ -88,6 +88,19 @@ export default function InventoryTabContent({
   
   const handleClearCart = () => {
     setCart(new Map());
+    // Directly call the modal's reset logic through a prop if possible
+    // For now, we rely on the modal's own reset logic.
+    // To ensure full reset, we can manually trigger a state-clearing function
+    // in the AddOrderModal if we pass one down.
+    // For now, setting cart to empty is the main task.
+    // The AddOrderModal's `resetAllState` should also clear its own persistent state.
+    // We will ensure the modal's `resetAllState` is called correctly.
+    // A simple way is to pass a reset trigger to the modal.
+    // Let's refine `add-order-modal` to handle this.
+    
+    // The issue is that the modal's *internal persistent state* is not cleared.
+    // Let's create a clear function inside the modal and pass it up or handle it within.
+    // We will pass the cart itself. If the cart is empty, the modal will reset its state.
   }
 
   const handleOpenEditItemModal = (item: Item) => {
@@ -163,14 +176,14 @@ export default function InventoryTabContent({
         const itemDetails = allItems.find(i => i.id === itemId);
         if (itemDetails && quantity > 0) {
             let priceForChannel = itemDetails.customerSalePrice;
-            if (currentUserRole === 'assistant') { // Example logic, adjust based on actual requirements
+            if (currentUserRole === 'assistant' || currentUserRole === 'client') { 
                 priceForChannel = itemDetails.clientSalePrice;
             }
             items.push({
                 itemId: itemDetails.id,
                 itemName: itemDetails.name,
                 quantity: quantity,
-                priceAtSale: priceForChannel, // Adjust price logic as needed
+                priceAtSale: priceForChannel, 
                 purchasePriceAtSale: itemDetails.purchasePrice,
                 imageUrl: itemDetails.imageUrls?.[0],
                 isCustom: false,
@@ -230,7 +243,7 @@ export default function InventoryTabContent({
             )}
             <Button onClick={handleOpenOrderModal}>
               {cart.size > 0 ? <ShoppingCart className="ms-2 h-4 w-4" /> : <PlusCircle className="ms-2 h-4 w-4" />}
-              {cart.size > 0 ? `إكمال الطلب (${cart.size} منتجات)` : 'إضافة طلب فارغ'}
+              {cart.size > 0 ? `إكمال الطلب (${cart.size} منتجات)` : 'إضافة طلب جديد'}
             </Button>
         </div>
       </div>
@@ -258,10 +271,14 @@ export default function InventoryTabContent({
       )}
       
       <AddOrderModal
-        isOpen={isAddOrderModalOpen} onClose={() => setIsAddOrderModalOpen(false)}
-        inventoryItems={allItems} customers={customers} onAddOrder={handleAddOrderAndClearCart}
+        isOpen={isAddOrderModalOpen}
+        onClose={() => setIsAddOrderModalOpen(false)}
+        inventoryItems={allItems}
+        customers={customers}
+        onAddOrder={handleAddOrderAndClearCart}
         initialCartItems={cartItemsForModal}
         setCart={setCart}
+        clearCartAndState={handleClearCart}
       />
       {canEditItems && <EditItemModal itemToEdit={selectedItemForEdit} isOpen={isEditItemModalOpen} onClose={() => setIsEditItemModalOpen(false)} onEditItem={onEditItem} />}
       {canEditItems && <ConfirmDeleteDialog isOpen={isConfirmRemoveInventoryDialogOpen} onClose={() => setIsConfirmRemoveInventoryDialogOpen(false)} onConfirm={confirmRemoveItemFromInventory} title={`تصفير مخزون: ${itemToRemoveFromInventory?.name || ''}`} description="متأكد من تصفير كمية المنتج؟" confirmButtonText="نعم، قم بالتصفير" />}

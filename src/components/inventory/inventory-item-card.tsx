@@ -43,9 +43,8 @@ export default function InventoryItemCard({
 
   const handleQuantityChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
-    // Allow empty input to clear it, otherwise parse to number
     if (value === '') {
-      onAddToCart(item, 0); // Or handle as needed, maybe set quantity to 0
+      onAddToCart(item, 0); 
     } else {
       const newQuantity = parseInt(value, 10);
       if (!isNaN(newQuantity) && newQuantity >= 0) {

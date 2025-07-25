@@ -27,7 +27,8 @@ interface AddOrderModalProps {
   customers: Customer[];
   onAddOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> & { imageFiles?: File[] }) => void;
   initialCartItems?: OrderItem[];
-  setCart: (cart: Map<string, number>) => void; // Allow modal to clear cart
+  setCart: (cart: Map<string, number>) => void;
+  clearCartAndState: () => void;
 }
 
 interface SelectedProductForOrder extends OrderItem {
@@ -38,7 +39,10 @@ interface SelectedProductForOrder extends OrderItem {
 let persistentFormData: any = {};
 let persistentSelectedProducts: SelectedProductForOrder[] = [];
 
-export default function AddOrderModal({ isOpen, onClose, inventoryItems, customers, onAddOrder, initialCartItems = [], setCart }: AddOrderModalProps) {
+export default function AddOrderModal({ 
+    isOpen, onClose, inventoryItems, customers, onAddOrder, 
+    initialCartItems = [], setCart, clearCartAndState 
+}: AddOrderModalProps) {
   const { toast } = useToast();
   const { user, currentUserRole, activeUserCustomerId } = useAuth();
 
@@ -117,11 +121,18 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
   const resetAllState = useCallback(() => {
     persistentFormData = {};
     persistentSelectedProducts = [];
-    setCart(new Map()); // Also clear the parent cart state
+    clearCartAndState();
     onClose();
-  }, [onClose, setCart]);
+  }, [onClose, clearCartAndState]);
 
   useEffect(() => {
+    // If the cart is empty (e.g., cleared from outside), reset the modal state
+    if (initialCartItems.length === 0) {
+        persistentSelectedProducts = [];
+        // Optionally reset form data if cart is cleared
+        // persistentFormData = {}; 
+    }
+    
     if (isOpen) {
       // If there are initial items (from cart), they override any persistent products.
       if (initialCartItems.length > 0) {
@@ -205,7 +216,7 @@ export default function AddOrderModal({ isOpen, onClose, inventoryItems, custome
         if (inventoryItem) {
             let newPrice = value === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
             if (currentUserRole === 'client' && value === 'client') {
-              newPrice = inventoryItem.customerSalePrice;
+              newPrice = inventoryItem.clientSalePrice; // Clients always get client price when channel is client
             }
             return { ...p, priceAtSale: newPrice };
         }
