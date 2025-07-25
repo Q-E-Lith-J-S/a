@@ -16,6 +16,7 @@ import { Plus, Users, Search, XCircle, Pencil, Trash2, FilePlus2, Eye, CalendarD
 import { Label } from '@/components/ui/label';
 import { Calendar } from "@/components/ui/calendar"; 
 import { format, startOfDay, endOfDay } from 'date-fns';
+import Fuse from 'fuse.js';
 
 interface CustomersTabContentProps {
   customers: Customer[];
@@ -29,6 +30,12 @@ interface CustomersTabContentProps {
   canEditCustomers: boolean;
   canDeleteCustomers: boolean;
 }
+
+const fuseOptions = {
+    keys: ['name', 'phone'],
+    threshold: 0.4,
+    includeScore: true,
+};
 
 export default function CustomersTabContent({
   customers, activeStore, onAddCustomer, onEditCustomer, onDeleteCustomer, onAddTransaction, onViewCustomerDetails,
@@ -86,15 +93,26 @@ export default function CustomersTabContent({
   };
 
   const displayedCustomers = useMemo(() => {
-    return customers.filter(customer => {
-      const nameMatch = customerNameSearch ? customer.name.toLowerCase().includes(customerNameSearch.toLowerCase()) : true;
-      const phoneMatch = customerPhoneSearch ? (customer.phone || '').includes(customerPhoneSearch) : true;
+    let filteredCustomers = customers.filter(customer => {
       const statusMatch = customerStatusFilter === 'all' || customer.status === customerStatusFilter;
       const customerDate = new Date(customer.createdAt);
       const dateFromMatch = dateFrom ? customerDate >= startOfDay(dateFrom) : true;
       const dateToMatch = dateTo ? customerDate <= endOfDay(dateTo) : true;
-      return nameMatch && phoneMatch && statusMatch && dateFromMatch && dateToMatch;
+      return statusMatch && dateFromMatch && dateToMatch;
     });
+
+    const searchPattern = [
+        customerNameSearch.trim() && { name: customerNameSearch.trim() },
+        customerPhoneSearch.trim() && { phone: customerPhoneSearch.trim() }
+    ].filter(Boolean);
+
+    if (searchPattern.length > 0) {
+        const fuse = new Fuse(filteredCustomers, fuseOptions);
+        // Using an OR search if both name and phone are provided
+        return fuse.search({ $or: searchPattern as any }).map(result => result.item);
+    }
+
+    return filteredCustomers;
   }, [customers, customerNameSearch, customerPhoneSearch, customerStatusFilter, dateFrom, dateTo]);
 
   const getStatusColorClass = (status: string) => {

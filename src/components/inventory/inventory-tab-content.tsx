@@ -16,6 +16,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { PlusCircle, Warehouse, Search, XCircle, CalendarDays } from 'lucide-react';
 import { Calendar } from "@/components/ui/calendar"; 
 import { format, startOfDay, endOfDay } from 'date-fns';
+import Fuse from 'fuse.js';
 
 interface InventoryTabContentProps {
   inventoryItems: Item[]; 
@@ -27,6 +28,12 @@ interface InventoryTabContentProps {
   canEditItems: boolean;
   canSeePurchasePrices: boolean;
 }
+
+const fuseOptions = {
+  keys: ['name'],
+  threshold: 0.4,
+  includeScore: true,
+};
 
 export default function InventoryTabContent({ 
   inventoryItems: allItems, 
@@ -91,8 +98,7 @@ export default function InventoryTabContent({
   ].filter(Boolean).length;
 
   const displayedInventoryItems = useMemo(() => {
-    return allItems.filter(item => {
-      const nameMatch = itemNameSearch ? item.name.toLowerCase().includes(itemNameSearch.toLowerCase()) : true;
+    let filteredItems = allItems.filter(item => {
       const minPP = minPurchasePrice ? parseFloat(minPurchasePrice) : -Infinity;
       const maxPP = maxPurchasePrice ? parseFloat(maxPurchasePrice) : Infinity;
       const purchasePriceMatch = canSeePurchasePrices ? (item.purchasePrice >= minPP && item.purchasePrice <= maxPP) : true;
@@ -110,8 +116,15 @@ export default function InventoryTabContent({
       const dateFromMatch = dateFrom ? itemDate >= startOfDay(dateFrom) : true;
       const dateToMatch = dateTo ? itemDate <= endOfDay(dateTo) : true;
 
-      return nameMatch && purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch && quantityMatch && dateFromMatch && dateToMatch;
+      return purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch && quantityMatch && dateFromMatch && dateToMatch;
     });
+
+    if (itemNameSearch.trim()) {
+      const fuse = new Fuse(filteredItems, fuseOptions);
+      return fuse.search(itemNameSearch.trim()).map(result => result.item);
+    }
+    
+    return filteredItems;
   }, [allItems, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice, minQuantityInStock, maxQuantityInStock, dateFrom, dateTo, canSeePurchasePrices]);
   
 

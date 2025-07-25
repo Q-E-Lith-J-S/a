@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Plus, PackageOpen, Search, XCircle, CalendarDays } from 'lucide-react';
 import { Calendar } from "@/components/ui/calendar"; 
 import { format, startOfDay, endOfDay } from 'date-fns'; 
+import Fuse from 'fuse.js';
 
 interface ItemsTabContentProps {
   items: Item[];
@@ -27,6 +28,12 @@ interface ItemsTabContentProps {
   canEditItems: boolean;
   canDeleteItems: boolean;
 }
+
+const fuseOptions = {
+  keys: ['name'],
+  threshold: 0.4, // Adjust for more or less strictness
+  includeScore: true,
+};
 
 export default function ItemsTabContent({ 
   items, onAddItem, onPurchaseItem, onEditItem, onDeleteItem,
@@ -91,14 +98,15 @@ export default function ItemsTabContent({
   ].filter(Boolean).length;
 
   const displayedItems = useMemo(() => {
-    return items.filter(item => {
-      const nameMatch = itemNameSearch ? item.name.toLowerCase().includes(itemNameSearch.toLowerCase()) : true;
+    let filteredItems = items.filter(item => {
       const minPP = minPurchasePrice ? parseFloat(minPurchasePrice) : -Infinity;
       const maxPP = maxPurchasePrice ? parseFloat(maxPurchasePrice) : Infinity;
       const purchasePriceMatch = item.purchasePrice >= minPP && item.purchasePrice <= maxPP;
+      
       const minCSP = minClientSalePrice ? parseFloat(minClientSalePrice) : -Infinity;
       const maxCSP = maxClientSalePrice ? parseFloat(maxClientSalePrice) : Infinity;
       const clientSalePriceMatch = item.clientSalePrice >= minCSP && item.clientSalePrice <= maxCSP;
+
       const minCustSP = minCustomerSalePrice ? parseFloat(minCustomerSalePrice) : -Infinity;
       const maxCustSP = maxCustomerSalePrice ? parseFloat(maxCustomerSalePrice) : Infinity;
       const customerSalePriceMatch = item.customerSalePrice >= minCustSP && item.customerSalePrice <= maxCustSP;
@@ -107,8 +115,15 @@ export default function ItemsTabContent({
       const dateFromMatch = dateFrom ? itemDate >= startOfDay(dateFrom) : true;
       const dateToMatch = dateTo ? itemDate <= endOfDay(dateTo) : true;
       
-      return nameMatch && purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch && dateFromMatch && dateToMatch;
+      return purchasePriceMatch && clientSalePriceMatch && customerSalePriceMatch && dateFromMatch && dateToMatch;
     });
+
+    if (itemNameSearch.trim()) {
+      const fuse = new Fuse(filteredItems, fuseOptions);
+      return fuse.search(itemNameSearch.trim()).map(result => result.item);
+    }
+
+    return filteredItems;
   }, [items, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice, dateFrom, dateTo]);
 
   return (

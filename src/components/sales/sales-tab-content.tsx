@@ -21,6 +21,7 @@ import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Tra
 import { Label } from '@/components/ui/label';
 import { format, startOfDay, endOfDay, parseISO } from 'date-fns'; 
 import { cn } from '@/lib/utils';
+import Fuse from 'fuse.js';
 
 interface SalesTabContentProps {
   orders: Order[];
@@ -37,6 +38,12 @@ interface SalesTabContentProps {
 
 const statusTextMap: Record<OrderStatus, string> = { pending: 'قيد التوصيل', delivered: 'واصل', returned: 'راجع' };
 const divisionStatusTextMap: Record<OrderDivisionStatus, string> = { divided: 'تم التقسيم', not_divided: 'لم يتم التقسيم' };
+
+const fuseOptions = {
+    keys: ['finalBuyerName', 'finalBuyerPhone', 'recipientName', 'recipientPhone', 'id'],
+    threshold: 0.4,
+    includeScore: true,
+};
 
 export default function SalesTabContent({
   orders, inventoryItems, customers, onUpdateOrderStatus, onUpdateOrderDivisionStatus, onDeleteOrder, onEditOrder,
@@ -56,8 +63,7 @@ export default function SalesTabContent({
 
 
   // Filters are now derived from URL search params
-  const nameSearch = searchParams.get('name') || '';
-  const phoneSearch = searchParams.get('phone') || '';
+  const nameOrPhoneSearch = searchParams.get('search') || '';
   const orderIdSearch = searchParams.get('orderId') || '';
   const itemIdSearch = searchParams.get('itemId') || '';
   const customerIdSearch = searchParams.get('customerId') || '';
@@ -84,18 +90,14 @@ export default function SalesTabContent({
   };
   
   const activeFilterCount = [
-    nameSearch, phoneSearch, orderIdSearch, itemIdSearch, customerIdSearch,
+    nameOrPhoneSearch, orderIdSearch, itemIdSearch, customerIdSearch,
     deliveryStatus !== 'all' ? deliveryStatus : '',
     divisionStatus !== 'all' ? divisionStatus : '',
     fromDate, toDate
   ].filter(Boolean).length;
 
   const displayedOrders = useMemo(() => {
-    return orders.filter(order => {
-      const nameSearchLower = nameSearch.toLowerCase();
-      const nameMatches = nameSearch ? (order.finalBuyerName?.toLowerCase().includes(nameSearchLower)) || (order.saleChannel === 'client' && order.recipientName?.toLowerCase().includes(nameSearchLower)) : true;
-      const phoneMatches = phoneSearch ? (order.finalBuyerPhone?.includes(phoneSearch)) || (order.saleChannel === 'client' && order.recipientPhone?.includes(phoneSearch)) : true;
-      const orderIdMatch = orderIdSearch ? order.id.toLowerCase().includes(orderIdSearch.toLowerCase()) : true;
+    let filteredOrders = orders.filter(order => {
       const deliveryMatch = deliveryStatus === 'all' || order.deliveryStatus === deliveryStatus;
       const divisionMatch = divisionStatus === 'all' || (order.divisionStatus || 'not_divided') === divisionStatus;
       const orderDate = new Date(order.createdAt);
@@ -103,8 +105,20 @@ export default function SalesTabContent({
       const dateToMatch = toDate ? orderDate <= endOfDay(parseISO(toDate)) : true; 
       const itemIdMatch = itemIdSearch ? order.items.some(item => !item.isCustom && item.itemId === itemIdSearch) : true;
       const customerMatch = customerIdSearch ? order.selectedCustomerId === customerIdSearch : true;
-      return nameMatches && phoneMatches && orderIdMatch && deliveryMatch && divisionMatch && dateFromMatch && dateToMatch && itemIdMatch && customerMatch; 
+      return deliveryMatch && divisionMatch && dateFromMatch && dateToMatch && itemIdMatch && customerMatch; 
     });
+
+    const searchInput = [
+        nameOrPhoneSearch.trim() && nameOrPhoneSearch.trim(),
+        orderIdSearch.trim() && orderIdSearch.trim()
+    ].filter(Boolean).join(" ");
+    
+    if(searchInput) {
+        const fuse = new Fuse(filteredOrders, fuseOptions);
+        return fuse.search(searchInput).map(result => result.item);
+    }
+
+    return filteredOrders;
   }, [orders, searchParams]); 
 
   const handleOpenDetailsModal = (order: Order) => { setSelectedOrderForDetails(order); setIsDetailsModalOpen(true); };
@@ -139,8 +153,7 @@ export default function SalesTabContent({
                 <div className="grid gap-4">
                     <div className="space-y-2"><h4 className="font-medium">فلاتر الطلبات</h4><p className="text-sm text-muted-foreground">عين الفلاتر للبحث.</p></div>
                     <div className="grid gap-4">
-                        <Input placeholder="بحث بالاسم..." value={nameSearch} onChange={(e) => handleFilterChange('name', e.target.value)} />
-                        <Input placeholder="بحث بالهاتف..." value={phoneSearch} onChange={(e) => handleFilterChange('phone', e.target.value)} />
+                        <Input placeholder="بحث بالاسم أو الهاتف..." value={nameOrPhoneSearch} onChange={(e) => handleFilterChange('search', e.target.value)} />
                         <Input placeholder="بحث بمعرف الطلب..." value={orderIdSearch} onChange={(e) => handleFilterChange('orderId', e.target.value)} />
                         
                         <div>
