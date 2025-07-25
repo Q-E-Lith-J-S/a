@@ -136,13 +136,9 @@ export default function SalesTabContent({
   const getDivisionStatusColor = (status?: OrderDivisionStatus) => ({ divided: 'bg-blue-500 hover:bg-blue-600', not_divided: 'bg-slate-500 hover:bg-slate-600' }[status || 'not_divided'] || 'bg-gray-500');
 
   return (
-    <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
         <h2 className="text-3xl font-bold">المبيعات والإحصائيات</h2>
-      </div>
-      <SalesDashboardStats orders={orders} />
-      <div className="flex flex-col sm:flex-row justify-between items-center my-6">
-        <h3 className="text-2xl font-bold flex items-center"> <FileSpreadsheet className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات {activeFilterCount > 0 && `(${displayedOrders.length} نتيجة)`}</h3>
         <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
             <PopoverTrigger asChild>
                 <Button variant="outline">
@@ -150,7 +146,7 @@ export default function SalesTabContent({
                 </Button>
             </PopoverTrigger>
             <PopoverContent className="w-80" align="end">
-                <div className="grid gap-4">
+                <div className="grid gap-4 max-h-[70vh] overflow-y-auto p-4">
                     <div className="space-y-2"><h4 className="font-medium">فلاتر الطلبات</h4><p className="text-sm text-muted-foreground">عين الفلاتر للبحث.</p></div>
                     <div className="grid gap-4">
                         <Input placeholder="بحث بالاسم أو الهاتف..." value={nameOrPhoneSearch} onChange={(e) => handleFilterChange('search', e.target.value)} />
@@ -267,13 +263,16 @@ export default function SalesTabContent({
                             </Popover>
                           </div>
                         </div>
-                        <Button variant="ghost" onClick={() => clearAllFilters()} className="text-destructive w-full"><XCircle className="ms-2 h-4 w-4" /> مسح كل الفلاتر</Button>
+                        <Button variant="ghost" onClick={() => clearAllFilters(true)} className="text-destructive w-full"><XCircle className="ms-2 h-4 w-4" /> مسح كل الفلاتر</Button>
                     </div>
                 </div>
             </PopoverContent>
         </Popover>
       </div>
-
+      <SalesDashboardStats orders={orders} />
+      <div className="flex flex-col sm:flex-row justify-between items-center my-6">
+        <h3 className="text-2xl font-bold flex items-center"> <FileSpreadsheet className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات {activeFilterCount > 0 && `(${displayedOrders.length} نتيجة)`}</h3>
+      </div>
       {displayedOrders.length > 0 ? (
         <div className="overflow-x-auto rounded-lg shadow-md border">
           <Table>

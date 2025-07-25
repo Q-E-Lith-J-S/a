@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -11,8 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { PlusCircle, Warehouse, Search, XCircle, CalendarDays, ShoppingCart, Ban } from 'lucide-react';
+import { Plus, Warehouse, Search, XCircle, CalendarDays, ShoppingCart, Ban } from 'lucide-react';
 import { Calendar } from "@/components/ui/calendar";
 import { format, startOfDay, endOfDay } from 'date-fns';
 import Fuse from 'fuse.js';
@@ -80,28 +80,11 @@ export default function InventoryTabContent({
   const handleOpenOrderModal = () => {
     setIsAddOrderModalOpen(true);
   };
-
-  const handleAddOrderAndClearCart = (orderData: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId' | 'recipientName'> & { recipientName?: string; }): void => {
-    onAddOrder(orderData);
-    setCart(new Map()); // Clear cart after successful order
-  }
   
-  const handleClearCart = () => {
+  const clearCartAndState = useCallback(() => {
     setCart(new Map());
-    // Directly call the modal's reset logic through a prop if possible
-    // For now, we rely on the modal's own reset logic.
-    // To ensure full reset, we can manually trigger a state-clearing function
-    // in the AddOrderModal if we pass one down.
-    // For now, setting cart to empty is the main task.
-    // The AddOrderModal's `resetAllState` should also clear its own persistent state.
-    // We will ensure the modal's `resetAllState` is called correctly.
-    // A simple way is to pass a reset trigger to the modal.
-    // Let's refine `add-order-modal` to handle this.
-    
-    // The issue is that the modal's *internal persistent state* is not cleared.
-    // Let's create a clear function inside the modal and pass it up or handle it within.
-    // We will pass the cart itself. If the cart is empty, the modal will reset its state.
-  }
+    // This will be called from the modal to ensure its state is also cleared
+  }, []);
 
   const handleOpenEditItemModal = (item: Item) => {
     if (!canEditItems) return;
@@ -126,12 +109,13 @@ export default function InventoryTabContent({
     }
   };
 
-  const clearAllFilters = () => {
+  const clearAllFilters = (closePopover = true) => {
     setItemNameSearch(''); setMinPurchasePrice(''); setMaxPurchasePrice('');
     setMinClientSalePrice(''); setMaxClientSalePrice('');
     setMinCustomerSalePrice(''); setMaxCustomerSalePrice('');
     setMinQuantityInStock(''); setMaxQuantityInStock('');
     setDateFrom(undefined); setDateTo(undefined);
+    if(closePopover) setIsFilterPopoverOpen(false);
   };
 
   const activeFilterCount = [
@@ -194,17 +178,16 @@ export default function InventoryTabContent({
   }, [cart, allItems, currentUserRole]);
 
   return (
-    <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
+    <div className="space-y-6">
+       <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
         <h2 className="text-3xl font-bold text-card-foreground font-headline">المخزون</h2>
-        <div className="flex items-center gap-2 mt-4 sm:mt-0">
+        <div className="flex items-center gap-2">
             <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
                 <PopoverTrigger asChild>
                 <Button variant="outline"> <Search className="ms-2 h-4 w-4" /> بحث وفلترة {activeFilterCount > 0 && `(${activeFilterCount})`} </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-80" align="end">
-                  <ScrollArea className="h-96">
-                    <div className="grid gap-4 p-4">
+                    <div className="grid gap-4 p-4 max-h-[70vh] overflow-y-auto">
                       <div className="space-y-2"><h4 className="font-medium">فلاتر المخزون</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
                       <div className="grid gap-2">
                         <div><Label htmlFor="invItemNameSearchFltr">اسم المنتج</Label><Input id="invItemNameSearchFltr" value={itemNameSearch} onChange={(e) => setItemNameSearch(e.target.value)} /></div>
@@ -230,26 +213,25 @@ export default function InventoryTabContent({
                             <div><Label htmlFor="dateFromFilterInv">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterInv" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
                             <div><Label htmlFor="dateToFilterInv">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterInv" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
                         </div>
-                        <Button onClick={clearAllFilters} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
+                        <Button onClick={() => clearAllFilters(true)} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
                       </div>
                     </div>
-                  </ScrollArea>
                 </PopoverContent>
             </Popover>
              {cart.size > 0 && (
-                 <Button onClick={handleClearCart} variant="destructive">
+                 <Button onClick={clearCartAndState} variant="destructive">
                     <Ban className="ms-2 h-4 w-4" /> إلغاء الطلب
                 </Button>
             )}
-            <Button onClick={handleOpenOrderModal}>
-              {cart.size > 0 ? <ShoppingCart className="ms-2 h-4 w-4" /> : <PlusCircle className="ms-2 h-4 w-4" />}
-              {cart.size > 0 ? `إكمال الطلب (${cart.size} منتجات)` : 'إضافة طلب جديد'}
+            <Button onClick={handleOpenOrderModal} className="min-w-[150px]">
+              {cart.size > 0 ? <ShoppingCart className="ms-2 h-4 w-4" /> : <Plus className="ms-2 h-4 w-4" />}
+              {cart.size > 0 ? `إكمال الطلب (${cart.size})` : 'إضافة طلب'}
             </Button>
         </div>
       </div>
-
+      
       {displayedInventoryItems.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           {displayedInventoryItems.map((item) => (
             <InventoryItemCard
               key={item.id} item={item}
@@ -275,10 +257,10 @@ export default function InventoryTabContent({
         onClose={() => setIsAddOrderModalOpen(false)}
         inventoryItems={allItems}
         customers={customers}
-        onAddOrder={handleAddOrderAndClearCart}
+        onAddOrder={onAddOrder}
         initialCartItems={cartItemsForModal}
         setCart={setCart}
-        clearCartAndState={handleClearCart}
+        clearCartAndState={clearCartAndState}
       />
       {canEditItems && <EditItemModal itemToEdit={selectedItemForEdit} isOpen={isEditItemModalOpen} onClose={() => setIsEditItemModalOpen(false)} onEditItem={onEditItem} />}
       {canEditItems && <ConfirmDeleteDialog isOpen={isConfirmRemoveInventoryDialogOpen} onClose={() => setIsConfirmRemoveInventoryDialogOpen(false)} onConfirm={confirmRemoveItemFromInventory} title={`تصفير مخزون: ${itemToRemoveFromInventory?.name || ''}`} description="متأكد من تصفير كمية المنتج؟" confirmButtonText="نعم، قم بالتصفير" />}

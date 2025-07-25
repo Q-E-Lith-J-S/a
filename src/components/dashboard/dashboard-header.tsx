@@ -1,6 +1,7 @@
 
 'use client';
 import React from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -70,107 +71,118 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
 
   return (
-    <header className="bg-card border-b p-3 rounded-t-xl shadow-sm mb-6 sticky top-0 z-40">
-      {/* Top row for info and actions */}
-      <div className="flex flex-wrap items-center justify-between gap-y-2 mb-2">
-        <h1 className="text-xl font-bold font-headline">
-          {activeStore ? `لوحة تحكم: ${activeStore.name}` : 'لوحة تحكم أعمالي'}
-        </h1>
-        <div className="flex items-center gap-2 sm:gap-4">
-            <div className="flex items-center gap-2">
+    <header className="bg-card/95 backdrop-blur-sm border-b sticky top-0 z-40 w-full">
+      <div className="flex items-center justify-between gap-x-4 p-3 h-16">
+        
+        {/* Left Side: Store Name & User Info */}
+        <div className="flex items-center gap-4">
+          <div className="hidden sm:flex items-center gap-2">
+            <StoreIcon className="h-5 w-5 text-primary"/>
+            <h1 className="text-lg font-bold font-headline whitespace-nowrap">
+              {activeStore ? activeStore.name : 'لوحة التحكم'}
+            </h1>
+          </div>
+          <div className="flex items-center gap-2">
                 <UserCircle className="h-5 w-5 text-muted-foreground" />
-                <div className="text-sm">
+                <div className="text-sm whitespace-nowrap">
                     <span className="font-semibold">{userDisplayName}</span>
                     {userRoleDisplay && (
                         <Badge variant="outline" className="mr-2 text-xs">{userRoleDisplay}</Badge>
                     )}
                 </div>
             </div>
-            
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative h-8 w-8">
-                  <Bell className="h-4 w-4" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-xs text-white">
-                      {unreadCount}
-                    </span>
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 p-0">
-                  <div className="p-3 border-b flex justify-between items-center">
-                    <h3 className="font-semibold">الإشعارات</h3>
-                    {unreadCount > 0 && (
-                      <Button variant="link" size="sm" className="p-0 h-auto" onClick={onMarkAllAsRead}>
-                        <CheckCheck className="h-4 w-4 ml-1"/>
-                        تمييز الكل كمقروء
-                      </Button>
-                    )}
-                  </div>
-                  <ScrollArea className="h-[300px]">
-                    {notifications.length > 0 ? (
-                      notifications.map(notif => (
-                        <div 
-                          key={notif.id}
-                          onClick={() => handleNotificationClick(notif)}
-                          className={cn(
-                            "p-3 border-b last:border-b-0 hover:bg-muted/50 cursor-pointer",
-                            !notif.isRead && "bg-primary/10"
-                          )}
-                        >
-                          <p className="font-semibold text-sm">{notif.title}</p>
-                          <p className="text-xs text-muted-foreground">{notif.message}</p>
-                          <p className="text-xs text-muted-foreground/80 mt-1">{new Date(notif.createdAt).toLocaleString('ar-EG')}</p>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-center text-muted-foreground py-10">لا توجد إشعارات بعد.</p>
-                    )}
-                  </ScrollArea>
-              </PopoverContent>
-            </Popover>
+        </div>
 
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <Settings className="h-4 w-4" />
+        {/* Center: Tabs */}
+        {visibleTabs.length > 0 && (
+          <div className="flex-1 flex justify-center min-w-0">
+            <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
+              <TabsList className="h-9">
+                {visibleTabs.map(tabConfig => (
+                    <TabsTrigger 
+                      key={tabConfig.value} 
+                      value={tabConfig.value} 
+                      className="text-xs sm:text-sm"
+                    >
+                      <tabConfig.icon className="ml-1.5 h-4 w-4" /> 
+                      <span className="hidden sm:inline">{tabConfig.label}</span>
+                    </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
+
+        {/* Right Side: Actions */}
+        <div className="flex items-center gap-1 sm:gap-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon" className="relative h-8 w-8">
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-xs text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 p-0">
+                <div className="p-3 border-b flex justify-between items-center">
+                  <h3 className="font-semibold">الإشعارات</h3>
+                  {unreadCount > 0 && (
+                    <Button variant="link" size="sm" className="p-0 h-auto" onClick={onMarkAllAsRead}>
+                      <CheckCheck className="h-4 w-4 ml-1"/>
+                      تمييز الكل كمقروء
                     </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" dir="rtl">
-                    <DropdownMenuLabel>الإعدادات والإجراءات</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {activeStore && (
-                        <DropdownMenuItem onClick={() => router.push('/stores')}>
-                            <StoreIcon className="ml-2 h-4 w-4" />
-                            <span>إدارة/تبديل المتاجر</span>
-                        </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem onClick={logoutUser} className="text-destructive focus:text-destructive">
-                        <LogOut className="ml-2 h-4 w-4" />
-                        <span>تسجيل الخروج</span>
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
+                  )}
+                </div>
+                <ScrollArea className="h-[300px]">
+                  {notifications.length > 0 ? (
+                    notifications.map(notif => (
+                      <div 
+                        key={notif.id}
+                        onClick={() => handleNotificationClick(notif)}
+                        className={cn(
+                          "p-3 border-b last:border-b-0 hover:bg-muted/50 cursor-pointer",
+                          !notif.isRead && "bg-primary/10"
+                        )}
+                      >
+                        <p className="font-semibold text-sm">{notif.title}</p>
+                        <p className="text-xs text-muted-foreground">{notif.message}</p>
+                        <p className="text-xs text-muted-foreground/80 mt-1">{new Date(notif.createdAt).toLocaleString('ar-EG')}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-center text-muted-foreground py-10">لا توجد إشعارات بعد.</p>
+                  )}
+                </ScrollArea>
+            </PopoverContent>
+          </Popover>
+
+          <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-8 w-8">
+                      <Settings className="h-4 w-4" />
+                  </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" dir="rtl">
+                  <DropdownMenuLabel>الإعدادات والإجراءات</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {activeStore && (
+                      <DropdownMenuItem onClick={() => router.push('/stores')}>
+                          <StoreIcon className="ml-2 h-4 w-4" />
+                          <span>إدارة/تبديل المتاجر</span>
+                      </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={logoutUser} className="text-destructive focus:text-destructive">
+                      <LogOut className="ml-2 h-4 w-4" />
+                      <span>تسجيل الخروج</span>
+                  </DropdownMenuItem>
+              </DropdownMenuContent>
+          </DropdownMenu>
 
         </div>
       </div>
-      {/* Bottom row for tabs */}
-      {visibleTabs.length > 0 && (
-        <Tabs value={activeTab} onValueChange={onTabChange} dir="rtl">
-          <TabsList className="h-auto w-full justify-start rounded-lg bg-muted p-1 flex overflow-x-auto">
-            {visibleTabs.map(tabConfig => (
-                <TabsTrigger 
-                  key={tabConfig.value} 
-                  value={tabConfig.value} 
-                  className="whitespace-nowrap px-3 py-1.5 text-xs sm:text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                >
-                  <tabConfig.icon className="ml-2 h-4 w-4" /> {tabConfig.label}
-                </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      )}
     </header>
   );
 };

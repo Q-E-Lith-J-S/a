@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -6,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { Item, Order, Customer, OrderStatus, OrderDivisionStatus, UserRole } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { 
-  Package, Users, ShoppingCart, DollarSign, TrendingUp, BarChart, AlertTriangle,
+  Package, Users, ShoppingCart, DollarSign, TrendingUp, AlertTriangle,
   Truck, PackageCheck, PackageX, Divide, CircleSlash, CalendarClock, UserCheck, UserX, UserRoundSearch
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -118,67 +119,70 @@ export default function OverviewTabContent({ items, orders, customers, currentUs
   );
 
   return (
-    <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
-        <h2 className="text-3xl font-bold text-card-foreground font-headline">نظرة عامة على المتجر</h2>
+    <div className="space-y-8">
+      <div>
+        <h3 className="text-xl font-semibold text-primary mb-3">ملخصات رئيسية</h3>
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard title="إجمالي العناصر المعرّفة" value={totalItemsCount.toLocaleString()} icon={<Package className="h-4 w-4 text-muted-foreground" />} onClick={() => router.push('/?tab=items')} />
+          <StatCard title="إجمالي العملاء المسجلين" value={totalCustomersCount.toLocaleString()} icon={<Users className="h-4 w-4 text-muted-foreground" />} onClick={() => router.push('/?tab=customers')} />
+          <StatCard title="عناصر منخفضة المخزون" value={lowStockItemsCount.toLocaleString()} description={`أقل من ${LOW_STOCK_THRESHOLD} قطع`} icon={<AlertTriangle className="h-4 w-4 text-orange-500" />} valueClassName={lowStockItemsCount > 0 ? "text-orange-600" : ""} onClick={() => router.push(`/?tab=inventory&minQty=1&maxQty=${LOW_STOCK_THRESHOLD - 1}`)} />
+          <StatCard title="عناصر نفذت كميتها" value={outOfStockItemsCount.toLocaleString()} icon={<PackageX className="h-4 w-4 text-red-500" />} valueClassName={outOfStockItemsCount > 0 ? "text-red-600" : ""} onClick={() => router.push('/?tab=inventory&maxQty=0')} />
+        </div>
       </div>
 
-      <h3 className="text-xl font-semibold text-primary mb-3 mt-6">ملخصات رئيسية</h3>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        <StatCard title="إجمالي العناصر المعرّفة" value={totalItemsCount.toLocaleString()} icon={<Package className="h-4 w-4 text-muted-foreground" />} onClick={() => router.push('/?tab=items')} />
-        <StatCard title="إجمالي العملاء المسجلين" value={totalCustomersCount.toLocaleString()} icon={<Users className="h-4 w-4 text-muted-foreground" />} onClick={() => router.push('/?tab=customers')} />
-        <StatCard title="عناصر منخفضة المخزون" value={lowStockItemsCount.toLocaleString()} description={`أقل من ${LOW_STOCK_THRESHOLD} قطع`} icon={<AlertTriangle className="h-4 w-4 text-orange-500" />} valueClassName={lowStockItemsCount > 0 ? "text-orange-600" : ""} onClick={() => router.push(`/?tab=inventory&minQty=1&maxQty=${LOW_STOCK_THRESHOLD - 1}`)} />
-        <StatCard title="عناصر نفذت كميتها" value={outOfStockItemsCount.toLocaleString()} icon={<PackageX className="h-4 w-4 text-red-500" />} valueClassName={outOfStockItemsCount > 0 ? "text-red-600" : ""} onClick={() => router.push('/?tab=inventory&maxQty=0')} />
-      </div>
-
-      <h3 className="text-xl font-semibold text-primary mb-3 mt-8">ملخص المبيعات الكلي</h3>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        <StatCard title="إجمالي عدد الطلبات" value={overallSalesStats.count.toLocaleString()} icon={<ShoppingCart className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" onClick={() => router.push('/?tab=sales')} />
-        <StatCard title="إجمالي قيمة المبيعات" value={formatCurrencyForStat(overallSalesStats.totalSalePrice)} icon={<DollarSign className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" onClick={() => router.push('/?tab=sales')} />
-        {currentUserRole !== 'client' && (
-          <StatCard title="إجمالي قيمة الأرباح" value={formatCurrencyForStat(overallSalesStats.totalProfit)} icon={<TrendingUp className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" valueClassName={overallSalesStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'} onClick={() => router.push('/?tab=sales')}/>
-        )}
+      <div>
+        <h3 className="text-xl font-semibold text-primary mb-3">ملخص المبيعات الكلي</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <StatCard title="إجمالي عدد الطلبات" value={overallSalesStats.count.toLocaleString()} icon={<ShoppingCart className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" onClick={() => router.push('/?tab=sales')} />
+          <StatCard title="إجمالي قيمة المبيعات" value={formatCurrencyForStat(overallSalesStats.totalSalePrice)} icon={<DollarSign className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" onClick={() => router.push('/?tab=sales')} />
+          {currentUserRole !== 'client' && (
+            <StatCard title="إجمالي قيمة الأرباح" value={formatCurrencyForStat(overallSalesStats.totalProfit)} icon={<TrendingUp className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-primary to-purple-700 text-primary-foreground" valueClassName={overallSalesStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'} onClick={() => router.push('/?tab=sales')}/>
+          )}
+        </div>
       </div>
       
-      <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات المبيعات المفصلة</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        <StatCard title="طلبات قيد التوصيل" value={pendingOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(pendingOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(pendingOrdersStats.totalProfit)}` : undefined} icon={<Truck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-yellow-400 to-yellow-600 text-primary-foreground" onClick={() => router.push('/?tab=sales&deliveryStatus=pending')} />
-        <StatCard title="طلبات واصلة" value={deliveredOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(deliveredOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(deliveredOrdersStats.totalProfit)}` : undefined} icon={<PackageCheck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-green-500 to-green-700 text-primary-foreground" onClick={() => router.push('/?tab=sales&deliveryStatus=delivered')} />
-        <StatCard title="طلبات راجعة" value={returnedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(returnedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(returnedOrdersStats.totalProfit)}` : undefined} icon={<PackageX className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-red-500 to-red-700 text-primary-foreground" onClick={() => router.push('/?tab=sales&deliveryStatus=returned')} />
-        <StatCard title="طلبات تم تقسيمها" value={dividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(dividedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(dividedOrdersStats.totalProfit)}` : undefined} icon={<Divide className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-blue-500 to-blue-700 text-primary-foreground" onClick={() => router.push('/?tab=sales&divisionStatus=divided')} />
-        <StatCard title="طلبات لم يتم تقسيمها" value={notDividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(notDividedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(notDividedOrdersStats.totalProfit)}` : undefined} icon={<CircleSlash className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-slate-500 to-slate-700 text-primary-foreground" onClick={() => router.push('/?tab=sales&divisionStatus=not_divided')} />
+      <div>
+        <h3 className="text-xl font-semibold text-primary mb-3">إحصائيات المبيعات المفصلة</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <StatCard title="طلبات قيد التوصيل" value={pendingOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(pendingOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(pendingOrdersStats.totalProfit)}` : undefined} icon={<Truck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-yellow-400 to-yellow-600 text-primary-foreground" onClick={() => router.push('/?tab=sales&deliveryStatus=pending')} />
+          <StatCard title="طلبات واصلة" value={deliveredOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(deliveredOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(deliveredOrdersStats.totalProfit)}` : undefined} icon={<PackageCheck className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-green-500 to-green-700 text-primary-foreground" onClick={() => router.push('/?tab=sales&deliveryStatus=delivered')} />
+          <StatCard title="طلبات راجعة" value={returnedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(returnedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(returnedOrdersStats.totalProfit)}` : undefined} icon={<PackageX className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-red-500 to-red-700 text-primary-foreground" onClick={() => router.push('/?tab=sales&deliveryStatus=returned')} />
+          <StatCard title="طلبات تم تقسيمها" value={dividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(dividedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(dividedOrdersStats.totalProfit)}` : undefined} icon={<Divide className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-blue-500 to-blue-700 text-primary-foreground" onClick={() => router.push('/?tab=sales&divisionStatus=divided')} />
+          <StatCard title="طلبات لم يتم تقسيمها" value={notDividedOrdersStats.count.toLocaleString()} subValue1={`إجمالي البيع: ${formatCurrencyForStat(notDividedOrdersStats.totalSalePrice)}`} subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(notDividedOrdersStats.totalProfit)}` : undefined} icon={<CircleSlash className="h-5 w-5 text-white/80" />} className="bg-gradient-to-br from-slate-500 to-slate-700 text-primary-foreground" onClick={() => router.push('/?tab=sales&divisionStatus=not_divided')} />
+        </div>
       </div>
 
       {currentUserRole !== 'client' && (
-        <>
-          <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات العملاء</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+        <div>
+          <h3 className="text-xl font-semibold text-primary mb-3">إحصائيات العملاء</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <StatCard title="عملاء نشطون" value={activeCustomersCount.toLocaleString()} icon={<UserCheck className="h-4 w-4 text-green-600" />} className="bg-green-50 border-green-200" valueClassName="text-green-700" onClick={() => router.push('/?tab=customers&status=نشط')} />
             <StatCard title="عملاء غير نشطين" value={inactiveCustomersCount.toLocaleString()} icon={<UserX className="h-4 w-4 text-red-600" />} className="bg-red-50 border-red-200" valueClassName="text-red-700" onClick={() => router.push('/?tab=customers&status=غير نشط')} />
             <StatCard title="عملاء متوقعون" value={prospectiveCustomersCount.toLocaleString()} icon={<UserRoundSearch className="h-4 w-4 text-yellow-600" />} className="bg-yellow-50 border-yellow-200" valueClassName="text-yellow-700" onClick={() => router.push('/?tab=customers&status=متوقع')} />
           </div>
-        </>
+        </div>
       )}
 
-      <h3 className="text-xl font-semibold text-primary mb-3 mt-8">إحصائيات آخر 30 يومًا</h3>
-       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-         <StatCard 
-            title="طلبات آخر 30 يوم" 
-            value={salesLast30DaysStats.count.toLocaleString()} 
-            subValue1={`إجمالي البيع: ${formatCurrencyForStat(salesLast30DaysStats.totalSalePrice)}`}
-            subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(salesLast30DaysStats.totalProfit)}` : undefined}
-            icon={<CalendarClock className="h-5 w-5 text-white/80" />} 
-            className="bg-gradient-to-br from-teal-500 to-cyan-600 text-primary-foreground"
-            valueClassName={salesLast30DaysStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}
-            onClick={() => {
-                const to = new Date();
-                const from = new Date();
-                from.setDate(from.getDate() - 30);
-                router.push(`/?tab=sales&from=${from.toISOString().split('T')[0]}&to=${to.toISOString().split('T')[0]}`);
-            }}
-        />
+      <div>
+        <h3 className="text-xl font-semibold text-primary mb-3">إحصائيات آخر 30 يومًا</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <StatCard 
+              title="طلبات آخر 30 يوم" 
+              value={salesLast30DaysStats.count.toLocaleString()} 
+              subValue1={`إجمالي البيع: ${formatCurrencyForStat(salesLast30DaysStats.totalSalePrice)}`}
+              subValue2={currentUserRole !== 'client' ? `إجمالي الربح: ${formatCurrencyForStat(salesLast30DaysStats.totalProfit)}` : undefined}
+              icon={<CalendarClock className="h-5 w-5 text-white/80" />} 
+              className="bg-gradient-to-br from-teal-500 to-cyan-600 text-primary-foreground"
+              valueClassName={salesLast30DaysStats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}
+              onClick={() => {
+                  const to = new Date();
+                  const from = new Date();
+                  from.setDate(from.getDate() - 30);
+                  router.push(`/?tab=sales&from=${from.toISOString().split('T')[0]}&to=${to.toISOString().split('T')[0]}`);
+              }}
+          />
+        </div>
       </div>
-      
     </div>
   );
 }

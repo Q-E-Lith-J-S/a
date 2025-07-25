@@ -38,8 +38,10 @@ import {
   arrayUnion,
   limit
 } from 'firebase/firestore';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowUp } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
+import { cn } from '@/lib/utils';
+import { Button } from '../ui/button';
 
 interface MainDashboardProps {
   activeStore: Store; 
@@ -58,6 +60,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isMounted, setIsMounted] = useState(false);
+  const [showScrollToTop, setShowScrollToTop] = useState(false);
   const { toast } = useToast();
   const orderUpdateLockRef = useRef<Set<string>>(new Set());
 
@@ -73,6 +76,22 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      if (window.scrollY > 300) {
+        setShowScrollToTop(true);
+      } else {
+        setShowScrollToTop(false);
+      }
+    };
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   
   const handleTabChange = (tab: string) => {
     router.push(`${pathname}?tab=${tab}`);
@@ -994,7 +1013,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
 
   if (!isMounted || !activeStore || !currentUserPermissions || !user) { 
     return (
-      <div className="flex justify-center items-center min-h-screen">
+      <div className="flex justify-center items-center min-h-screen bg-background">
         <div className="text-center">
             <svg className="animate-spin h-10 w-10 text-primary mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -1012,7 +1031,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   }
 
   return (
-    <div className="container mx-auto p-4 sm:p-6">
+    <div className="min-h-screen w-full bg-background">
       <DashboardHeader 
         activeTab={activeTab} 
         onTabChange={handleTabChange} 
@@ -1022,7 +1041,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         onMarkNotificationAsRead={handleMarkNotificationAsRead}
         onMarkAllAsRead={handleMarkAllAsRead}
       />
-      <main>
+      <main className={cn("p-4 sm:p-6", activeTab === 'ai-chat' && 'p-0 sm:p-0' )}>
         {noAccessibleTabs && isMounted && (
              <Alert variant="destructive" className="mt-6">
                 <AlertCircle className="h-4 w-4" />
@@ -1104,7 +1123,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             </TabsContent>
           )}
            {currentUserPermissions.canUseAiChat && (
-            <TabsContent value="ai-chat">
+            <TabsContent value="ai-chat" className="mt-0">
                 <AiChatTabContent 
                     activeStore={activeStore} 
                     currentUserRole={currentUserRole}
@@ -1129,6 +1148,15 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
           customer={selectedCustomerForDetails} transactions={customerTransactionsList} ordersAsClient={customerOrdersAsClientList} isLoading={isLoadingCustomerDetails}
         />
        )}
+        {showScrollToTop && (
+          <Button
+            onClick={scrollToTop}
+            className="fixed bottom-6 left-6 z-50 h-12 w-12 rounded-full shadow-lg"
+            size="icon"
+          >
+            <ArrowUp className="h-6 w-6" />
+          </Button>
+        )}
     </div>
   );
 }

@@ -123,14 +123,14 @@ export default function CustomersTabContent({
   };
 
   return (
-    <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
         <h2 className="text-3xl font-bold text-card-foreground font-headline">إدارة العملاء</h2>
-        <div className="flex items-center gap-2 mt-4 sm:mt-0">
+        <div className="flex items-center gap-2">
           <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
             <PopoverTrigger asChild><Button variant="outline"><Search className="ms-2 h-4 w-4" />بحث وفلترة{activeFilterCount > 0 && `(${activeFilterCount})`}</Button></PopoverTrigger>
             <PopoverContent className="w-80" align="end">
-              <div className="grid gap-4">
+              <div className="grid gap-4 max-h-[70vh] overflow-y-auto p-4">
                 <div className="space-y-2"><h4 className="font-medium">فلاتر العملاء</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
                 <div className="grid gap-2">
                   <div><Label htmlFor="custNameSearchFltr">اسم العميل</Label><Input id="custNameSearchFltr" value={customerNameSearch} onChange={(e) => setCustomerNameSearch(e.target.value)} /></div>
@@ -154,7 +154,7 @@ export default function CustomersTabContent({
           )}
         </div>
       </div>
-       {activeFilterCount > 0 && <div className="mb-4 text-sm text-muted-foreground">الفلاتر النشطة: {getActiveFilterDisplayNames()} ({displayedCustomers.length} نتيجة)</div>}
+       {activeFilterCount > 0 && <div className="text-sm text-muted-foreground">الفلاتر النشطة: {getActiveFilterDisplayNames()} ({displayedCustomers.length} نتيجة)</div>}
       {displayedCustomers.length > 0 ? (
         <div className="overflow-x-auto rounded-lg shadow-md border">
           <Table>

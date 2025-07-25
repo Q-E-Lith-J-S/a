@@ -83,12 +83,13 @@ export default function ItemsTabContent({
     }
   };
 
-  const clearAllFilters = () => {
+  const clearAllFilters = (closePopover = true) => {
     setItemNameSearch('');
     setMinPurchasePrice(''); setMaxPurchasePrice('');
     setMinClientSalePrice(''); setMaxClientSalePrice('');
     setMinCustomerSalePrice(''); setMaxCustomerSalePrice('');
     setDateFrom(undefined); setDateTo(undefined);
+    if (closePopover) setIsFilterPopoverOpen(false);
   };
 
   const activeFilterCount = [
@@ -127,10 +128,10 @@ export default function ItemsTabContent({
   }, [items, itemNameSearch, minPurchasePrice, maxPurchasePrice, minClientSalePrice, maxClientSalePrice, minCustomerSalePrice, maxCustomerSalePrice, dateFrom, dateTo]);
 
   return (
-    <div className="p-1 md:p-6 bg-card rounded-xl shadow-lg">
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
-        <h2 className="text-3xl font-bold text-card-foreground font-headline">إدارة العناصر</h2>
-        <div className="flex items-center gap-2 mt-4 sm:mt-0">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+        <h2 className="text-3xl font-bold text-card-foreground font-headline">العناصر</h2>
+        <div className="flex items-center gap-2">
           <Popover open={isFilterPopoverOpen} onOpenChange={setIsFilterPopoverOpen}>
             <PopoverTrigger asChild>
               <Button variant="outline">
@@ -138,7 +139,7 @@ export default function ItemsTabContent({
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-80" align="end">
-              <div className="grid gap-4">
+              <div className="grid gap-4 max-h-[70vh] overflow-y-auto p-4">
                 <div className="space-y-2"><h4 className="font-medium">فلاتر العناصر</h4><p className="text-sm text-muted-foreground">عين الفلاتر.</p></div>
                 <div className="grid gap-2">
                   <div><Label htmlFor="itemNameSearchFltr">اسم العنصر</Label><Input id="itemNameSearchFltr" value={itemNameSearch} onChange={(e) => setItemNameSearch(e.target.value)} /></div>
@@ -158,7 +159,7 @@ export default function ItemsTabContent({
                     <div><Label htmlFor="dateFromFilterItems">من تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateFromFilterItems" variant={"outline"} className={`w-full ${!dateFrom && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateFrom ? format(dateFrom, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus dir="rtl"/></PopoverContent></Popover></div>
                     <div><Label htmlFor="dateToFilterItems">إلى تاريخ</Label><Popover><PopoverTrigger asChild><Button id="dateToFilterItems" variant={"outline"} className={`w-full ${!dateTo && "text-muted-foreground"}`}><CalendarDays className="ml-2 h-4 w-4" />{dateTo ? format(dateTo, "dd/MM/yy") : "اختر تاريخ"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus dir="rtl" disabled={{ before: dateFrom }}/></PopoverContent></Popover></div>
                   </div>
-                  <Button onClick={clearAllFilters} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
+                  <Button onClick={() => clearAllFilters(true)} variant="ghost" className="text-red-600 hover:text-red-700"><XCircle className="ms-2 h-4 w-4" /> مسح الفلاتر</Button>
                 </div>
               </div>
             </PopoverContent>
@@ -170,7 +171,7 @@ export default function ItemsTabContent({
       </div>
 
       {displayedItems.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           {displayedItems.map((item) => (
             <ItemCard 
               key={item.id} item={item} 
