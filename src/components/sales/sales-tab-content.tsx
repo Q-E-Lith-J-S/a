@@ -2,7 +2,7 @@
 'use client';
 
 import type React from 'react';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import type { Order, OrderStatus, OrderDivisionStatus, Item, OrderEditFormData, Customer, StoreMemberPermissions, UserRole } from '@/types';
 import SalesDashboardStats from './sales-dashboard-stats';
@@ -170,29 +170,38 @@ export default function SalesTabContent({
     }
   };
   
-  const handleBulkUpdateStatus = (newStatus: OrderStatus) => {
+  const handleBulkUpdate = useCallback(async (
+    updateFunction: (orderId: string, value: any, isBulk: boolean) => void, 
+    value: any, 
+    type: string
+  ) => {
     if (selectedOrders.size === 0) return;
-    toast({title: "جاري التحديث...", description: `جاري تحديث حالة ${selectedOrders.size} طلبات.`});
-    const promises = Array.from(selectedOrders).map(orderId => onUpdateOrderStatus(orderId, newStatus, true));
-    Promise.all(promises).then(() => {
-        toast({title: "✅ نجاح", description: "تم تحديث الطلبات المحددة."});
-    }).catch((err) => {
-        toast({title: "🔴 فشل", description: `حدث خطأ أثناء التحديث: ${(err as Error).message}`, variant: "destructive"});
+    
+    toast({
+      title: "جاري التحديث...",
+      description: `جاري تحديث ${selectedOrders.size} طلبات.`,
     });
-    setSelectedOrders(new Set());
-  };
-  
-  const handleBulkUpdateDivisionStatus = (newStatus: OrderDivisionStatus) => {
-    if (selectedOrders.size === 0) return;
-     toast({title: "جاري التحديث...", description: `جاري تحديث حالة تقسيم ${selectedOrders.size} طلبات.`});
-    const promises = Array.from(selectedOrders).map(orderId => onUpdateOrderDivisionStatus(orderId, newStatus, true));
-     Promise.all(promises).then(() => {
-        toast({title: "✅ نجاح", description: "تم تحديث الطلبات المحددة."});
-    }).catch((err) => {
-        toast({title: "🔴 فشل", description: `حدث خطأ أثناء التحديث: ${(err as Error).message}`, variant: "destructive"});
-    });
-    setSelectedOrders(new Set());
-  };
+
+    try {
+      const promises = Array.from(selectedOrders).map(orderId => 
+        updateFunction(orderId, value, true)
+      );
+      await Promise.all(promises);
+      toast({
+        title: "✅ نجاح",
+        description: `تم تحديث ${type} للطلبات المحددة بنجاح.`,
+      });
+    } catch (error) {
+      toast({
+        title: "🔴 فشل",
+        description: `حدث خطأ أثناء التحديث: ${(error as Error).message}`,
+        variant: "destructive",
+      });
+    } finally {
+      setSelectedOrders(new Set());
+    }
+  }, [selectedOrders, toast]);
+
 
   const getStatusColor = (status: OrderStatus) => ({ pending: 'bg-yellow-500 hover:bg-yellow-600', delivered: 'bg-green-500 hover:bg-green-600', returned: 'bg-red-500 hover:bg-red-600' }[status] || 'bg-gray-500');
   const getDivisionStatusColor = (status?: OrderDivisionStatus) => ({ divided: 'bg-blue-500 hover:bg-blue-600', not_divided: 'bg-slate-500 hover:bg-slate-600' }[status || 'not_divided'] || 'bg-gray-500');
@@ -349,7 +358,7 @@ export default function SalesTabContent({
                     <DropdownMenuContent>
                         <DropdownMenuLabel>اختر الحالة الجديدة</DropdownMenuLabel>
                         <DropdownMenuSeparator />
-                        <DropdownMenuRadioGroup onValueChange={(v) => handleBulkUpdateStatus(v as OrderStatus)}>
+                        <DropdownMenuRadioGroup onValueChange={(v) => handleBulkUpdate(onUpdateOrderStatus, v as OrderStatus, 'حالة التوصيل')}>
                             <DropdownMenuRadioItem value="pending">قيد التوصيل</DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="delivered">واصل</DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="returned">راجع</DropdownMenuRadioItem>
@@ -363,7 +372,7 @@ export default function SalesTabContent({
                     <DropdownMenuContent>
                          <DropdownMenuLabel>اختر حالة التقسيم</DropdownMenuLabel>
                         <DropdownMenuSeparator />
-                        <DropdownMenuRadioGroup onValueChange={(v) => handleBulkUpdateDivisionStatus(v as OrderDivisionStatus)}>
+                        <DropdownMenuRadioGroup onValueChange={(v) => handleBulkUpdate(onUpdateOrderDivisionStatus, v as OrderDivisionStatus, 'حالة التقسيم')}>
                             <DropdownMenuRadioItem value="divided">تم التقسيم</DropdownMenuRadioItem>
                             <DropdownMenuRadioItem value="not_divided">لم يتم التقسيم</DropdownMenuRadioItem>
                         </DropdownMenuRadioGroup>
@@ -444,7 +453,7 @@ export default function SalesTabContent({
           <p className="text-xl">{orders.length === 0 ? 'لا توجد طلبات.' : `لا طلبات تطابق الفلاتر.`}</p>
         </div>
       )}
-      <OrderDetailsModal order={selectedOrderForDetails} isOpen={isDetailsModalOpen} onClose={() => setIsDetailsModalOpen(false)} />
+      <OrderDetailsModal order={selectedOrderForDetails} isOpen={isDetailsModalOpen} onClose={() => setIsDetailsModalOpen(false)} currentUserRole={currentUserRole} />
       <EditOrderModal order={selectedOrderForEdit} isOpen={isEditOrderModalOpen} onClose={() => setIsEditOrderModalOpen(false)} onEditOrder={onEditOrder} inventoryItems={inventoryItems} customers={customers} />
       <ConfirmDeleteDialog isOpen={isConfirmDeleteOrderDialogOpen} onClose={() => setIsConfirmDeleteOrderDialogOpen(false)} onConfirm={confirmDeleteOrder} title={`حذف الطلب: #${orderToDelete?.id.substring(0,6)||''}`} description="متأكد من حذف الطلب؟ سيتم إرجاع الكميات للمخزون إن أمكن." confirmButtonText="نعم، قم بالحذف" />
     </div>

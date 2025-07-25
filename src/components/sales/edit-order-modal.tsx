@@ -181,7 +181,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         quantity: 1,
         priceAtSale: priceForThisChannel,
         purchasePriceAtSale: itemToAdd.purchasePrice,
-        imageUrl: itemToAdd.imageUrl,
+        imageUrl: itemToAdd.imageUrls?.[0], // Corrected
         isCustom: false,
         originalQuantityForStockCalculation: 0, 
         maxInventoryQuantity: itemToAdd.quantityInStock,

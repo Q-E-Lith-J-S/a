@@ -92,7 +92,7 @@ export default function OverviewTabContent({ items, orders, customers, currentUs
   }, [orders]);
   
   const handleStatCardClick = (baseTab: string, params: Record<string, string>) => {
-    const currentParams = new URLSearchParams(searchParams.toString());
+    const currentParams = new URLSearchParams(); // Start fresh to avoid carrying over old params
     currentParams.set('tab', baseTab);
     for (const key in params) {
         currentParams.set(key, params[key]);

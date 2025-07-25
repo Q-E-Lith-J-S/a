@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import Image from 'next/image';
-import { useAuth } from '@/contexts/AuthContext';
 
 interface OrderDetailsModalProps {
     order: Order | null;
     isOpen: boolean;
     onClose: () => void;
+    currentUserRole: UserRole | null;
 }
 
 const getSafeImageUrl = (url: string | undefined | null, placeholder: string): string => {
@@ -31,8 +31,7 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
   return placeholder; 
 };
 
-export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetailsModalProps) {
-  const { currentUserRole } = useAuth();
+export default function OrderDetailsModal({ order, isOpen, onClose, currentUserRole }: OrderDetailsModalProps) {
   if (!order) return null;
 
   const statusTextMap = {
