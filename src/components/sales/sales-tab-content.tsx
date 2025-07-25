@@ -32,6 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useToast } from '@/hooks/use-toast';
 
 interface SalesTabContentProps {
   orders: Order[];
@@ -62,6 +63,7 @@ export default function SalesTabContent({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { toast } = useToast();
 
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<Order | null>(null);
@@ -169,12 +171,26 @@ export default function SalesTabContent({
   };
   
   const handleBulkUpdateStatus = (newStatus: OrderStatus) => {
-    selectedOrders.forEach(orderId => onUpdateOrderStatus(orderId, newStatus, true));
+    if (selectedOrders.size === 0) return;
+    toast({title: "جاري التحديث...", description: `جاري تحديث حالة ${selectedOrders.size} طلبات.`});
+    const promises = Array.from(selectedOrders).map(orderId => onUpdateOrderStatus(orderId, newStatus, true));
+    Promise.all(promises).then(() => {
+        toast({title: "✅ نجاح", description: "تم تحديث الطلبات المحددة."});
+    }).catch((err) => {
+        toast({title: "🔴 فشل", description: `حدث خطأ أثناء التحديث: ${(err as Error).message}`, variant: "destructive"});
+    });
     setSelectedOrders(new Set());
   };
   
   const handleBulkUpdateDivisionStatus = (newStatus: OrderDivisionStatus) => {
-    selectedOrders.forEach(orderId => onUpdateOrderDivisionStatus(orderId, newStatus, true));
+    if (selectedOrders.size === 0) return;
+     toast({title: "جاري التحديث...", description: `جاري تحديث حالة تقسيم ${selectedOrders.size} طلبات.`});
+    const promises = Array.from(selectedOrders).map(orderId => onUpdateOrderDivisionStatus(orderId, newStatus, true));
+     Promise.all(promises).then(() => {
+        toast({title: "✅ نجاح", description: "تم تحديث الطلبات المحددة."});
+    }).catch((err) => {
+        toast({title: "🔴 فشل", description: `حدث خطأ أثناء التحديث: ${(err as Error).message}`, variant: "destructive"});
+    });
     setSelectedOrders(new Set());
   };
 

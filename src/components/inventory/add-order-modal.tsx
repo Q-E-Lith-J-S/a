@@ -1,3 +1,4 @@
+
 'use client';
 
 import type React from 'react';
@@ -254,9 +255,6 @@ export default function AddOrderModal({
 
     if (saleChannel === 'client') {
       if (clientPhoneInput.trim() && !/^07[0-9]{9}$/.test(clientPhoneInput.trim())) { toast({ title: "خطأ", description: "رقم هاتف العميل الوسيط غير صالح.", variant: "destructive"}); return; }
-      if (!selectedClientId && !clientNameInput.trim()) {
-          toast({ title: "خطأ", description: "الرجاء اختيار عميل وسيط أو إدخال اسمه لطلبات العملاء.", variant: "destructive" }); return;
-      }
     }
 
     const finalTotalSalePriceForOrder = parseFloat(manualTotalSalePrice) || priceAfterDiscount;
@@ -325,7 +323,7 @@ export default function AddOrderModal({
 
           {saleChannel === 'client' && (
             <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-3">
-              <h4 className="text-md font-semibold">تفاصيل العميل الوسيط (الأول):</h4>
+              <h4 className="text-md font-semibold">تفاصيل العميل الوسيط (الأول) (اختياري):</h4>
               <Popover open={clientComboboxOpen} onOpenChange={setClientComboboxOpen}>
                   <PopoverTrigger asChild>
                     <Button id="client-combobox-add" variant="outline" role="combobox" className="w-full justify-between" disabled={!canChangeSaleChannel}>

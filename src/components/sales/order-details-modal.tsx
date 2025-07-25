@@ -1,11 +1,13 @@
+
 'use client';
 
 import type React from 'react';
-import type { Order, OrderDivisionStatus } from '@/types';
+import type { Order, OrderDivisionStatus, UserRole } from '@/types';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import Image from 'next/image';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface OrderDetailsModalProps {
     order: Order | null;
@@ -30,6 +32,7 @@ const getSafeImageUrl = (url: string | undefined | null, placeholder: string): s
 };
 
 export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetailsModalProps) {
+  const { currentUserRole } = useAuth();
   if (!order) return null;
 
   const statusTextMap = {
@@ -49,6 +52,8 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
   if (order.isSecondarySale && typeof order.primaryClientSalePriceToSecondary === 'number') {
     primaryClientProfit = order.primaryClientSalePriceToSecondary - order.totalSalePrice;
   }
+  
+  const canSeeStoreProfit = currentUserRole !== 'client';
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
@@ -123,9 +128,9 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center mt-4">
-              <div className="p-3 bg-red-100 text-red-800 rounded-lg"><strong className="block">إجمالي الشراء (للمتجر)</strong>{order.totalPurchaseCost.toLocaleString()} د.ع</div>
-              <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">إجمالي البيع (للمتجر)</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
-              <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">ربح المتجر</strong>{order.totalProfit.toLocaleString()} د.ع</div>
+              {canSeeStoreProfit && <div className="p-3 bg-red-100 text-red-800 rounded-lg"><strong className="block">إجمالي الشراء (للمتجر)</strong>{order.totalPurchaseCost.toLocaleString()} د.ع</div>}
+              <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">إجمالي البيع للمستلم</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
+              {canSeeStoreProfit && <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">ربح المتجر</strong>{order.totalProfit.toLocaleString()} د.ع</div>}
             </div>
 
             <h4 className="text-lg font-bold mt-6 mb-2 border-b pb-2 text-foreground">المنتجات في الطلب:</h4>
@@ -151,7 +156,7 @@ export default function OrderDetailsModal({ order, isOpen, onClose }: OrderDetai
                     <div className="flex-1">
                       <p className="font-semibold text-foreground">{item.itemName} (x{item.quantity}) {item.isCustom && <span className="text-xs text-blue-500">(منتج مخصص)</span>}</p>
                       <p className="text-xs text-muted-foreground">سعر البيع للوحدة (قبل الخصم الكلي): {item.priceAtSale.toLocaleString()} د.ع</p>
-                      <p className="text-xs text-muted-foreground">سعر الشراء للوحدة: {item.purchasePriceAtSale.toLocaleString()} د.ع</p>
+                       {canSeeStoreProfit && <p className="text-xs text-muted-foreground">سعر الشراء للوحدة: {item.purchasePriceAtSale.toLocaleString()} د.ع</p>}
                     </div>
                   </li>
                 );
