@@ -43,9 +43,6 @@ interface AuthContextType {
   joinStoreByCode: (joinCode: string) => Promise<boolean>;
   fetchUsernameByUid: (uid: string) => Promise<string | null>;
   getCustomerIdForUser: (userId: string, storeId: string) => Promise<string | null>;
-  getApiKeys: (storeId: string) => Promise<ApiKey[]>;
-  generateApiKey: (storeId: string, keyName: string) => Promise<string | null>;
-  deleteApiKey: (apiKeyId: string) => Promise<boolean>;
   uploadImage: (file: File, storeId: string) => Promise<string>;
 }
 
@@ -105,7 +102,7 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
       return {
         ...allFalse,
         canViewOverview: true, // Will be filtered data
-        canViewItems: false,    // To see item details for orders
+        canViewItems: false,    
         canViewInventory: true,// To add orders
         canViewSales: true,    // Will be filtered data
         canSeePurchasePrices: false, 
@@ -622,27 +619,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   };
 
-  const getApiKeys = async (storeId: string): Promise<ApiKey[]> => {
-    // Temporarily disabled to fix build
-    console.warn("getApiKeys is temporarily disabled.");
-    toast({ title: "ميزة معطلة مؤقتًا", description: "تم تعطيل مفاتيح API مؤقتًا لحل مشكلة في التجميع.", variant: "default" });
-    return [];
-  };
-
-  const generateApiKey = async (storeId: string, keyName: string): Promise<string | null> => {
-     // Temporarily disabled to fix build
-    console.warn("generateApiKey is temporarily disabled.");
-    toast({ title: "ميزة معطلة مؤقتًا", description: "تم تعطيل مفاتيح API مؤقتًا لحل مشكلة في التجميع.", variant: "default" });
-    return null;
-  };
-
-  const deleteApiKey = async (apiKeyId: string): Promise<boolean> => {
-    // Temporarily disabled to fix build
-    console.warn("deleteApiKey is temporarily disabled.");
-    toast({ title: "ميزة معطلة مؤقتًا", description: "تم تعطيل مفاتيح API مؤقتًا لحل مشكلة في التجميع.", variant: "default" });
-    return false;
-  };
-
   const uploadImage = async (file: File, storeId: string): Promise<string> => {
     toast({ title: "ميزة معطلة مؤقتًا", description: "تم تعطيل رفع الصور مؤقتًا لحل مشكلة في التجميع.", variant: "default" });
     console.warn("Image upload is temporarily disabled.");
@@ -657,7 +633,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       setActiveStore, loginWithEmail, signupWithEmail, logoutUser, createStore,
       updateStoreDetails, deleteStore, removeUserFromStore, 
       assignUserRole, transferStoreOwnership, leaveStore, refreshStores, joinStoreByCode, fetchUsernameByUid, getCustomerIdForUser,
-      getApiKeys, generateApiKey, deleteApiKey,
       uploadImage
     }}>
       {children}

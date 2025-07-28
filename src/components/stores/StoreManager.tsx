@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -14,7 +15,6 @@ import { Separator } from '@/components/ui/separator';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
 import EditStoreDetailsModal from './EditStoreDetailsModal';
 import ManageStoreMembersModal from './ManageStoreMembersModal';
-import ApiKeysManagerModal from './ApiKeysManagerModal'; 
 import { Textarea } from '../ui/textarea';
 
 export default function StoreManager() {
@@ -46,9 +46,6 @@ export default function StoreManager() {
 
   const [storeToManageMembers, setStoreToManageMembers] = useState<Store | null>(null);
   const [isManageMembersModalOpen, setIsManageMembersModalOpen] = useState(false);
-
-  const [storeToManageApiKeys, setStoreToManageApiKeys] = useState<Store | null>(null);
-  const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState(false);
 
   const [storeToLeave, setStoreToLeave] = useState<Store | null>(null);
   const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
@@ -146,11 +143,6 @@ export default function StoreManager() {
     setIsManageMembersModalOpen(true);
   };
 
-  const openApiKeysModal = (store: Store) => {
-    setStoreToManageApiKeys(store);
-    setIsApiKeysModalOpen(true);
-  };
-
   const openLeaveConfirm = (store: Store) => {
     setStoreToLeave(store);
     setIsLeaveConfirmOpen(true);
@@ -196,7 +188,6 @@ export default function StoreManager() {
                     const isOwner = user.uid === store.ownerId;
                     const canManageSettings = isOwner || store.memberPermissions?.[user.uid]?.canManageStoreSettings;
                     const canManageMembers = isOwner || store.memberPermissions?.[user.uid]?.canManageMembers;
-                    const canManageApiKeys = isOwner || store.memberPermissions?.[user.uid]?.canManageApiKeys;
 
                     return (
                     <Card key={store.id} className="bg-card shadow-sm">
@@ -222,11 +213,6 @@ export default function StoreManager() {
                                      {canManageMembers && (
                                         <Button variant="ghost" size="icon" onClick={() => openManageMembersModal(store)} title="إدارة الأعضاء والصلاحيات">
                                             <Settings2 className="h-4 w-4 text-gray-600" />
-                                        </Button>
-                                    )}
-                                    {canManageApiKeys && (
-                                        <Button variant="ghost" size="icon" onClick={() => openApiKeysModal(store)} title="إدارة مفاتيح API">
-                                            <KeyRound className="h-4 w-4 text-orange-500" />
                                         </Button>
                                     )}
                                     {isOwner ? (
@@ -331,14 +317,6 @@ export default function StoreManager() {
           onClose={() => setIsEditModalOpen(false)}
           store={storeToEdit}
           onSave={handleSaveStoreDetails}
-        />
-      )}
-
-      {storeToManageApiKeys && (
-        <ApiKeysManagerModal
-          isOpen={isApiKeysModalOpen}
-          onClose={() => setIsApiKeysModalOpen(false)}
-          store={storeToManageApiKeys}
         />
       )}
 
