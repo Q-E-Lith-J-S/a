@@ -62,8 +62,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   const [isMounted, setIsMounted] = useState(false);
   const [showScrollToTop, setShowScrollToTop] = useState(false);
   const { toast } = useToast();
-  const orderUpdateLockRef = useRef<Set<string>>(new Set());
-
+  
   const [isAddTransactionModalOpen, setIsAddTransactionModalOpen] = useState(false);
   const [selectedCustomerForTransaction, setSelectedCustomerForTransaction] = useState<Customer | null>(null);
 
@@ -94,7 +93,9 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   };
   
   const handleTabChange = (tab: string) => {
-    router.push(`${pathname}?tab=${tab}`);
+    const currentParams = new URLSearchParams(Array.from(searchParams.entries()));
+    currentParams.set('tab', tab);
+    router.push(`${pathname}?${currentParams.toString()}`);
   };
 
   useEffect(() => {
@@ -162,7 +163,6 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   useEffect(() => {
     if (!isMounted || !activeStore.id || !(currentUserPermissions?.canViewCustomersTab || currentUserPermissions?.canViewOverview)) return; 
     const customersCollectionRef = collection(db, 'customers');
-    // Simplified query: Remove orderBy to avoid needing a complex index. Sorting will be done client-side.
     const q = query(customersCollectionRef, where('storeId', '==', activeStore.id));
     const unsubscribeCustomers = onSnapshot(q, (snapshot) => {
       let customersData = snapshot.docs.map(docSnapshot => ({
@@ -173,7 +173,6 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         lastTransactionDate: (docSnapshot.data().lastTransactionDate as Timestamp)?.toDate().toISOString(),
       } as Customer));
       
-      // Sort customers by creation date client-side
       customersData.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
       setCustomers(customersData);
@@ -571,66 +570,55 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     }
   }, [toast, activeStore.id, user, uploadImage, createNotificationsForNewOrder]);
 
-  const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus, isBulk: boolean = false) => {
+  const handleUpdateOrderStatus = useCallback(async (orderId: string, newStatus: OrderStatus) => {
     if (!activeStore.id || !user) return;
     const orderToUpdate = orders.find(o => o.id === orderId && o.storeId === activeStore.id);
     if (!orderToUpdate) {
-      if(!isBulk) toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" }); return;
+      toast({ title: "خطأ", description: `الطلب ${orderId} غير موجود.`, variant: "destructive" }); return;
     }
     
-    const canChangeThisOrderStatus = currentUserPermissions?.canChangeOrderStatusForAll;
-    if (!canChangeThisOrderStatus) {
-        if(!isBulk) toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة هذا الطلب.", variant: "destructive" }); return;
+    if (!currentUserPermissions?.canChangeOrderStatusForAll) {
+        toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة هذا الطلب.", variant: "destructive" }); return;
     }
-
-    const lockKey = `status-${orderId}-${newStatus}`;
-    if (orderUpdateLockRef.current.has(lockKey)) return;
-    orderUpdateLockRef.current.add(lockKey);
     
-    if(!isBulk) toast({ title: "جاري التحديث...", description: `جاري تحديث حالة الطلب #${orderId.substring(0, 6)}.` });
-
-    const originalStatus = orderToUpdate.deliveryStatus;
-    let itemsNeedStockAdjustment = false;
-    let stockAdjustmentFactor = 0;
-    if (originalStatus !== newStatus) {
-      if (newStatus === 'returned' && originalStatus !== 'returned') { itemsNeedStockAdjustment = true; stockAdjustmentFactor = 1; } 
-      else if (newStatus !== 'returned' && originalStatus === 'returned') {
-        let canDeductAll = true;
-        const itemIdsInOrder = orderToUpdate.items.filter(oi => !oi.isCustom && oi.itemId).map(oi => oi.itemId as string);
-        if (itemIdsInOrder.length > 0) {
-            const itemsQuery = query(collection(db, 'items'), where('__name__', 'in', itemIdsInOrder), where('storeId', '==', activeStore.id));
-            const itemSnapshots = await getDocs(itemsQuery);
-            const inventoryItemsMap = new Map<string, Item>();
-            itemSnapshots.forEach(docSnap => inventoryItemsMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Item));
-            for (const orderItem of orderToUpdate.items) {
-                if (orderItem.isCustom || !orderItem.itemId) continue; 
-                const currentItem = inventoryItemsMap.get(orderItem.itemId);
-                if (!currentItem) { canDeductAll = false; break; } 
-                else if (currentItem.quantityInStock < orderItem.quantity) { canDeductAll = false; if(!isBulk) toast({ title: "كمية غير كافية", description: `مخزون ${orderItem.itemName} (${currentItem.quantityInStock}) أقل من كمية الطلب (${orderItem.quantity}).`, variant: "destructive" }); break; }
-            }
-        }
-        if (!canDeductAll) { 
-            if(!isBulk) toast({ title: "فشل التحديث", description: `لا يمكن تحديث الحالة بسبب عدم كفاية المخزون لمنتج واحد على الأقل.`, variant: "destructive" });
-            orderUpdateLockRef.current.delete(lockKey); 
-            return; 
-        }
-        itemsNeedStockAdjustment = true; stockAdjustmentFactor = -1; 
-      }
-    }
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'orders', orderId), { deliveryStatus: newStatus });
-    if (itemsNeedStockAdjustment) {
-      for (const orderItem of orderToUpdate.items) {
-        if (!orderItem.isCustom && orderItem.itemId) batch.update(doc(db, 'items', orderItem.itemId), { quantityInStock: increment(orderItem.quantity * stockAdjustmentFactor) });
-      }
-    }
     try {
-      await batch.commit();
-      if(!isBulk) toast({ title: "✅ نجاح", description: `تم تحديث حالة الطلب بنجاح.` });
+        await runTransaction(db, async (transaction) => {
+            const orderRef = doc(db, 'orders', orderId);
+            const orderDoc = await transaction.get(orderRef);
+            if (!orderDoc.exists()) throw new Error("الطلب غير موجود.");
+
+            const currentOrder = orderDoc.data() as Order;
+            const originalStatus = currentOrder.deliveryStatus;
+            
+            if (originalStatus === newStatus) return; // No change needed
+
+            transaction.update(orderRef, { deliveryStatus: newStatus });
+
+            let stockAdjustmentFactor = 0;
+            if (newStatus === 'returned' && originalStatus !== 'returned') {
+                stockAdjustmentFactor = 1; // Return items to stock
+            } else if (newStatus !== 'returned' && originalStatus === 'returned') {
+                stockAdjustmentFactor = -1; // Deduct items from stock
+            }
+
+            if (stockAdjustmentFactor !== 0) {
+                for (const orderItem of currentOrder.items) {
+                    if (!orderItem.isCustom && orderItem.itemId) {
+                        const itemRef = doc(db, 'items', orderItem.itemId);
+                        if (stockAdjustmentFactor === -1) {
+                            const itemDoc = await transaction.get(itemRef);
+                            if (!itemDoc.exists() || (itemDoc.data().quantityInStock < orderItem.quantity)) {
+                                throw new Error(`مخزون غير كافٍ للمنتج ${orderItem.itemName}`);
+                            }
+                        }
+                        transaction.update(itemRef, { quantityInStock: increment(orderItem.quantity * stockAdjustmentFactor) });
+                    }
+                }
+            }
+        });
+        // The onSnapshot listener will update the UI automatically.
     } catch (error) {
-      if(!isBulk) toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
-    } finally {
-      setTimeout(() => orderUpdateLockRef.current.delete(lockKey), 300); 
+        toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [orders, toast, activeStore.id, currentUserPermissions, user]); 
   
@@ -782,23 +770,20 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   }, [toast, items, activeStore.id, user, uploadImage]);
 
 
-  const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus, isBulk: boolean = false) => {
+  const handleUpdateOrderDivisionStatus = useCallback(async (orderId: string, newDivisionStatus: OrderDivisionStatus) => {
     if (!activeStore.id || !user) return;
     const orderToUpdate = orders.find(o => o.id === orderId && o.storeId === activeStore.id);
-    if (!orderToUpdate) { if(!isBulk) toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return; }
-    const canChangeThisOrder = currentUserPermissions?.canEditAllOrders;
-    if (!canChangeThisOrder) {
-        if(!isBulk) toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة تقسيم هذا الطلب.", variant: "destructive" }); return;
+    if (!orderToUpdate) { toast({ title: "خطأ", description: "الطلب غير موجود.", variant: "destructive" }); return; }
+    if (!currentUserPermissions?.canEditAllOrders) {
+        toast({ title: "غير مصرح به", description: "ليس لديك صلاحية لتغيير حالة تقسيم هذا الطلب.", variant: "destructive" }); return;
     }
     
-    if(!isBulk) toast({ title: "جاري التحديث...", description: `جاري تحديث حالة تقسيم الطلب #${orderId.substring(0, 6)}.` });
-
-    const orderRef = doc(db, 'orders', orderId);
     try {
-      await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
-       if(!isBulk) toast({ title: "✅ نجاح", description: "تم تحديث حالة التقسيم بنجاح." });
+        const orderRef = doc(db, 'orders', orderId);
+        await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
+        // The onSnapshot listener will handle the UI update.
     } catch (error) {
-      if(!isBulk) toast({ title: "🔴 فشل تحديث حالة التقسيم!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
+        toast({ title: "🔴 فشل تحديث حالة التقسيم!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
   }, [toast, activeStore.id, currentUserPermissions, user, orders]);
 

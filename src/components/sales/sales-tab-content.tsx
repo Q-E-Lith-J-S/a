@@ -38,8 +38,8 @@ interface SalesTabContentProps {
   orders: Order[];
   inventoryItems: Item[];
   customers: Customer[];
-  onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus, isBulk?: boolean) => void;
-  onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus, isBulk?: boolean) => void;
+  onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => Promise<void>;
+  onUpdateOrderDivisionStatus: (orderId: string, newDivisionStatus: OrderDivisionStatus) => Promise<void>;
   onDeleteOrder: (orderId: string) => void;
   onEditOrder: (orderId: string, formData: OrderEditFormData) => void;
   currentUserPermissions: StoreMemberPermissions | null;
@@ -75,7 +75,6 @@ export default function SalesTabContent({
   const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set());
 
 
-  // Filters are now derived from URL search params
   const nameOrPhoneSearch = searchParams.get('search') || '';
   const orderIdSearch = searchParams.get('orderId') || '';
   const itemIdSearch = searchParams.get('itemId') || '';
@@ -85,7 +84,6 @@ export default function SalesTabContent({
   const fromDate = searchParams.get('from');
   const toDate = searchParams.get('to');
   
-  // Reset selection when filters change
   useEffect(() => {
     setSelectedOrders(new Set());
   }, [searchParams]);
@@ -137,7 +135,7 @@ export default function SalesTabContent({
     }
 
     return filteredOrders;
-  }, [orders, searchParams]); 
+  }, [orders, searchParams, deliveryStatus, divisionStatus, fromDate, toDate, itemIdSearch, customerIdSearch, nameOrPhoneSearch, orderIdSearch]);
 
   const handleOpenDetailsModal = (order: Order) => { setSelectedOrderForDetails(order); setIsDetailsModalOpen(true); };
   const handleOpenEditModal = (order: Order) => { 
@@ -171,7 +169,7 @@ export default function SalesTabContent({
   };
   
   const handleBulkUpdate = useCallback(async (
-    updateFunction: (orderId: string, value: any, isBulk: boolean) => Promise<void> | void, 
+    updateFunction: (orderId: string, value: any) => Promise<void>, 
     value: any, 
     type: string
   ) => {
@@ -183,11 +181,7 @@ export default function SalesTabContent({
     });
 
     try {
-      // Using Promise.all to wait for all updates to complete
-      const updatePromises = Array.from(selectedOrders).map(orderId => 
-        Promise.resolve(updateFunction(orderId, value, true))
-      );
-      
+      const updatePromises = Array.from(selectedOrders).map(orderId => updateFunction(orderId, value));
       await Promise.all(updatePromises);
       
       toast({
