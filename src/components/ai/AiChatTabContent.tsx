@@ -170,7 +170,7 @@ export default function AiChatTabContent({ activeStore, currentUserRole }: AiCha
   const userAvatarInitial = user?.email?.split('@')[0]?.[0]?.toUpperCase() || '؟';
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] bg-card rounded-lg">
+    <div className="flex flex-col h-full bg-card rounded-lg">
       <ScrollArea className="flex-1" ref={scrollAreaRef}>
           <div className="p-4 sm:p-6 space-y-6">
               {messages.length === 0 && !isLoading && (

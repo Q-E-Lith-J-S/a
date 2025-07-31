@@ -72,7 +72,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   return (
     <header className="bg-card/95 backdrop-blur-sm border-b sticky top-0 z-40 w-full">
-      <div className="flex items-center justify-between gap-x-4 p-3 h-16">
+      <div className="container mx-auto flex items-center justify-between gap-x-4 p-3 h-16">
         
         {/* Left Side: Store Name & User Info */}
         <div className="flex items-center gap-4">

@@ -616,7 +616,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
                 }
             }
         });
-        // The onSnapshot listener will update the UI automatically.
+        toast({ title: "✅ نجاح", description: "تم تحديث حالة توصيل الطلب بنجاح."});
     } catch (error) {
         toast({ title: "🔴 فشل تحديث حالة الطلب!", description: `خطأ: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
@@ -781,7 +781,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     try {
         const orderRef = doc(db, 'orders', orderId);
         await updateDoc(orderRef, { divisionStatus: newDivisionStatus });
-        // The onSnapshot listener will handle the UI update.
+        toast({ title: "✅ نجاح", description: "تم تحديث حالة تقسيم الطلب بنجاح."});
     } catch (error) {
         toast({ title: "🔴 فشل تحديث حالة التقسيم!", description: `خطأ Firestore: ${(error as Error).message}.`, variant: "destructive", duration: 60000 });
     }
@@ -1026,7 +1026,10 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         onMarkNotificationAsRead={handleMarkNotificationAsRead}
         onMarkAllAsRead={handleMarkAllAsRead}
       />
-      <main className={cn("p-4 sm:p-6", activeTab === 'ai-chat' && 'p-0 sm:p-0' )}>
+      <main className={cn(
+          "sm:container sm:mx-auto sm:p-4 md:p-6",
+          activeTab === 'ai-chat' ? 'p-0 h-[calc(100vh-64px)]' : 'p-4'
+        )}>
         {noAccessibleTabs && isMounted && (
              <Alert variant="destructive" className="mt-6">
                 <AlertCircle className="h-4 w-4" />
@@ -1108,7 +1111,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             </TabsContent>
           )}
            {currentUserPermissions.canUseAiChat && (
-            <TabsContent value="ai-chat" className="mt-0">
+            <TabsContent value="ai-chat" className="mt-0 h-full">
                 <AiChatTabContent 
                     activeStore={activeStore} 
                     currentUserRole={currentUserRole}
