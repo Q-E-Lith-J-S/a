@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Calendar } from "@/components/ui/calendar"; 
-import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Trash2, Pencil, Filter, CalendarDays, ChevronsUpDown, Check, Settings, ArrowDownWideNarrow } from 'lucide-react'; 
+import { Info, FileSpreadsheet, DivideCircle, CheckCircle2, Search, XCircle, Trash2, Pencil, Filter, CalendarDays, ChevronsUpDown, Check, Settings, ArrowDownWideNarrow, TrendingUp, DollarSign } from 'lucide-react'; 
 import { Label } from '@/components/ui/label';
 import { format, startOfDay, endOfDay, parseISO } from 'date-fns'; 
 import { cn } from '@/lib/utils';
@@ -55,6 +55,10 @@ const fuseOptions = {
     threshold: 0.4,
     includeScore: true,
 };
+
+const formatCurrency = (amount: number) => {
+    return `${amount.toLocaleString()} د.ع`;
+}
 
 export default function SalesTabContent({
   orders, inventoryItems, customers, onUpdateOrderStatus, onUpdateOrderDivisionStatus, onDeleteOrder, onEditOrder,
@@ -143,6 +147,18 @@ export default function SalesTabContent({
     }
     return displayedOrders;
   }, [selectedOrders, displayedOrders]);
+
+  const summaryStats = useMemo(() => {
+    return ordersForStats.reduce((acc, order) => {
+      acc.totalSalePrice += order.totalSalePrice;
+      acc.totalPurchaseCost += order.totalPurchaseCost;
+      acc.totalProfit += order.totalProfit;
+      if (order.isSecondarySale && typeof order.primaryClientSalePriceToSecondary === 'number') {
+        acc.totalClientProfit += order.primaryClientSalePriceToSecondary - order.totalSalePrice;
+      }
+      return acc;
+    }, { totalSalePrice: 0, totalPurchaseCost: 0, totalProfit: 0, totalClientProfit: 0 });
+  }, [ordersForStats]);
 
 
   const handleOpenDetailsModal = (order: Order) => { setSelectedOrderForDetails(order); setIsDetailsModalOpen(true); };
@@ -390,6 +406,34 @@ export default function SalesTabContent({
       <div className="flex flex-col sm:flex-row justify-between items-center my-6">
         <h3 className="text-2xl font-bold flex items-center"> <FileSpreadsheet className="ms-2 h-5 w-5 text-primary"/> قائمة الطلبات {activeFilterCount > 0 && `(${displayedOrders.length} نتيجة)`}</h3>
       </div>
+      
+       <div className="p-4 mb-4 border rounded-lg bg-muted/50">
+        <h4 className="text-md font-semibold mb-2">{selectedOrders.size > 0 ? `إحصائيات الطلبات المحددة (${ordersForStats.length})` : `إحصائيات الطلبات المفلترة (${ordersForStats.length})`}</h4>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+            <div className="p-2 bg-background rounded-md text-center">
+                <p className="text-xs text-muted-foreground">إجمالي البيع</p>
+                <p className="font-bold text-blue-600">{formatCurrency(summaryStats.totalSalePrice)}</p>
+            </div>
+             {currentUserRole !== 'client' && (
+                <div className="p-2 bg-background rounded-md text-center">
+                    <p className="text-xs text-muted-foreground">إجمالي الشراء</p>
+                    <p className="font-bold text-red-600">{formatCurrency(summaryStats.totalPurchaseCost)}</p>
+                </div>
+            )}
+            {currentUserRole !== 'client' ? (
+                <div className="p-2 bg-background rounded-md text-center">
+                    <p className="text-xs text-muted-foreground">إجمالي ربح المتجر</p>
+                    <p className="font-bold text-green-600">{formatCurrency(summaryStats.totalProfit)}</p>
+                </div>
+            ) : null}
+             <div className="p-2 bg-background rounded-md text-center">
+                <p className="text-xs text-muted-foreground">إجمالي ربح العميل</p>
+                <p className="font-bold text-teal-600">{formatCurrency(summaryStats.totalClientProfit)}</p>
+            </div>
+        </div>
+      </div>
+
+
       {displayedOrders.length > 0 ? (
         <div className="overflow-x-auto rounded-lg shadow-md border">
           <Table>
@@ -429,19 +473,20 @@ export default function SalesTabContent({
                   <TableCell className="max-w-xs">
                     <div className="font-semibold">{order.finalBuyerName}</div>
                     <div className="text-xs text-muted-foreground">{order.recipientName ? `عبر: ${order.recipientName}` : 'زبون مباشر'}</div>
+                    {order.isSecondarySale && <Badge variant="outline" className="mt-1 text-blue-600 border-blue-200">بيع ثانوي</Badge>}
                   </TableCell>
                   <TableCell className="text-xs">
                     {currentUserRole === 'client' ? (
                        <div className="space-y-1">
-                          <div><span className="font-semibold">شراء:</span> {order.totalSalePrice.toLocaleString()} د.ع</div>
-                          <div className="text-green-600 font-semibold"><span>ربحك:</span> {clientProfit.toLocaleString()} د.ع</div>
+                          <div><span className="font-semibold">شراء:</span> {formatCurrency(order.totalSalePrice)}</div>
+                          {order.isSecondarySale && <div className="text-green-600 font-semibold"><span>ربحك:</span> {formatCurrency(clientProfit)}</div>}
                        </div>
                     ) : (
                        <div className="space-y-1">
-                          <div><span className="font-semibold">بيع:</span> {order.totalSalePrice.toLocaleString()} د.ع</div>
-                          <div><span className="font-semibold">شراء:</span> {order.totalPurchaseCost.toLocaleString()} د.ع</div>
-                          <div className="text-green-600 font-semibold"><span>ربح المتجر:</span> {order.totalProfit.toLocaleString()} د.ع</div>
-                          {order.isSecondarySale && <div className="text-blue-600 font-semibold"><span>ربح العميل:</span> {clientProfit.toLocaleString()} د.ع</div>}
+                          <div><span className="font-semibold">بيع:</span> {formatCurrency(order.totalSalePrice)}</div>
+                          <div><span className="font-semibold">شراء:</span> {formatCurrency(order.totalPurchaseCost)}</div>
+                          <div className="text-green-600 font-semibold"><span>ربح المتجر:</span> {formatCurrency(order.totalProfit)}</div>
+                          {order.isSecondarySale && <div className="text-blue-600 font-semibold"><span>ربح العميل:</span> {formatCurrency(clientProfit)}</div>}
                        </div>
                     )}
                   </TableCell>
