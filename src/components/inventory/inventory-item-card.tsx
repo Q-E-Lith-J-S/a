@@ -106,8 +106,8 @@ export default function InventoryItemCard({
 
         {currentUserRole === 'client' ? (
           <>
-            <p className="flex items-center"><DollarSign className="h-4 w-4 ml-1 text-red-600"/> <span className="font-semibold">سعر الشراء لك:</span> <span className="mr-1">{item.clientSalePrice.toLocaleString()} د.ع</span></p>
-            <p className="flex items-center"><DollarSign className="h-4 w-4 ml-1 text-green-600"/> <span className="font-semibold">سعر بيعك المقترح:</span> <span className="mr-1">{item.customerSalePrice.toLocaleString()} د.ع</span></p>
+            <p className="flex items-center"><DollarSign className="h-4 w-4 ml-1 text-red-600"/> <span className="font-semibold">سعر الشراء لك من المتجر:</span> <span className="mr-1">{item.clientSalePrice.toLocaleString()} د.ع</span></p>
+            <p className="flex items-center"><DollarSign className="h-4 w-4 ml-1 text-green-600"/> <span className="font-semibold">سعر بيعك المقترح للزبون:</span> <span className="mr-1">{item.customerSalePrice.toLocaleString()} د.ع</span></p>
           </>
         ) : canSeePurchasePrices ? (
           <>

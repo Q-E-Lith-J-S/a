@@ -10,7 +10,7 @@ import SalesDashboardStats from './sales-dashboard-stats';
 import OrderDetailsModal from './order-details-modal';
 import EditOrderModal from './edit-order-modal';
 import ConfirmDeleteDialog from '../shared/confirm-delete-dialog';
-import { Button } from '@/components/ui/button';
+import { Button } from "@/components/ui/button";
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -225,7 +225,7 @@ export default function SalesTabContent({
     } finally {
       setSelectedOrders(new Set());
     }
-  }, [selectedOrders, toast]);
+  }, [selectedOrders, toast, onUpdateOrderStatus, onUpdateOrderDivisionStatus]);
 
 
   const getStatusColor = (status: OrderStatus) => ({ pending: 'bg-yellow-500 hover:bg-yellow-600', delivered: 'bg-green-500 hover:bg-green-600', returned: 'bg-red-500 hover:bg-red-600' }[status] || 'bg-gray-500');
@@ -417,12 +417,12 @@ export default function SalesTabContent({
         <h4 className="text-md font-semibold mb-2">{selectedOrders.size > 0 ? `إحصائيات الطلبات المحددة (${ordersForStats.length})` : `إحصائيات الطلبات المفلترة (${ordersForStats.length})`}</h4>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
             <div className="p-2 bg-background rounded-md text-center">
-                <p className="text-xs text-muted-foreground">إجمالي البيع</p>
+                <p className="text-xs text-muted-foreground">إجمالي البيع للمتجر</p>
                 <p className="font-bold text-blue-600">{formatCurrency(summaryStats.totalSalePrice)}</p>
             </div>
              {currentUserRole !== 'client' && (
                 <div className="p-2 bg-background rounded-md text-center">
-                    <p className="text-xs text-muted-foreground">إجمالي الشراء</p>
+                    <p className="text-xs text-muted-foreground">إجمالي الشراء للمتجر</p>
                     <p className="font-bold text-red-600">{formatCurrency(summaryStats.totalPurchaseCost)}</p>
                 </div>
             )}
@@ -484,18 +484,18 @@ export default function SalesTabContent({
                   <TableCell className="text-xs">
                     {currentUserRole === 'client' ? (
                        <div className="space-y-1">
-                          <div><span className="font-semibold">شراؤك:</span> {formatCurrency(order.totalSalePrice)}</div>
+                          <div><span className="font-semibold">شراؤك من المتجر:</span> {formatCurrency(order.totalSalePrice)}</div>
                           {order.isSecondarySale && 
                             <>
-                                <div><span className="font-semibold">بيعك:</span> {formatCurrency(order.primaryClientSalePriceToSecondary || 0)}</div>
-                                <div className="text-green-600 font-semibold"><span>ربحك:</span> {formatCurrency(clientProfit)}</div>
+                                <div><span className="font-semibold">بيعك للزبون:</span> {formatCurrency(order.primaryClientSalePriceToSecondary || 0)}</div>
+                                <div className="text-green-600 font-semibold"><span>ربحك الصافي:</span> {formatCurrency(clientProfit)}</div>
                             </>
                           }
                        </div>
                     ) : (
                        <div className="space-y-1">
-                          <div><span className="font-semibold">بيع:</span> {formatCurrency(order.totalSalePrice)}</div>
-                          <div><span className="font-semibold">شراء:</span> {formatCurrency(order.totalPurchaseCost)}</div>
+                          <div><span className="font-semibold">بيع المتجر:</span> {formatCurrency(order.totalSalePrice)}</div>
+                          <div><span className="font-semibold">شراء المتجر:</span> {formatCurrency(order.totalPurchaseCost)}</div>
                           <div className="text-green-600 font-semibold"><span>ربح المتجر:</span> {formatCurrency(order.totalProfit)}</div>
                           {order.isSecondarySale && <div className="text-blue-600 font-semibold"><span>ربح العميل:</span> {formatCurrency(clientProfit)}</div>}
                        </div>

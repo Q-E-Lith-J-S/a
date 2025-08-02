@@ -48,9 +48,9 @@ export default function OrderDetailsModal({ order, isOpen, onClose, currentUserR
 
   const placeholderItemUrl = `https://placehold.co/64x64.png`;
 
-  let primaryClientProfit: number | null = null;
+  let clientProfit: number | null = null;
   if (order.isSecondarySale && typeof order.primaryClientSalePriceToSecondary === 'number') {
-    primaryClientProfit = order.primaryClientSalePriceToSecondary - order.totalSalePrice;
+    clientProfit = order.primaryClientSalePriceToSecondary - order.totalSalePrice;
   }
   
   const canSeeStoreProfit = currentUserRole !== 'client';
@@ -87,8 +87,8 @@ export default function OrderDetailsModal({ order, isOpen, onClose, currentUserR
                  <div className="mt-4 p-4 border-t border-blue-200 bg-blue-50 rounded-lg space-y-2">
                     <h4 className="text-md font-bold text-blue-700">تفاصيل البيع للعميل الثاني:</h4>
                     <p><strong>سعر بيع العميل الأول للثاني:</strong> {(order.primaryClientSalePriceToSecondary || 0).toLocaleString()} د.ع</p>
-                    {primaryClientProfit !== null && (
-                        <p className="font-semibold text-blue-700">ربح العميل الأول من هذه العملية: <span className={primaryClientProfit >= 0 ? 'text-green-700' : 'text-red-700'}>{primaryClientProfit.toLocaleString()} د.ع</span></p>
+                    {clientProfit !== null && (
+                        <p className="font-semibold text-blue-700">ربح العميل الأول من هذه العملية: <span className={clientProfit >= 0 ? 'text-green-700' : 'text-red-700'}>{clientProfit.toLocaleString()} د.ع</span></p>
                     )}
                  </div>
             )}
@@ -129,7 +129,7 @@ export default function OrderDetailsModal({ order, isOpen, onClose, currentUserR
               {canSeeStoreProfit && 
                   <div className="p-3 bg-red-100 text-red-800 rounded-lg"><strong className="block">إجمالي الشراء (للمتجر)</strong>{order.totalPurchaseCost.toLocaleString()} د.ع</div>
               }
-              <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">{canSeeStoreProfit ? "إجمالي البيع للمستلم" : "إجمالي شرائك"}</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
+              <div className="p-3 bg-blue-100 text-blue-800 rounded-lg"><strong className="block">{canSeeStoreProfit ? "إجمالي بيع المتجر" : "إجمالي شرائك"}</strong>{order.totalSalePrice.toLocaleString()} د.ع</div>
               {canSeeStoreProfit && 
                   <div className="p-3 bg-green-100 text-green-800 rounded-lg"><strong className="block">ربح المتجر</strong>{order.totalProfit.toLocaleString()} د.ع</div>
               }
