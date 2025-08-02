@@ -15,6 +15,7 @@ interface SalesStats {
   totalSalePrice: number;
   totalPurchaseCost: number;
   totalProfit: number;
+  totalClientProfit: number;
 }
 
 interface SalesDashboardStatsProps {
@@ -46,8 +47,11 @@ export default function SalesDashboardStats({ orders }: SalesDashboardStatsProps
       acc.totalSalePrice += order.totalSalePrice;
       acc.totalPurchaseCost += order.totalPurchaseCost;
       acc.totalProfit += order.totalProfit;
+       if (order.isSecondarySale && typeof order.primaryClientSalePriceToSecondary === 'number') {
+        acc.totalClientProfit += order.primaryClientSalePriceToSecondary - order.totalSalePrice;
+      }
       return acc;
-    }, { count: 0, totalSalePrice: 0, totalPurchaseCost: 0, totalProfit: 0 });
+    }, { count: 0, totalSalePrice: 0, totalPurchaseCost: 0, totalProfit: 0, totalClientProfit: 0 });
   };
 
   const onStatCardClick = (params: Record<string, string | null>) => {
@@ -92,13 +96,18 @@ export default function SalesDashboardStats({ orders }: SalesDashboardStatsProps
         <CardContent>
             <p className="text-3xl font-bold">{stats.count.toLocaleString()}</p>
             <div className="text-xs mt-1 space-y-0.5 text-white/90">
-            <p>إجمالي البيع: {stats.totalSalePrice.toLocaleString()} د.ع</p>
-            {currentUserRole !== 'client' && (
-              <>
-                <p>إجمالي الشراء: {stats.totalPurchaseCost.toLocaleString()} د.ع</p>
-                <p>إجمالي الربح: <span className={`font-semibold ${stats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}`}>{stats.totalProfit.toLocaleString()} د.ع</span></p>
-              </>
-            )}
+                {currentUserRole === 'client' ? (
+                  <>
+                    <p>إجمالي شرائك: {stats.totalSalePrice.toLocaleString()} د.ع</p>
+                    <p>إجمالي ربحك: <span className="font-semibold text-green-300">{stats.totalClientProfit.toLocaleString()} د.ع</span></p>
+                  </>
+                ) : (
+                  <>
+                    <p>إجمالي البيع: {stats.totalSalePrice.toLocaleString()} د.ع</p>
+                    <p>إجمالي الشراء: {stats.totalPurchaseCost.toLocaleString()} د.ع</p>
+                    <p>إجمالي ربح المتجر: <span className={`font-semibold ${stats.totalProfit >=0 ? 'text-green-300' : 'text-red-300'}`}>{stats.totalProfit.toLocaleString()} د.ع</span></p>
+                  </>
+                )}
             </div>
         </CardContent>
         </Card>

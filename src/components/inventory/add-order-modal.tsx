@@ -47,14 +47,14 @@ export default function AddOrderModal({
   const { toast } = useToast();
   const { user, currentUserRole, activeUserCustomerId } = useAuth();
 
-  const [finalBuyerName, setFinalBuyerName] = useState('');
-  const [finalBuyerPhone, setFinalBuyerPhone] = useState('');
-  const [finalBuyerAddress, setFinalBuyerAddress] = useState('');
-
+  // Primary recipient fields
+  const [recipientName, setRecipientName] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
+  const [recipientAddress, setRecipientAddress] = useState('');
+  
+  // Client-specific fields
   const [selectedClientId, setSelectedClientId] = useState<string | undefined>(undefined);
-  const [clientNameInput, setClientNameInput] = useState('');
-  const [clientPhoneInput, setClientPhoneInput] = useState('');
-
+  
   const [saleChannel, setSaleChannel] = useState<'customer' | 'client'>('customer');
   const [selectedProducts, setSelectedProducts] = useState<SelectedProductForOrder[]>([]);
 
@@ -68,9 +68,9 @@ export default function AddOrderModal({
 
   // Secondary Sale State
   const [isSecondarySale, setIsSecondarySale] = useState(false);
-  const [secondaryClientId, setSecondaryClientId] = useState<string | undefined>(undefined);
-  const [secondaryClientNameInput, setSecondaryClientNameInput] = useState('');
-  const [secondaryClientPhoneInput, setSecondaryClientPhoneInput] = useState('');
+  const [finalBuyerName, setFinalBuyerName] = useState('');
+  const [finalBuyerPhone, setFinalBuyerPhone] = useState('');
+  const [finalBuyerAddress, setFinalBuyerAddress] = useState('');
   const [primaryClientSalePriceToSecondaryInput, setPrimaryClientSalePriceToSecondaryInput] = useState('');
   const [calculatedPrimaryClientProfit, setCalculatedPrimaryClientProfit] = useState(0);
 
@@ -86,36 +86,34 @@ export default function AddOrderModal({
   
   const saveState = useCallback(() => {
     persistentFormData = {
-        finalBuyerName, finalBuyerPhone, finalBuyerAddress,
-        selectedClientId, clientNameInput, clientPhoneInput,
+        recipientName, recipientPhone, recipientAddress,
+        selectedClientId, 
         saleChannel, discount, manualTotalSalePrice, notes,
-        isSecondarySale, secondaryClientId, secondaryClientNameInput,
-        secondaryClientPhoneInput, primaryClientSalePriceToSecondaryInput,
+        isSecondarySale, finalBuyerName, finalBuyerPhone, finalBuyerAddress,
+        primaryClientSalePriceToSecondaryInput,
     };
     persistentSelectedProducts = selectedProducts;
   }, [
-      finalBuyerName, finalBuyerPhone, finalBuyerAddress,
-      selectedClientId, clientNameInput, clientPhoneInput,
+      recipientName, recipientPhone, recipientAddress,
+      selectedClientId, 
       saleChannel, discount, manualTotalSalePrice, notes,
-      isSecondarySale, secondaryClientId, secondaryClientNameInput,
-      secondaryClientPhoneInput, primaryClientSalePriceToSecondaryInput, selectedProducts
+      isSecondarySale, finalBuyerName, finalBuyerPhone, finalBuyerAddress,
+      primaryClientSalePriceToSecondaryInput, selectedProducts
   ]);
 
   const restoreState = () => {
-    setFinalBuyerName(persistentFormData.finalBuyerName || '');
-    setFinalBuyerPhone(persistentFormData.finalBuyerPhone || '');
-    setFinalBuyerAddress(persistentFormData.finalBuyerAddress || '');
+    setRecipientName(persistentFormData.recipientName || '');
+    setRecipientPhone(persistentFormData.recipientPhone || '');
+    setRecipientAddress(persistentFormData.recipientAddress || '');
     setSelectedClientId(persistentFormData.selectedClientId);
-    setClientNameInput(persistentFormData.clientNameInput || '');
-    setClientPhoneInput(persistentFormData.clientPhoneInput || '');
     setSaleChannel(persistentFormData.saleChannel || 'customer');
     setDiscount(persistentFormData.discount || '');
     setManualTotalSalePrice(persistentFormData.manualTotalSalePrice || '');
     setNotes(persistentFormData.notes || '');
     setIsSecondarySale(persistentFormData.isSecondarySale || false);
-    setSecondaryClientId(persistentFormData.secondaryClientId);
-    setSecondaryClientNameInput(persistentFormData.secondaryClientNameInput || '');
-    setSecondaryClientPhoneInput(persistentFormData.secondaryClientPhoneInput || '');
+    setFinalBuyerName(persistentFormData.finalBuyerName || '');
+    setFinalBuyerPhone(persistentFormData.finalBuyerPhone || '');
+    setFinalBuyerAddress(persistentFormData.finalBuyerAddress || '');
     setPrimaryClientSalePriceToSecondaryInput(persistentFormData.primaryClientSalePriceToSecondaryInput || '');
   };
 
@@ -127,15 +125,11 @@ export default function AddOrderModal({
   }, [onClose, clearCartAndState]);
 
   useEffect(() => {
-    // If the cart is empty (e.g., cleared from outside), reset the modal state
     if (initialCartItems.length === 0) {
         persistentSelectedProducts = [];
-        // Optionally reset form data if cart is cleared
-        // persistentFormData = {}; 
     }
     
     if (isOpen) {
-      // If there are initial items (from cart), they override any persistent products.
       if (initialCartItems.length > 0) {
         const cartItemsWithMaxQty = initialCartItems.map(item => {
             const inventoryItem = inventoryItems.find(i => i.id === item.itemId);
@@ -145,7 +139,7 @@ export default function AddOrderModal({
             };
         });
         setSelectedProducts(cartItemsWithMaxQty);
-        persistentSelectedProducts = cartItemsWithMaxQty; // Update persistent state
+        persistentSelectedProducts = cartItemsWithMaxQty; 
       } else {
         setSelectedProducts(persistentSelectedProducts);
       }
@@ -159,8 +153,8 @@ export default function AddOrderModal({
             const clientSelf = customers.find(c => c.id === activeUserCustomerId);
             if (clientSelf) {
                 setSelectedClientId(clientSelf.id);
-                setClientNameInput(clientSelf.name);
-                setClientPhoneInput(clientSelf.phone || '');
+                setRecipientName(clientSelf.name);
+                setRecipientPhone(clientSelf.phone || '');
             }
           }
       }
@@ -211,50 +205,56 @@ export default function AddOrderModal({
 
   const handleSaleChannelChange = (value: 'client' | 'customer') => {
     setSaleChannel(value);
+    setRecipientName(''); setRecipientPhone(''); setRecipientAddress('');
+    setFinalBuyerName(''); setFinalBuyerPhone(''); setFinalBuyerAddress('');
+    setIsSecondarySale(false);
+    setSelectedClientId(undefined);
+
     setSelectedProducts(prev => prev.map(p => {
         if (p.isCustom || !p.itemId) return p;
         const inventoryItem = inventoryItems.find(item => item.id === p.itemId);
         if (inventoryItem) {
             let newPrice = value === 'client' ? inventoryItem.clientSalePrice : inventoryItem.customerSalePrice;
             if (currentUserRole === 'client' && value === 'client') {
-              newPrice = inventoryItem.clientSalePrice; // Clients always get client price when channel is client
+              newPrice = inventoryItem.clientSalePrice;
             }
             return { ...p, priceAtSale: newPrice };
         }
         return p;
     }));
-    if (value === 'customer' && currentUserRole !== 'client' && currentUserRole !== 'assistant') {
-      setSelectedClientId(undefined); setClientNameInput(''); setClientPhoneInput('');
-      setIsSecondarySale(false);
-      setSecondaryClientId(undefined);
-      setSecondaryClientNameInput('');
-      setSecondaryClientPhoneInput('');
-      setPrimaryClientSalePriceToSecondaryInput('');
-    }
   };
 
   const handlePrimaryClientSelection = (clientId: string) => {
     const client = customers.find(c => c.id === clientId);
-    if (client) { setSelectedClientId(client.id); setClientNameInput(client.name); setClientPhoneInput(client.phone || ''); }
+    if (client) { 
+      setSelectedClientId(client.id); 
+      setRecipientName(client.name); 
+      setRecipientPhone(client.phone || ''); 
+      setRecipientAddress(client.address || '');
+    }
     setClientComboboxOpen(false);
   };
-
-  const handleSecondaryClientSelection = (clientId: string) => {
-    const client = customers.find(c => c.id === clientId);
-    if (client) { setSecondaryClientId(client.id); setSecondaryClientNameInput(client.name); setSecondaryClientPhoneInput(client.phone || ''); }
-    setSecondaryClientComboboxOpen(false);
-  };
-
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!user) { toast({ title: "خطأ", description: "المستخدم أو المتجر غير محدد.", variant: "destructive"}); return; }
-    if (!finalBuyerName.trim()) { toast({ title: "خطأ", description: "اسم مستلم الطلب النهائي مطلوب.", variant: "destructive"}); return; }
     if (selectedProducts.length === 0) { toast({ title: "خطأ", description: "اختر منتجًا واحدًا على الأقل.", variant: "destructive" }); return; }
-    if (finalBuyerPhone.trim() && !/^07[0-9]{9}$/.test(finalBuyerPhone.trim())) { toast({ title: "خطأ", description: "رقم هاتف المستلم النهائي غير صالح.", variant: "destructive"}); return; }
-
-    if (saleChannel === 'client') {
-      if (clientPhoneInput.trim() && !/^07[0-9]{9}$/.test(clientPhoneInput.trim())) { toast({ title: "خطأ", description: "رقم هاتف العميل الوسيط غير صالح.", variant: "destructive"}); return; }
+    
+    let isRecipientValid = true;
+    let recipientInvalidMessage = "";
+    if (saleChannel === 'customer') {
+        if (!recipientName.trim()) { isRecipientValid = false; recipientInvalidMessage = "اسم الزبون المباشر مطلوب."; }
+        else if (recipientPhone.trim() && !/^07[0-9]{9}$/.test(recipientPhone.trim())) { isRecipientValid = false; recipientInvalidMessage = "رقم هاتف الزبون المباشر غير صالح.";}
+    } else { // saleChannel is 'client'
+        if (!recipientName.trim() && !selectedClientId) { isRecipientValid = false; recipientInvalidMessage = "يجب اختيار عميل وسيط أو إدخال اسمه."; }
+        else if (recipientPhone.trim() && !/^07[0-9]{9}$/.test(recipientPhone.trim())) { isRecipientValid = false; recipientInvalidMessage = "رقم هاتف العميل الوسيط غير صالح.";}
+    }
+    if (!isRecipientValid) { toast({ title: "خطأ", description: recipientInvalidMessage, variant: "destructive"}); return; }
+    
+    if (isSecondarySale) {
+        if (!finalBuyerName.trim()) { toast({ title: "خطأ", description: "اسم المستلم النهائي مطلوب عند إعادة البيع.", variant: "destructive"}); return; }
+        if (finalBuyerPhone.trim() && !/^07[0-9]{9}$/.test(finalBuyerPhone.trim())) { toast({ title: "خطأ", description: "رقم هاتف المستلم النهائي غير صالح.", variant: "destructive"}); return; }
+        if (!primaryClientSalePriceToSecondaryInput) { toast({ title: "خطأ", description: "سعر بيع العميل الأول للثاني مطلوب.", variant: "destructive" }); return; }
     }
 
     const finalTotalSalePriceForOrder = parseFloat(manualTotalSalePrice) || priceAfterDiscount;
@@ -263,30 +263,26 @@ export default function AddOrderModal({
 
     const orderPayload: Omit<Order, 'id' | 'createdAt' | 'totalProfit' | 'totalPurchaseCost' | 'calculatedTotalItemSalePrice' | 'storeId'> & { imageFiles?: File[] } = {
       orderPlacerUserId: user.uid,
-      finalBuyerName: finalBuyerName.trim(), finalBuyerPhone: finalBuyerPhone.trim() || undefined, finalBuyerAddress: finalBuyerAddress.trim() || undefined,
+      finalBuyerName: isSecondarySale ? finalBuyerName.trim() : recipientName.trim(), 
+      finalBuyerPhone: isSecondarySale ? finalBuyerPhone.trim() : recipientPhone.trim() || undefined, 
+      finalBuyerAddress: isSecondarySale ? finalBuyerAddress.trim() : recipientAddress.trim() || undefined,
       saleChannel, items: selectedProducts.map(({maxQuantity, ...itemData}) => itemData),
       totalSalePrice: finalTotalSalePriceForOrder < 0 ? 0 : finalTotalSalePriceForOrder,
       discountAmount: orderDiscountAmount > 0 ? orderDiscountAmount : undefined,
       deliveryStatus: 'pending', divisionStatus: 'not_divided', notes: notes.trim() || undefined,
       imageFiles: orderImageFiles.length > 0 ? orderImageFiles : undefined,
+      isSecondarySale: isSecondarySale,
     };
 
     if (saleChannel === 'client') {
       orderPayload.selectedCustomerId = selectedClientId;
-      orderPayload.recipientName = clientNameInput.trim() || undefined;
-      orderPayload.recipientPhone = clientPhoneInput.trim() || undefined;
-      orderPayload.isSecondarySale = isSecondarySale;
+      orderPayload.recipientName = recipientName.trim() || undefined;
+      orderPayload.recipientPhone = recipientPhone.trim() || undefined;
       if (isSecondarySale) {
-        if (!primaryClientSalePriceToSecondaryInput) { toast({ title: "خطأ", description: "سعر بيع العميل الأول للثاني مطلوب.", variant: "destructive" }); return; }
-        if (!secondaryClientNameInput.trim() && !secondaryClientId) { toast({ title: "خطأ", description: "الرجاء اختيار العميل الثاني أو إدخال اسمه.", variant: "destructive" }); return; }
-        if (secondaryClientPhoneInput.trim() && !/^07[0-9]{9}$/.test(secondaryClientPhoneInput.trim())) { toast({ title: "خطأ", description: "رقم هاتف العميل الثاني غير صالح.", variant: "destructive"}); return; }
-
         orderPayload.primaryClientSalePriceToSecondary = parseFloat(primaryClientSalePriceToSecondaryInput);
-        orderPayload.secondaryClientId = secondaryClientId;
-        orderPayload.secondaryClientName = secondaryClientNameInput.trim() || undefined;
-        orderPayload.secondaryClientPhone = secondaryClientPhoneInput.trim() || undefined;
       }
     }
+    
     onAddOrder(orderPayload);
     resetAllState();
   };
@@ -323,13 +319,13 @@ export default function AddOrderModal({
 
           {saleChannel === 'client' && (
             <div className="p-3 my-2 bg-muted/30 rounded-lg border space-y-3">
-              <h4 className="text-md font-semibold">تفاصيل العميل الوسيط (الأول) (اختياري):</h4>
+              <h4 className="text-md font-semibold">تفاصيل العميل الوسيط (الأول):</h4>
               <Popover open={clientComboboxOpen} onOpenChange={setClientComboboxOpen}>
                   <PopoverTrigger asChild>
                     <Button id="client-combobox-add" variant="outline" role="combobox" className="w-full justify-between" disabled={!canChangeSaleChannel}>
                       {selectedClientId && availableClientsForCombobox.find(c => c.value === selectedClientId)
                         ? availableClientsForCombobox.find(c => c.value === selectedClientId)?.label
-                        : (clientNameInput ? `${clientNameInput} (مدخل يدويًا)` : "اختر العميل الأول أو أدخل بياناته...")}
+                        : (recipientName ? `${recipientName} (مدخل يدويًا)` : "اختر العميل الأول أو أدخل بياناته...")}
                       <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
                   </PopoverTrigger>
@@ -348,58 +344,38 @@ export default function AddOrderModal({
                     </Command>
                   </PopoverContent>
                 </Popover>
-              <div><Label htmlFor="clientNameInputForm">اسم العميل الوسيط (الأول)</Label><Input id="clientNameInputForm" value={clientNameInput} onChange={(e) => { setClientNameInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} disabled={!canChangeSaleChannel}/></div>
-              <div><Label htmlFor="clientPhoneInputForm">هاتف العميل الوسيط (الأول)</Label><Input id="clientPhoneInputForm" type="tel" value={clientPhoneInput} onChange={(e) => { setClientPhoneInput(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} disabled={!canChangeSaleChannel}/></div>
+              <div><Label htmlFor="clientNameInputForm">اسم العميل <span className="text-red-500">*</span></Label><Input id="clientNameInputForm" value={recipientName} onChange={(e) => { setRecipientName(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} disabled={!canChangeSaleChannel}/></div>
+              <div><Label htmlFor="clientPhoneInputForm">هاتف العميل</Label><Input id="clientPhoneInputForm" type="tel" value={recipientPhone} onChange={(e) => { setRecipientPhone(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} disabled={!canChangeSaleChannel}/></div>
+              <div><Label htmlFor="clientAddressInputForm">عنوان العميل</Label><Textarea id="clientAddressInputForm" value={recipientAddress} onChange={(e) => { setRecipientAddress(e.target.value); if(selectedClientId) setSelectedClientId(undefined); }} disabled={!canChangeSaleChannel}/></div>
 
                {showResellCheckbox && (
                 <div className="flex items-center space-x-2 rtl:space-x-reverse pt-2">
-                      <Checkbox id="isSecondarySaleForm" checked={isSecondarySale} onCheckedChange={(checked) => setIsSecondarySale(Boolean(checked))} disabled={!clientNameInput.trim() && !selectedClientId} />
+                      <Checkbox id="isSecondarySaleForm" checked={isSecondarySale} onCheckedChange={(checked) => setIsSecondarySale(Boolean(checked))} />
                       <Label htmlFor="isSecondarySaleForm">هل سيبيع هذا العميل الطلب لعميل آخر؟</Label>
                   </div>
                )}
-
-                {isSecondarySale && showResellCheckbox && (clientNameInput.trim() || selectedClientId) && (
-                    <div className="p-4 border rounded-md bg-blue-50 space-y-3 mt-2">
-                      <h4 className="text-md font-semibold text-blue-700">تفاصيل العميل الثاني:</h4>
-                       <Popover open={secondaryClientComboboxOpen} onOpenChange={setSecondaryClientComboboxOpen}>
-                          <PopoverTrigger asChild>
-                            <Button variant="outline" role="combobox" className="w-full justify-between">
-                              {secondaryClientId && availableClientsForCombobox.find(c => c.value === secondaryClientId)
-                                ? availableClientsForCombobox.find(c => c.value === secondaryClientId)?.label
-                                : (secondaryClientNameInput ? `${secondaryClientNameInput} (مدخل يدويًا)` : "اختر العميل الثاني أو أدخل بياناته...")}
-                              <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
-                             <Command filter={(value, search) => !!availableClientsForCombobox.find(c => c.value === value)?.label.toLowerCase().includes(search.toLowerCase())}>
-                              <CommandInput placeholder="ابحث عن العميل الثاني..." />
-                              <CommandList><CommandEmpty>لا يوجد عملاء.</CommandEmpty>
-                                <CommandGroup>
-                                  {availableClientsForCombobox.map(cust => (
-                                    <CommandItem key={cust.value} value={cust.value} onSelect={() => handleSecondaryClientSelection(cust.value)}>
-                                      <Check className={cn("mr-2 h-4 w-4", secondaryClientId === cust.value ? "opacity-100" : "opacity-0")} /> {cust.label}
-                                    </CommandItem>
-                                  ))}
-                                </CommandGroup>
-                              </CommandList>
-                            </Command>
-                          </PopoverContent>
-                        </Popover>
-                      <div><Label htmlFor="secondaryClientNameInputForm">اسم العميل الثاني</Label><Input id="secondaryClientNameInputForm" value={secondaryClientNameInput} onChange={(e) => { setSecondaryClientNameInput(e.target.value); if(secondaryClientId) setSecondaryClientId(undefined); }} /></div>
-                      <div><Label htmlFor="secondaryClientPhoneInputForm">هاتف العميل الثاني</Label><Input id="secondaryClientPhoneInputForm" type="tel" value={secondaryClientPhoneInput} onChange={(e) => { setSecondaryClientPhoneInput(e.target.value); if(secondaryClientId) setSecondaryClientId(undefined); }}/></div>
-                      <div><Label htmlFor="primaryClientSalePriceToSecondaryInputForm">سعر بيع العميل الأول للثاني <span className="text-red-500">*</span></Label><Input id="primaryClientSalePriceToSecondaryInputForm" type="number" value={primaryClientSalePriceToSecondaryInput} onChange={(e) => setPrimaryClientSalePriceToSecondaryInput(e.target.value)} required={isSecondarySale} min="0"/></div>
-                      <div className="font-semibold text-blue-700">ربح العميل الأول المتوقع: {calculatedPrimaryClientProfit.toLocaleString()} د.ع</div>
-                    </div>
-                )}
+            </div>
+          )}
+          
+          {saleChannel === 'customer' && (
+             <div className="p-3 my-2 bg-background rounded-lg border border-primary/50 space-y-3">
+                 <h4 className="text-md font-semibold text-primary">تفاصيل الزبون المباشر:</h4>
+                <div><Label htmlFor="finalBuyerNameForm">الاسم <span className="text-red-500">*</span></Label><Input id="finalBuyerNameForm" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} required/></div>
+                <div><Label htmlFor="finalBuyerPhoneForm">الهاتف</Label><Input id="finalBuyerPhoneForm" type="tel" value={recipientPhone} onChange={(e) => setRecipientPhone(e.target.value)} /></div>
+                <div><Label htmlFor="finalBuyerAddressForm">العنوان</Label><Textarea id="finalBuyerAddressForm" value={recipientAddress} onChange={(e) => setRecipientAddress(e.target.value)} /></div>
             </div>
           )}
 
-          <div className="p-3 my-2 bg-background rounded-lg border border-primary/50 space-y-3">
-             <h4 className="text-md font-semibold text-primary">تفاصيل مستلم الطلب النهائي:</h4>
-            <div><Label htmlFor="finalBuyerNameForm">الاسم <span className="text-red-500">*</span></Label><Input id="finalBuyerNameForm" value={finalBuyerName} onChange={(e) => setFinalBuyerName(e.target.value)} required/></div>
-            <div><Label htmlFor="finalBuyerPhoneForm">الهاتف (اختياري)</Label><Input id="finalBuyerPhoneForm" type="tel" value={finalBuyerPhone} onChange={(e) => setFinalBuyerPhone(e.target.value)} /></div>
-            <div><Label htmlFor="finalBuyerAddressForm">العنوان (اختياري)</Label><Textarea id="finalBuyerAddressForm" value={finalBuyerAddress} onChange={(e) => setFinalBuyerAddress(e.target.value)} /></div>
-          </div>
+          {isSecondarySale && (
+              <div className="p-4 border rounded-md bg-blue-50 space-y-3 mt-2">
+                <h4 className="text-md font-semibold text-blue-700">تفاصيل المستلم النهائي (العميل الثاني):</h4>
+                <div><Label htmlFor="secondaryClientNameInputForm">اسم المستلم النهائي <span className="text-red-500">*</span></Label><Input id="secondaryClientNameInputForm" value={finalBuyerName} onChange={(e) => { setFinalBuyerName(e.target.value); }} /></div>
+                <div><Label htmlFor="secondaryClientPhoneInputForm">هاتف المستلم النهائي</Label><Input id="secondaryClientPhoneInputForm" type="tel" value={finalBuyerPhone} onChange={(e) => { setFinalBuyerPhone(e.target.value); }}/></div>
+                <div><Label htmlFor="secondaryClientAddressInputForm">عنوان المستلم النهائي</Label><Textarea id="secondaryClientAddressInputForm" value={finalBuyerAddress} onChange={(e) => { setFinalBuyerAddress(e.target.value); }}/></div>
+                <div><Label htmlFor="primaryClientSalePriceToSecondaryInputForm">سعر بيع العميل الأول للثاني <span className="text-red-500">*</span></Label><Input id="primaryClientSalePriceToSecondaryInputForm" type="number" value={primaryClientSalePriceToSecondaryInput} onChange={(e) => setPrimaryClientSalePriceToSecondaryInput(e.target.value)} required={isSecondarySale} min="0"/></div>
+                <div className="font-semibold text-blue-700">ربح العميل الأول المتوقع: {calculatedPrimaryClientProfit.toLocaleString()} د.ع</div>
+              </div>
+          )}
 
           <div className="border rounded-lg p-4 bg-muted/50 space-y-3">
             <h4 className="text-md font-semibold">المنتجات <span className="text-red-500">*</span></h4>

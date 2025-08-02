@@ -61,11 +61,15 @@ export interface Order {
   storeId: string;
   orderPlacerUserId: string; 
 
+  // Final recipient of the order, could be a direct customer or a secondary client.
   finalBuyerName: string; 
   finalBuyerPhone?: string;
   finalBuyerAddress?: string;
   
+  // The primary client who is buying from the store.
+  // This is only relevant if saleChannel is 'client'.
   selectedCustomerId?: string; 
+  // Name/phone of the client buying from the store. This might be a one-off client not in the DB.
   recipientName?: string; 
   recipientPhone?: string; 
   
@@ -74,9 +78,9 @@ export interface Order {
   
   calculatedTotalItemSalePrice: number; 
   discountAmount?: number;
-  totalSalePrice: number; 
+  totalSalePrice: number; // The price the STORE is selling for. To the primary client if channel is 'client'.
   totalPurchaseCost: number; 
-  totalProfit: number; 
+  totalProfit: number; // Store's profit
 
   deliveryStatus: OrderStatus; 
   divisionStatus: OrderDivisionStatus;
@@ -84,11 +88,15 @@ export interface Order {
   imageUrls?: string[];
   createdAt: string; 
 
+  // Secondary sale details. This is when the primary client resells the order.
   isSecondarySale?: boolean;
+  // This is the price the PRIMARY client sells to the FINAL buyer.
+  primaryClientSalePriceToSecondary?: number;
+
+  // Deprecated fields, kept for compatibility, replaced by finalBuyer...
   secondaryClientId?: string;
   secondaryClientName?: string;
   secondaryClientPhone?: string;
-  primaryClientSalePriceToSecondary?: number;
 }
 
 export interface OrderEditFormData {
@@ -107,9 +115,6 @@ export interface OrderEditFormData {
   intermediaryClientPhone?: string; 
   
   isSecondarySale?: boolean;
-  secondaryClientId?: string;
-  secondaryClientName?: string;
-  secondaryClientPhone?: string;
   primaryClientSalePriceToSecondary?: number;
 }
 

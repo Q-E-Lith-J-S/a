@@ -137,6 +137,14 @@ export default function SalesTabContent({
     return filteredOrders;
   }, [orders, searchParams, deliveryStatus, divisionStatus, fromDate, toDate, itemIdSearch, customerIdSearch, nameOrPhoneSearch, orderIdSearch]);
 
+  const ordersForStats = useMemo(() => {
+    if (selectedOrders.size > 0) {
+      return displayedOrders.filter(o => selectedOrders.has(o.id));
+    }
+    return displayedOrders;
+  }, [selectedOrders, displayedOrders]);
+
+
   const handleOpenDetailsModal = (order: Order) => { setSelectedOrderForDetails(order); setIsDetailsModalOpen(true); };
   const handleOpenEditModal = (order: Order) => { 
     if (!currentUserPermissions?.canEditAllOrders) return;
@@ -197,7 +205,7 @@ export default function SalesTabContent({
     } finally {
       setSelectedOrders(new Set());
     }
-  }, [selectedOrders, toast]);
+  }, [selectedOrders, toast, onUpdateOrderStatus, onUpdateOrderDivisionStatus]);
 
 
   const getStatusColor = (status: OrderStatus) => ({ pending: 'bg-yellow-500 hover:bg-yellow-600', delivered: 'bg-green-500 hover:bg-green-600', returned: 'bg-red-500 hover:bg-red-600' }[status] || 'bg-gray-500');
@@ -342,7 +350,7 @@ export default function SalesTabContent({
         </div>
       </div>
 
-      <SalesDashboardStats orders={displayedOrders} />
+      <SalesDashboardStats orders={ordersForStats} />
       
        {selectedOrders.size > 0 && (
          <div className="p-3 bg-accent/20 rounded-lg flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -394,9 +402,8 @@ export default function SalesTabContent({
                     aria-label="Select all"
                   />
                 </TableHead>
-                <TableHead>المستلم النهائي</TableHead><TableHead>جهة البيع / الوسيط</TableHead>
-                <TableHead>الإجمالي</TableHead>
-                {currentUserRole !== 'client' && <TableHead>الربح</TableHead>}
+                <TableHead>العميل/المستلم</TableHead>
+                <TableHead>التفاصيل المالية</TableHead>
                 <TableHead>التاريخ</TableHead>
                 <TableHead>التوصيل</TableHead><TableHead>التقسيم</TableHead><TableHead className="text-center">إجراءات</TableHead>
               </TableRow>
@@ -406,6 +413,10 @@ export default function SalesTabContent({
                   const canModifyThisOrder = currentUserPermissions?.canEditAllOrders;
                   const canDeleteThisOrder = currentUserPermissions?.canDeleteAllOrders;
                   const canChangeThisOrderStatus = currentUserPermissions?.canChangeOrderStatusForAll;
+                  const clientProfit = (order.isSecondarySale && typeof order.primaryClientSalePriceToSecondary === 'number')
+                    ? order.primaryClientSalePriceToSecondary - order.totalSalePrice
+                    : 0;
+                  
                 return (
                 <TableRow key={order.id} className={cn("hover:bg-muted/50", selectedOrders.has(order.id) && "bg-accent/30")}>
                   <TableCell className="p-2">
@@ -415,13 +426,26 @@ export default function SalesTabContent({
                         aria-label={`Select order ${order.id}`}
                      />
                   </TableCell>
-                  <TableCell>{order.finalBuyerName}</TableCell>
-                  <TableCell>{order.saleChannel === 'client' ? `وسيط: ${order.recipientName || '-'}` : 'زبون مباشر'}</TableCell>
-                  <TableCell>{order.totalSalePrice.toLocaleString()} د.ع</TableCell>
-                  {currentUserRole !== 'client' && (
-                    <TableCell className={`font-semibold ${order.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>{order.totalProfit.toLocaleString()} د.ع</TableCell>
-                  )}
-                  <TableCell>{new Date(order.createdAt).toLocaleString('ar-EG')}</TableCell>
+                  <TableCell className="max-w-xs">
+                    <div className="font-semibold">{order.finalBuyerName}</div>
+                    <div className="text-xs text-muted-foreground">{order.recipientName ? `عبر: ${order.recipientName}` : 'زبون مباشر'}</div>
+                  </TableCell>
+                  <TableCell className="text-xs">
+                    {currentUserRole === 'client' ? (
+                       <div className="space-y-1">
+                          <div><span className="font-semibold">شراء:</span> {order.totalSalePrice.toLocaleString()} د.ع</div>
+                          <div className="text-green-600 font-semibold"><span>ربحك:</span> {clientProfit.toLocaleString()} د.ع</div>
+                       </div>
+                    ) : (
+                       <div className="space-y-1">
+                          <div><span className="font-semibold">بيع:</span> {order.totalSalePrice.toLocaleString()} د.ع</div>
+                          <div><span className="font-semibold">شراء:</span> {order.totalPurchaseCost.toLocaleString()} د.ع</div>
+                          <div className="text-green-600 font-semibold"><span>ربح المتجر:</span> {order.totalProfit.toLocaleString()} د.ع</div>
+                          {order.isSecondarySale && <div className="text-blue-600 font-semibold"><span>ربح العميل:</span> {clientProfit.toLocaleString()} د.ع</div>}
+                       </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs">{new Date(order.createdAt).toLocaleString('ar-EG')}</TableCell>
                   <TableCell>
                     <Select dir="rtl" value={order.deliveryStatus} onValueChange={(s: OrderStatus) => onUpdateOrderStatus(order.id, s)} disabled={!canChangeThisOrderStatus}>
                         <SelectTrigger className={`w-[130px] text-xs text-white ${getStatusColor(order.deliveryStatus)}` }><SelectValue/></SelectTrigger>
