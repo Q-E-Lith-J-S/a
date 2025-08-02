@@ -986,7 +986,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
 
   if (!isMounted || !activeStore || !currentUserPermissions || !user) { 
     return (
-      <div className="flex justify-center items-center min-h-screen bg-background">
+      <div className="flex justify-center items-center min-h-screen">
         <div className="text-center">
             <svg className="animate-spin h-10 w-10 text-primary mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -1015,8 +1015,9 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         onMarkAllAsRead={handleMarkAllAsRead}
       />
       <main className={cn(
-          "p-4 sm:container sm:mx-auto md:p-6",
-          activeTab === 'ai-chat' ? 'h-[calc(100vh-64px)] p-0 sm:p-0' : 'p-4'
+          "p-4 sm:p-6 md:p-6",
+          activeTab === 'ai-chat' ? 'h-[calc(100vh-64px)] p-0 sm:p-0' : 'p-4',
+          'md:container md:mx-auto'
         )}>
         {noAccessibleTabs && isMounted && (
              <Alert variant="destructive" className="mt-6">

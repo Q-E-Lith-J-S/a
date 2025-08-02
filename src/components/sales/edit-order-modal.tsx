@@ -50,14 +50,11 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   
   // Secondary Sale State
   const [isSecondarySale, setIsSecondarySale] = useState(false);
-  const [secondaryClientId, setSecondaryClientId] = useState<string | undefined>(undefined);
-  const [secondaryClientNameInput, setSecondaryClientNameInput] = useState('');
-  const [secondaryClientPhoneInput, setSecondaryClientPhoneInput] = useState('');
   const [primaryClientSalePriceToSecondaryInput, setPrimaryClientSalePriceToSecondaryInput] = useState('');
   const [calculatedPrimaryClientProfit, setCalculatedPrimaryClientProfit] = useState(0);
 
   const [notes, setNotes] = useState('');
-  const [discountAmountInput, setDiscountAmountInput] = useState('0');
+  const [discountAmountInput, setDiscountAmountInput] = useState('');
   const [editedItems, setEditedItems] = useState<EditableOrderItem[]>([]);
   const [calculatedSubtotal, setCalculatedSubtotal] = useState(0);
   const [priceAfterDiscount, setPriceAfterDiscount] = useState(0);
@@ -71,7 +68,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const [productComboboxOpenEdit, setProductComboboxOpenEdit] = useState(false);
   const [productComboboxValueEdit, setProductComboboxValueEdit] = useState("");
   const [clientComboboxOpenEdit, setClientComboboxOpenEdit] = useState(false); 
-  const [secondaryClientComboboxOpenEdit, setSecondaryClientComboboxOpenEdit] = useState(false); 
 
   const resetFormStates = () => {
     setFinalBuyerNameInput('');
@@ -82,13 +78,10 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     setIntermediaryClientNameInput('');
     setIntermediaryClientPhoneInput('');
     setIsSecondarySale(false);
-    setSecondaryClientId(undefined);
-    setSecondaryClientNameInput('');
-    setSecondaryClientPhoneInput('');
     setPrimaryClientSalePriceToSecondaryInput('');
     setCalculatedPrimaryClientProfit(0);
     setNotes('');
-    setDiscountAmountInput('0');
+    setDiscountAmountInput('');
     setEditedItems([]);
     setManualTotalSalePriceInput('');
     setShowCustomProductFormEdit(false);
@@ -98,7 +91,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     setCustomProductQuantityEdit('1');
     setProductComboboxValueEdit("");
     setClientComboboxOpenEdit(false);
-    setSecondaryClientComboboxOpenEdit(false);
   };
 
   useEffect(() => {
@@ -113,13 +105,10 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
       setIntermediaryClientPhoneInput(order.recipientPhone || ''); 
 
       setIsSecondarySale(order.isSecondarySale || false);
-      setSecondaryClientId(order.secondaryClientId);
-      setSecondaryClientNameInput(order.secondaryClientName || '');
-      setSecondaryClientPhoneInput(order.secondaryClientPhone || '');
       setPrimaryClientSalePriceToSecondaryInput(order.primaryClientSalePriceToSecondary?.toString() || '');
 
       setNotes(order.notes || '');
-      setDiscountAmountInput(order.discountAmount?.toString() || '0');
+      setDiscountAmountInput(order.discountAmount?.toString() || '');
       
       const initialEditableItems = order.items.map(item => {
         const inventoryItem = inventoryItems.find(invItem => invItem.id === item.itemId && !item.isCustom);
@@ -263,9 +252,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
       setIntermediaryClientNameInput('');
       setIntermediaryClientPhoneInput('');
       setIsSecondarySale(false);
-      setSecondaryClientId(undefined);
-      setSecondaryClientNameInput('');
-      setSecondaryClientPhoneInput('');
       setPrimaryClientSalePriceToSecondaryInput('');
     }
   };
@@ -280,17 +266,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     setClientComboboxOpenEdit(false);
   };
   
-  const handleSecondaryClientSelectionEdit = (clientId: string) => {
-    const client = customers.find(c => c.id === clientId);
-    if (client) {
-      setSecondaryClientId(client.id);
-      setSecondaryClientNameInput(client.name); 
-      setSecondaryClientPhoneInput(client.phone || ''); 
-    }
-    setSecondaryClientComboboxOpenEdit(false);
-  };
-
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!order) return;
@@ -337,13 +312,9 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
         formData.intermediaryClientPhone = intermediaryClientPhoneInput.trim() || undefined;
         formData.isSecondarySale = isSecondarySale;
         if (isSecondarySale) {
-            if (!primaryClientSalePriceToSecondaryInput) { toast({ title: "خطأ", description: "سعر بيع العميل الأول للثاني مطلوب.", variant: "destructive" }); return; }
-            if (!secondaryClientNameInput.trim() && !secondaryClientId) { toast({ title: "خطأ", description: "الرجاء اختيار العميل الثاني أو إدخال اسمه.", variant: "destructive" }); return; }
-            if (secondaryClientPhoneInput.trim() && !/^07[0-9]{9}$/.test(secondaryClientPhoneInput.trim())) { toast({ title: "خطأ", description: "رقم هاتف العميل الثاني غير صالح.", variant: "destructive"}); return; }
-            formData.primaryClientSalePriceToSecondary = parseFloat(primaryClientSalePriceToSecondaryInput);
-            formData.secondaryClientId = secondaryClientId;
-            formData.secondaryClientName = secondaryClientNameInput.trim() || undefined;
-            formData.secondaryClientPhone = secondaryClientPhoneInput.trim() || undefined;
+            const parsedSecondaryPrice = parseFloat(primaryClientSalePriceToSecondaryInput);
+            if (!primaryClientSalePriceToSecondaryInput || isNaN(parsedSecondaryPrice)) { toast({ title: "خطأ", description: "سعر بيع العميل الأول للثاني مطلوب وهو رقمي.", variant: "destructive" }); return; }
+            formData.primaryClientSalePriceToSecondary = parsedSecondaryPrice;
         }
     }
 
@@ -473,32 +444,6 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                     {isSecondarySale && (
                         <div className="p-3 mt-2 border rounded-md bg-blue-50 space-y-2">
                            <h4 className="text-md font-semibold text-blue-700">تفاصيل العميل الثاني:</h4>
-                            <Popover open={secondaryClientComboboxOpenEdit} onOpenChange={setSecondaryClientComboboxOpenEdit}>
-                            <PopoverTrigger asChild>
-                                <Button variant="outline" role="combobox" className="w-full justify-between">
-                                {secondaryClientId && availableClientsForComboboxEdit.find(c => c.value === secondaryClientId)
-                                    ? availableClientsForComboboxEdit.find(c => c.value === secondaryClientId)?.label 
-                                    : (secondaryClientNameInput ? `${secondaryClientNameInput} (مدخل يدويًا)` : "اختر العميل الثاني أو أدخل بياناته...")}
-                                <ChevronsUpDown className="me-2 h-4 w-4 shrink-0 opacity-50" />
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
-                                <Command filter={(value, search) => !!availableClientsForComboboxEdit.find(c => c.value === value)?.label.toLowerCase().includes(search.toLowerCase())}>
-                                <CommandInput placeholder="ابحث عن العميل الثاني..." />
-                                <CommandList><CommandEmpty>لا يوجد عملاء.</CommandEmpty>
-                                    <CommandGroup>
-                                    {availableClientsForComboboxEdit.map(cust => (
-                                        <CommandItem key={cust.value} value={cust.value} onSelect={() => handleSecondaryClientSelectionEdit(cust.value)}>
-                                        <Check className={cn("mr-2 h-4 w-4", secondaryClientId === cust.value ? "opacity-100" : "opacity-0")} /> {cust.label}
-                                        </CommandItem>
-                                    ))}
-                                    </CommandGroup>
-                                </CommandList>
-                                </Command>
-                            </PopoverContent>
-                            </Popover>
-                          <div><Label htmlFor="edit-secondaryClientNameInputForm">اسم العميل الثاني</Label><Input id="edit-secondaryClientNameInputForm" value={secondaryClientNameInput} onChange={(e) => { setSecondaryClientNameInput(e.target.value); if(secondaryClientId) setSecondaryClientId(undefined); }} /></div>
-                          <div><Label htmlFor="edit-secondaryClientPhoneInputForm">هاتف العميل الثاني</Label><Input id="edit-secondaryClientPhoneInputForm" type="tel" value={secondaryClientPhoneInput} onChange={(e) => { setSecondaryClientPhoneInput(e.target.value); if(secondaryClientId) setSecondaryClientId(undefined); }}/></div>
                           <div><Label htmlFor="edit-primaryClientSalePriceToSecondaryInputForm">سعر بيع العميل الأول للثاني <span className="text-red-500">*</span></Label><Input id="edit-primaryClientSalePriceToSecondaryInputForm" type="number" value={primaryClientSalePriceToSecondaryInput} onChange={(e) => setPrimaryClientSalePriceToSecondaryInput(e.target.value)} required={isSecondarySale} min="0"/></div>
                           <div className="font-semibold text-blue-700">ربح العميل الأول المتوقع: {calculatedPrimaryClientProfit.toLocaleString()} د.ع</div>
                         </div>
