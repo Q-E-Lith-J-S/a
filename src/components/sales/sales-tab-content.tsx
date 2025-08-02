@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import type React from 'react';
@@ -197,17 +198,20 @@ export default function SalesTabContent({
     value: any, 
     type: string
   ) => {
-    if (selectedOrders.size === 0) return;
+    if (selectedOrders.size === 0) {
+        toast({ title: "لم يتم تحديد طلبات", description: "يرجى تحديد طلب واحد على الأقل.", variant: "destructive" });
+        return;
+    };
     
     toast({
       title: "جاري التحديث...",
       description: `جاري تحديث ${selectedOrders.size} طلبات.`,
     });
 
+    const updatePromises = Array.from(selectedOrders).map(orderId => updateFunction(orderId, value));
+    
     try {
-      const updatePromises = Array.from(selectedOrders).map(orderId => updateFunction(orderId, value));
       await Promise.all(updatePromises);
-      
       toast({
         title: "✅ نجاح",
         description: `تم تحديث ${type} للطلبات المحددة بنجاح.`,
@@ -221,7 +225,7 @@ export default function SalesTabContent({
     } finally {
       setSelectedOrders(new Set());
     }
-  }, [selectedOrders, toast, onUpdateOrderStatus, onUpdateOrderDivisionStatus]);
+  }, [selectedOrders, toast]);
 
 
   const getStatusColor = (status: OrderStatus) => ({ pending: 'bg-yellow-500 hover:bg-yellow-600', delivered: 'bg-green-500 hover:bg-green-600', returned: 'bg-red-500 hover:bg-red-600' }[status] || 'bg-gray-500');
@@ -368,7 +372,7 @@ export default function SalesTabContent({
 
       <SalesDashboardStats orders={ordersForStats} />
       
-       {selectedOrders.size > 0 && (
+       {selectedOrders.size > 0 && currentUserPermissions?.canChangeOrderStatusForAll && (
          <div className="p-3 bg-accent/20 rounded-lg flex flex-col sm:flex-row items-center justify-between gap-3">
             <p className="text-sm font-semibold">{selectedOrders.size} طلبات محددة</p>
             <div className="flex gap-2">
@@ -386,19 +390,21 @@ export default function SalesTabContent({
                         </DropdownMenuRadioGroup>
                     </DropdownMenuContent>
                 </DropdownMenu>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="outline"><Settings className="ms-2 h-4 w-4"/> تغيير حالة التقسيم</Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                         <DropdownMenuLabel>اختر حالة التقسيم</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuRadioGroup onValueChange={(v) => handleBulkUpdate(onUpdateOrderDivisionStatus, v as OrderDivisionStatus, 'حالة التقسيم')}>
-                            <DropdownMenuRadioItem value="divided">تم التقسيم</DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="not_divided">لم يتم التقسيم</DropdownMenuRadioItem>
-                        </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                {currentUserPermissions.canEditAllOrders && (
+                  <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                          <Button variant="outline"><Settings className="ms-2 h-4 w-4"/> تغيير حالة التقسيم</Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                          <DropdownMenuLabel>اختر حالة التقسيم</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuRadioGroup onValueChange={(v) => handleBulkUpdate(onUpdateOrderDivisionStatus, v as OrderDivisionStatus, 'حالة التقسيم')}>
+                              <DropdownMenuRadioItem value="divided">تم التقسيم</DropdownMenuRadioItem>
+                              <DropdownMenuRadioItem value="not_divided">لم يتم التقسيم</DropdownMenuRadioItem>
+                          </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
             </div>
         </div>
        )}
@@ -478,8 +484,13 @@ export default function SalesTabContent({
                   <TableCell className="text-xs">
                     {currentUserRole === 'client' ? (
                        <div className="space-y-1">
-                          <div><span className="font-semibold">شراء:</span> {formatCurrency(order.totalSalePrice)}</div>
-                          {order.isSecondarySale && <div className="text-green-600 font-semibold"><span>ربحك:</span> {formatCurrency(clientProfit)}</div>}
+                          <div><span className="font-semibold">شراؤك:</span> {formatCurrency(order.totalSalePrice)}</div>
+                          {order.isSecondarySale && 
+                            <>
+                                <div><span className="font-semibold">بيعك:</span> {formatCurrency(order.primaryClientSalePriceToSecondary || 0)}</div>
+                                <div className="text-green-600 font-semibold"><span>ربحك:</span> {formatCurrency(clientProfit)}</div>
+                            </>
+                          }
                        </div>
                     ) : (
                        <div className="space-y-1">
