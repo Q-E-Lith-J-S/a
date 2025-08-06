@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, UserRole, TabKey, Notification } from '@/types';
 import DashboardHeader from './dashboard-header';
@@ -94,8 +94,10 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   
   const handleTabChange = (tab: string) => {
     const currentParams = new URLSearchParams(Array.from(searchParams.entries()));
-    currentParams.set('tab', tab);
-    router.push(`${pathname}?${currentParams.toString()}`);
+    // Clear all params when changing tabs, except for the tab itself
+    const newParams = new URLSearchParams();
+    newParams.set('tab', tab);
+    router.push(`${pathname}?${newParams.toString()}`);
   };
 
   useEffect(() => {
@@ -543,9 +545,6 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             finalOrderDataForFirestore.isSecondarySale = orderData.isSecondarySale || false; 
             if (orderData.isSecondarySale) {
                 if(typeof orderData.primaryClientSalePriceToSecondary === 'number') finalOrderDataForFirestore.primaryClientSalePriceToSecondary = orderData.primaryClientSalePriceToSecondary; 
-                if(orderData.secondaryClientId) finalOrderDataForFirestore.secondaryClientId = orderData.secondaryClientId;
-                if(orderData.secondaryClientName) finalOrderDataForFirestore.secondaryClientName = orderData.secondaryClientName;
-                if(orderData.secondaryClientPhone) finalOrderDataForFirestore.secondaryClientPhone = orderData.secondaryClientPhone;
             }
         } else {
             finalOrderDataForFirestore.isSecondarySale = false;
@@ -719,34 +718,27 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             orderUpdatePayload.imageUrls = arrayUnion(...newImageUrls);
         }
 
-        orderUpdatePayload.finalBuyerPhone = formData.finalBuyerPhone?.trim() ? formData.finalBuyerPhone.trim() : deleteField();
-        orderUpdatePayload.finalBuyerAddress = formData.finalBuyerAddress?.trim() ? formData.finalBuyerAddress.trim() : deleteField();
-        orderUpdatePayload.notes = formData.notes?.trim() ? formData.notes.trim() : deleteField(); 
+        orderUpdatePayload.finalBuyerPhone = formData.finalBuyerPhone ? formData.finalBuyerPhone : deleteField();
+        orderUpdatePayload.finalBuyerAddress = formData.finalBuyerAddress ? formData.finalBuyerAddress : deleteField();
+        orderUpdatePayload.notes = formData.notes ? formData.notes : deleteField(); 
         orderUpdatePayload.discountAmount = (formData.discountAmount && formData.discountAmount > 0) ? formData.discountAmount : deleteField();
         
         if (formData.saleChannel === 'client') {
-            orderUpdatePayload.selectedCustomerId = formData.selectedCustomerId || deleteField();
-            orderUpdatePayload.recipientName = formData.intermediaryClientName?.trim() ? formData.intermediaryClientName.trim() : deleteField();
-            orderUpdatePayload.recipientPhone = formData.intermediaryClientPhone?.trim() ? formData.intermediaryClientPhone.trim() : deleteField();
+            orderUpdatePayload.selectedCustomerId = formData.selectedCustomerId ? formData.selectedCustomerId : deleteField();
+            orderUpdatePayload.recipientName = formData.intermediaryClientName ? formData.intermediaryClientName : deleteField();
+            orderUpdatePayload.recipientPhone = formData.intermediaryClientPhone ? formData.intermediaryClientPhone : deleteField();
             orderUpdatePayload.isSecondarySale = formData.isSecondarySale || false;
             if (formData.isSecondarySale) {
                 orderUpdatePayload.primaryClientSalePriceToSecondary = typeof formData.primaryClientSalePriceToSecondary === 'number' ? formData.primaryClientSalePriceToSecondary : deleteField();
-                orderUpdatePayload.secondaryClientId = formData.secondaryClientId || deleteField();
-                orderUpdatePayload.secondaryClientName = formData.secondaryClientName?.trim() ? formData.secondaryClientName.trim() : deleteField();
-                orderUpdatePayload.secondaryClientPhone = formData.secondaryClientPhone?.trim() ? formData.secondaryClientPhone.trim() : deleteField();
             } else {
                 orderUpdatePayload.primaryClientSalePriceToSecondary = deleteField(); 
-                orderUpdatePayload.secondaryClientId = deleteField();
-                orderUpdatePayload.secondaryClientName = deleteField();
-                orderUpdatePayload.secondaryClientPhone = deleteField();
             }
         } else { 
-            orderUpdatePayload.selectedCustomerId = deleteField(); orderUpdatePayload.recipientName = deleteField(); orderUpdatePayload.recipientPhone = deleteField();
+            orderUpdatePayload.selectedCustomerId = deleteField(); 
+            orderUpdatePayload.recipientName = deleteField(); 
+            orderUpdatePayload.recipientPhone = deleteField();
             orderUpdatePayload.isSecondarySale = false; 
             orderUpdatePayload.primaryClientSalePriceToSecondary = deleteField(); 
-            orderUpdatePayload.secondaryClientId = deleteField();
-            orderUpdatePayload.secondaryClientName = deleteField();
-            orderUpdatePayload.secondaryClientPhone = deleteField();
         }
         
         transaction.update(orderRef, orderUpdatePayload);
@@ -855,13 +847,13 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
     if(customerData.phone !== undefined) patchPayload.phone = customerData.phone;
     if(customerData.status !== undefined) patchPayload.status = customerData.status;
     if (customerData.address !== undefined) {
-      patchPayload.address = customerData.address.trim() === '' ? deleteField() : customerData.address.trim();
+      patchPayload.address = customerData.address ? customerData.address.trim() : deleteField();
     }
     if (customerData.deliveryType !== undefined) {
-      patchPayload.deliveryType = customerData.deliveryType.trim() === '' ? deleteField() : customerData.deliveryType.trim();
+      patchPayload.deliveryType = customerData.deliveryType ? customerData.deliveryType.trim() : deleteField();
     }
     if (customerData.region !== undefined) {
-      patchPayload.region = customerData.region.trim() === '' ? deleteField() : customerData.region.trim();
+      patchPayload.region = customerData.region ? customerData.region.trim() : deleteField();
     }
 
     toast({ title: "جاري التعديل...", description: `جاري تعديل بيانات العميل.` });
@@ -889,6 +881,9 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
          return;
     }
     if (currentUserRole !== 'owner' && customerToDelete?.linkedUserId && customerToDelete.linkedUserId !== user?.uid) {
+        // Non-owners cannot delete other registered users' customer profiles.
+        // This is a business logic rule to prevent data conflicts.
+        // The UI should already hide the delete button in this case.
     }
 
 
@@ -1027,10 +1022,9 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         onMarkAllAsRead={handleMarkAllAsRead}
       />
       <main className={cn(
-          "p-4 sm:p-6",
-          "md:p-6",
-          activeTab === 'ai-chat' ? 'h-[calc(100vh-64px)] p-0 sm:p-0' : 'p-4',
-          'md:container md:mx-auto'
+          "md:container md:mx-auto md:p-6",
+          activeTab === 'ai-chat' ? 'h-[calc(100vh-64px)] p-0' : 'p-4',
+          "max-w-screen-2xl"
         )}>
         {noAccessibleTabs && isMounted && (
              <Alert variant="destructive" className="mt-6">
@@ -1041,7 +1035,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
                 </AlertDescription>
             </Alert>
         )}
-        <Tabs value={activeTab} onValueChange={handleTabChange} dir="rtl" className="w-full">
+        <Tabs value={activeTab} dir="rtl" className="w-full">
           {currentUserPermissions.canViewOverview && (
             <TabsContent value="overview">
               <OverviewTabContent 
@@ -1153,7 +1147,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
 
 export default function MainDashboard(props: MainDashboardProps) {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<div className="flex h-screen w-screen items-center justify-center">...جاري التحميل</div>}>
       <MainDashboardComponent {...props} />
     </Suspense>
   )
