@@ -295,7 +295,7 @@ export default function AddOrderModal({
   const showResellCheckbox = currentUserRole === 'assistant' || currentUserRole === 'admin' || currentUserRole === 'owner';
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-[700px] max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">إضافة طلب جديد</DialogTitle>

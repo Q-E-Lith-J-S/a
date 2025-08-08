@@ -80,7 +80,7 @@ export default function AddItemModal({ isOpen, onClose, onAddItem }: AddItemModa
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if(!open) { resetForm(); onClose(); } }}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh]" dir="rtl">
+      <DialogContent className="sm:max-w-[600px] max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">إضافة عنصر جديد</DialogTitle>
         </DialogHeader>

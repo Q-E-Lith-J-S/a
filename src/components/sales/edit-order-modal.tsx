@@ -350,7 +350,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   const showResellCheckbox = currentUserRole === 'assistant' || currentUserRole === 'admin' || currentUserRole === 'owner';
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[700px] max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">تعديل الطلب #{order?.id.substring(0, 6)}</DialogTitle>

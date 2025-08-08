@@ -92,7 +92,7 @@ export default function EditItemModal({ isOpen, onClose, itemToEdit, onEditItem 
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={resetAndClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={resetAndClose}>
       <DialogContent className="sm:max-w-[600px] max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">تعديل العنصر: {itemToEdit?.name}</DialogTitle>

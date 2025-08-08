@@ -74,7 +74,7 @@ export default function AddCustomerModal({ isOpen, onClose, onAddCustomer }: Add
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle className="font-headline">إضافة عميل جديد</DialogTitle>

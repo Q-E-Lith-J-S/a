@@ -168,7 +168,7 @@ export default function AddCustomerTransactionModal({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">إضافة معاملة جديدة للعميل: {customer?.name}</DialogTitle>

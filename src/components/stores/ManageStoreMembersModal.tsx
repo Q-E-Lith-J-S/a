@@ -101,7 +101,7 @@ export default function ManageStoreMembersModal({
   if (!store) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-lg max-h-[80vh]">
         <DialogHeader>
           <DialogTitle>إدارة أعضاء وصلاحيات متجر: {store.name}</DialogTitle>
@@ -188,6 +188,7 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
     canAddCustomers: false, canEditCustomers: false, canDeleteCustomers: false,
     canEditAllOrders: false, canDeleteAllOrders: false, canChangeOrderStatusForAll: false,
     canManageStoreSettings: false, canManageMembers: false, canAssignRoles: false, canTransferOwnership: false, canSeeJoinCode: false,
+    canManageApiKeys: false,
   };
 
   if (isOwner) { // Owner gets all permissions
@@ -205,26 +206,24 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
         canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true, 
         canEditAllOrders: true, canDeleteAllOrders: true, canChangeOrderStatusForAll: true,
         canManageStoreSettings: true, canManageMembers: true, canAssignRoles: true, canSeeJoinCode: true,
-        canTransferOwnership: false, // Only owner can transfer
+        canManageApiKeys: true,
       };
     case 'assistant':
       return {
         ...allFalse,
         canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomersTab: true,
-        canAddItems: true, canEditItems: true, canSeePurchasePrices: true, // Can see purchase prices
-        canAddCustomers: true, canEditCustomers: true,
-        canEditAllOrders: false, // Can only edit/delete their own orders
-        canDeleteAllOrders: false,
-        canChangeOrderStatusForAll: false, // Can only change status of their own orders
+        canAddItems: true, canEditItems: true, canDeleteItems: false, canSeePurchasePrices: true,
+        canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: false,
+        canEditAllOrders: true, canDeleteAllOrders: false, canChangeOrderStatusForAll: true,
       };
     case 'client':
       return {
         ...allFalse,
         canViewOverview: true, // Will be filtered data
-        canViewItems: true,    // To see item details for orders
+        canViewItems: false,    
         canViewInventory: true,// To add orders
         canViewSales: true,    // Will be filtered data
-        // canSeePurchasePrices: false, // This is handled by UI logic based on role
+        canSeePurchasePrices: false, 
       };
     default:
       return allFalse;

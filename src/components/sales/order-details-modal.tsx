@@ -56,7 +56,7 @@ export default function OrderDetailsModal({ order, isOpen, onClose, currentUserR
   const canSeeStoreProfit = currentUserRole !== 'client';
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="font-headline">تفاصيل الطلب #{order.id.substring(0, 6)}</DialogTitle>
