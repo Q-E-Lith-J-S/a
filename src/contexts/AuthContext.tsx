@@ -61,7 +61,6 @@ const generateJoinCode = () => {
 const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): StoreMemberPermissions => {
   const allFalse: StoreMemberPermissions = {
     canViewOverview: false, canViewItems: false, canViewInventory: false, canViewSales: false, canViewCustomersTab: false,
-    canUseAiChat: false,
     canAddItems: false, canEditItems: false, canDeleteItems: false, canSeePurchasePrices: false,
     canAddCustomers: false, canEditCustomers: false, canDeleteCustomers: false,
     canEditAllOrders: false, canDeleteAllOrders: false, canChangeOrderStatusForAll: false,
@@ -75,9 +74,6 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
       return acc;
     }, {} as StoreMemberPermissions);
   }
-
-  // All roles can use the AI chat
-  allFalse.canUseAiChat = true;
 
   switch (role) {
     case 'admin':

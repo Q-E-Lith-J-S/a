@@ -40,7 +40,6 @@ const TABS_CONFIG: { value: TabKey; label: string; icon: React.ElementType, perm
   { value: 'inventory', label: 'المخزون', icon: Warehouse, permissionFlag: 'canViewInventory' },
   { value: 'sales', label: 'المبيعات', icon: LineChart, permissionFlag: 'canViewSales' },
   { value: 'customers', label: 'العملاء', icon: Users, permissionFlag: 'canViewCustomersTab' },
-  { value: 'ai-chat', label: 'المساعد الذكي', icon: Sparkles, permissionFlag: 'canUseAiChat' },
 ];
 
 

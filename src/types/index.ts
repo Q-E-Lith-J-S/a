@@ -118,7 +118,7 @@ export interface OrderEditFormData {
   primaryClientSalePriceToSecondary?: number;
 }
 
-export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers' | 'ai-chat'; 
+export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers'; 
 
 export interface StoreMemberPermissions {
   canViewOverview: boolean;
@@ -126,7 +126,6 @@ export interface StoreMemberPermissions {
   canViewInventory: boolean;
   canViewSales: boolean;
   canViewCustomersTab: boolean;
-  canUseAiChat: boolean;
   canAddItems: boolean;
   canEditItems: boolean;
   canDeleteItems: boolean;
@@ -215,14 +214,6 @@ export interface ApiKey {
   createdAt: string;
   firstChars: string;
   createdBy: string;
-}
-
-export interface ChatMessage {
-    id: string;
-    role: 'user' | 'model';
-    content: string;
-    imageUrl?: string; // Kept for potential future use, though not directly sent to agent
-    createdAt: any; 
 }
 
 export interface Notification {

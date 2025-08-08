@@ -10,7 +10,6 @@ import ItemsTabContent from '../items/items-tab-content';
 import InventoryTabContent from '../inventory/inventory-tab-content';
 import SalesTabContent from '../sales/sales-tab-content';
 import CustomersTabContent from '../customers/CustomersTabContent';
-import AiChatTabContent from '../ai/AiChatTabContent';
 import AddCustomerTransactionModal from '../customers/AddCustomerTransactionModal';
 import CustomerDetailsModal from '../customers/CustomerDetailsModal'; 
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -53,7 +52,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const activeTab = searchParams.get('tab') as TabKey || (currentUserPermissions?.canViewOverview ? 'overview' : (currentUserPermissions?.canViewItems ? 'items' : 'ai-chat'));
+  const activeTab = searchParams.get('tab') as TabKey || (currentUserPermissions?.canViewOverview ? 'overview' : (currentUserPermissions?.canViewItems ? 'items' : 'sales'));
 
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -1021,11 +1020,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
         onMarkNotificationAsRead={handleMarkNotificationAsRead}
         onMarkAllAsRead={handleMarkAllAsRead}
       />
-      <main className={cn(
-          "md:container md:mx-auto md:p-6",
-          activeTab === 'ai-chat' ? 'h-[calc(100vh-64px)] p-0' : 'p-4',
-          "max-w-screen-2xl"
-        )}>
+      <main className="md:container md:mx-auto md:p-6 p-4 max-w-screen-2xl">
         {noAccessibleTabs && isMounted && (
              <Alert variant="destructive" className="mt-6">
                 <AlertCircle className="h-4 w-4" />
@@ -1104,14 +1099,6 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
                 canEditCustomers={currentUserPermissions.canEditCustomers}
                 canDeleteCustomers={currentUserPermissions.canDeleteCustomers}
               />
-            </TabsContent>
-          )}
-           {currentUserPermissions.canUseAiChat && (
-            <TabsContent value="ai-chat" className="mt-0 h-full">
-                <AiChatTabContent 
-                    activeStore={activeStore} 
-                    currentUserRole={currentUserRole}
-                />
             </TabsContent>
           )}
         </Tabs>
