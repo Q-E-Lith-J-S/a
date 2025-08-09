@@ -92,6 +92,7 @@ export interface Order {
   isSecondarySale?: boolean;
   // This is the price the PRIMARY client sells to the FINAL buyer.
   primaryClientSalePriceToSecondary?: number;
+  secondarySaleDiscount?: number; // Discount from primary client to secondary client
 
   // Deprecated fields, kept for compatibility, replaced by finalBuyer...
   secondaryClientId?: string;
@@ -116,6 +117,7 @@ export interface OrderEditFormData {
   
   isSecondarySale?: boolean;
   primaryClientSalePriceToSecondary?: number;
+  secondarySaleDiscount?: number;
 }
 
 export type TabKey = 'overview' | 'items' | 'inventory' | 'sales' | 'customers'; 

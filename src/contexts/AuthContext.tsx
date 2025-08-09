@@ -14,8 +14,7 @@ import {
   signOut 
 } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp, collection, query, where, getDocs, orderBy, addDoc, Timestamp, updateDoc, arrayUnion, getDoc, deleteDoc, writeBatch, arrayRemove, deleteField, runTransaction } from 'firebase/firestore';
-// Temporarily removing storage imports to fix build issue
-// import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import type { Store, StoreMemberPermissions, UserRole, Customer, CustomerFormData, TabKey, ApiKey } from '@/types';
 
@@ -616,10 +615,23 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   };
 
   const uploadImage = async (file: File, storeId: string): Promise<string> => {
-    toast({ title: "ميزة معطلة مؤقتًا", description: "تم تعطيل رفع الصور مؤقتًا لحل مشكلة في التجميع.", variant: "default" });
-    console.warn("Image upload is temporarily disabled.");
-    // Return a placeholder or throw an error
-    return "https://placehold.co/600x400.png?text=Image+Upload+Disabled";
+    try {
+      if (!user) throw new Error("User not authenticated.");
+      const filePath = `stores/${storeId}/images/${Date.now()}_${file.name}`;
+      const storageRef = ref(storage, filePath);
+      await uploadBytes(storageRef, file);
+      const downloadURL = await getDownloadURL(storageRef);
+      return downloadURL;
+    } catch (error) {
+      console.error("Error uploading image:", error);
+      toast({
+        title: "🔴 فشل رفع الصورة!",
+        description: `حدث خطأ أثناء رفع الصورة. الخطأ: ${(error as Error).message}`,
+        variant: "destructive",
+        duration: 15000
+      });
+      throw error;
+    }
   };
 
 

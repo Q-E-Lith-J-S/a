@@ -51,6 +51,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
   // Secondary Sale State
   const [isSecondarySale, setIsSecondarySale] = useState(false);
   const [primaryClientSalePriceToSecondaryInput, setPrimaryClientSalePriceToSecondaryInput] = useState('');
+  const [secondarySaleDiscountInput, setSecondarySaleDiscountInput] = useState('');
   const [calculatedPrimaryClientProfit, setCalculatedPrimaryClientProfit] = useState(0);
 
   const [notes, setNotes] = useState('');
@@ -79,6 +80,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     setIntermediaryClientPhoneInput('');
     setIsSecondarySale(false);
     setPrimaryClientSalePriceToSecondaryInput('');
+    setSecondarySaleDiscountInput('');
     setCalculatedPrimaryClientProfit(0);
     setNotes('');
     setDiscountAmountInput('');
@@ -106,6 +108,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
 
       setIsSecondarySale(order.isSecondarySale || false);
       setPrimaryClientSalePriceToSecondaryInput(order.primaryClientSalePriceToSecondary?.toString() || '');
+      setSecondarySaleDiscountInput(order.secondarySaleDiscount?.toString() || '');
 
       setNotes(order.notes || '');
       setDiscountAmountInput(order.discountAmount?.toString() || '');
@@ -146,15 +149,17 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
     if (saleChannel === 'client' && isSecondarySale) {
       const storeSalePriceToPrimaryClient = parseFloat(manualTotalSalePriceInput || '0');
       const primaryClientSaleToSecondaryClient = parseFloat(primaryClientSalePriceToSecondaryInput || '0');
+      const secondaryDiscount = parseFloat(secondarySaleDiscountInput || '0');
+      
       if (!isNaN(storeSalePriceToPrimaryClient) && !isNaN(primaryClientSaleToSecondaryClient)) {
-        setCalculatedPrimaryClientProfit(primaryClientSaleToSecondaryClient - storeSalePriceToPrimaryClient);
+        setCalculatedPrimaryClientProfit(primaryClientSaleToSecondaryClient - storeSalePriceToPrimaryClient - secondaryDiscount);
       } else {
         setCalculatedPrimaryClientProfit(0);
       }
     } else {
       setCalculatedPrimaryClientProfit(0);
     }
-  }, [saleChannel, isSecondarySale, manualTotalSalePriceInput, primaryClientSalePriceToSecondaryInput]);
+  }, [saleChannel, isSecondarySale, manualTotalSalePriceInput, primaryClientSalePriceToSecondaryInput, secondarySaleDiscountInput]);
 
 
   const handleAddProductToOrderEdit = (itemId: string) => {
@@ -315,6 +320,13 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
             const parsedSecondaryPrice = parseFloat(primaryClientSalePriceToSecondaryInput);
             if (!primaryClientSalePriceToSecondaryInput || isNaN(parsedSecondaryPrice)) { toast({ title: "خطأ", description: "سعر بيع العميل الأول للثاني مطلوب وهو رقمي.", variant: "destructive" }); return; }
             formData.primaryClientSalePriceToSecondary = parsedSecondaryPrice;
+
+            const parsedSecondaryDiscount = parseFloat(secondarySaleDiscountInput || '0');
+            if (!isNaN(parsedSecondaryDiscount) && parsedSecondaryDiscount > 0) {
+                formData.secondarySaleDiscount = parsedSecondaryDiscount;
+            } else {
+                formData.secondarySaleDiscount = undefined;
+            }
         }
     }
 
@@ -445,6 +457,7 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                         <div className="p-3 mt-2 border rounded-md bg-blue-50 space-y-2">
                            <h4 className="text-md font-semibold text-blue-700">تفاصيل العميل الثاني:</h4>
                           <div><Label htmlFor="edit-primaryClientSalePriceToSecondaryInputForm">سعر بيع العميل الأول للثاني <span className="text-red-500">*</span></Label><Input id="edit-primaryClientSalePriceToSecondaryInputForm" type="number" value={primaryClientSalePriceToSecondaryInput} onChange={(e) => setPrimaryClientSalePriceToSecondaryInput(e.target.value)} required={isSecondarySale} min="0"/></div>
+                          <div><Label htmlFor="edit-secondarySaleDiscountInput">خصم العميل الأول للثاني (اختياري)</Label><Input id="edit-secondarySaleDiscountInput" type="number" value={secondarySaleDiscountInput} onChange={(e) => setSecondarySaleDiscountInput(e.target.value)} min="0"/></div>
                           <div className="font-semibold text-blue-700">ربح العميل الأول المتوقع: {calculatedPrimaryClientProfit.toLocaleString()} د.ع</div>
                         </div>
                     )}
@@ -539,11 +552,10 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                 <Label htmlFor="edit-discountAmount">الخصم (اختياري)</Label>
                 <Input 
                 id="edit-discountAmount" 
-                type="number" 
+                type="text" 
                 value={discountAmountInput} 
                 onChange={(e) => setDiscountAmountInput(e.target.value)} 
                 placeholder="أدخل قيمة الخصم"
-                min="0"
                 className="mt-1"
                 />
             </div>
@@ -554,11 +566,10 @@ export default function EditOrderModal({ order, isOpen, onClose, onEditOrder, in
                 </Label>
                 <Input 
                     id="edit-manualTotalSalePriceInput" 
-                    type="number" 
+                    type="text" 
                     value={manualTotalSalePriceInput} 
                     onChange={(e) => setManualTotalSalePriceInput(e.target.value)} 
                     placeholder="يمكنك تغيير السعر النهائي هنا إذا أردت"
-                    min="0"
                     className="mt-1"
                 />
             </div>

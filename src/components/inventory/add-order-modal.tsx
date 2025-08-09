@@ -72,6 +72,7 @@ export default function AddOrderModal({
   const [finalBuyerPhone, setFinalBuyerPhone] = useState('');
   const [finalBuyerAddress, setFinalBuyerAddress] = useState('');
   const [primaryClientSalePriceToSecondaryInput, setPrimaryClientSalePriceToSecondaryInput] = useState('');
+  const [secondarySaleDiscountInput, setSecondarySaleDiscountInput] = useState('');
   const [calculatedPrimaryClientProfit, setCalculatedPrimaryClientProfit] = useState(0);
 
   // Combobox states
@@ -91,6 +92,7 @@ export default function AddOrderModal({
         saleChannel, discount, manualTotalSalePrice, notes,
         isSecondarySale, finalBuyerName, finalBuyerPhone, finalBuyerAddress,
         primaryClientSalePriceToSecondaryInput,
+        secondarySaleDiscountInput,
     };
     persistentSelectedProducts = selectedProducts;
   }, [
@@ -98,7 +100,7 @@ export default function AddOrderModal({
       selectedClientId, 
       saleChannel, discount, manualTotalSalePrice, notes,
       isSecondarySale, finalBuyerName, finalBuyerPhone, finalBuyerAddress,
-      primaryClientSalePriceToSecondaryInput, selectedProducts
+      primaryClientSalePriceToSecondaryInput, selectedProducts, secondarySaleDiscountInput
   ]);
 
   const restoreState = () => {
@@ -115,6 +117,7 @@ export default function AddOrderModal({
     setFinalBuyerPhone(persistentFormData.finalBuyerPhone || '');
     setFinalBuyerAddress(persistentFormData.finalBuyerAddress || '');
     setPrimaryClientSalePriceToSecondaryInput(persistentFormData.primaryClientSalePriceToSecondaryInput || '');
+    setSecondarySaleDiscountInput(persistentFormData.secondarySaleDiscountInput || '');
   };
 
   const resetAllState = useCallback(() => {
@@ -180,12 +183,13 @@ export default function AddOrderModal({
     if (saleChannel === 'client' && isSecondarySale) {
       const storeSalePriceToPrimaryClient = parseFloat(manualTotalSalePrice || '0');
       const primaryClientSaleToSecondaryClient = parseFloat(primaryClientSalePriceToSecondaryInput || '0');
+      const secondaryDiscount = parseFloat(secondarySaleDiscountInput || '0');
 
       if (!isNaN(storeSalePriceToPrimaryClient) && !isNaN(primaryClientSaleToSecondaryClient)) {
-        setCalculatedPrimaryClientProfit(primaryClientSaleToSecondaryClient - storeSalePriceToPrimaryClient);
+        setCalculatedPrimaryClientProfit(primaryClientSaleToSecondaryClient - storeSalePriceToPrimaryClient - secondaryDiscount);
       } else { setCalculatedPrimaryClientProfit(0); }
     } else { setCalculatedPrimaryClientProfit(0); }
-  }, [saleChannel, isSecondarySale, manualTotalSalePrice, primaryClientSalePriceToSecondaryInput]);
+  }, [saleChannel, isSecondarySale, manualTotalSalePrice, primaryClientSalePriceToSecondaryInput, secondarySaleDiscountInput]);
 
   const handleAddCustomProductToOrder = () => {
     if (!customProductName.trim() || !customProductPurchasePrice || !customProductSalePrice || !customProductQuantity) {
@@ -280,6 +284,10 @@ export default function AddOrderModal({
       orderPayload.recipientPhone = recipientPhone.trim() || undefined;
       if (isSecondarySale) {
         orderPayload.primaryClientSalePriceToSecondary = parseFloat(primaryClientSalePriceToSecondaryInput);
+        const secondaryDiscount = parseFloat(secondarySaleDiscountInput || '0');
+        if (secondaryDiscount > 0) {
+            orderPayload.secondarySaleDiscount = secondaryDiscount;
+        }
       }
     }
     
@@ -373,6 +381,7 @@ export default function AddOrderModal({
                 <div><Label htmlFor="secondaryClientPhoneInputForm">هاتف المستلم النهائي</Label><Input id="secondaryClientPhoneInputForm" type="tel" value={finalBuyerPhone} onChange={(e) => { setFinalBuyerPhone(e.target.value); }}/></div>
                 <div><Label htmlFor="secondaryClientAddressInputForm">عنوان المستلم النهائي</Label><Textarea id="secondaryClientAddressInputForm" value={finalBuyerAddress} onChange={(e) => { setFinalBuyerAddress(e.target.value); }}/></div>
                 <div><Label htmlFor="primaryClientSalePriceToSecondaryInputForm">سعر بيع العميل الأول للثاني <span className="text-red-500">*</span></Label><Input id="primaryClientSalePriceToSecondaryInputForm" type="number" value={primaryClientSalePriceToSecondaryInput} onChange={(e) => setPrimaryClientSalePriceToSecondaryInput(e.target.value)} required={isSecondarySale} min="0"/></div>
+                <div><Label htmlFor="secondarySaleDiscountInputForm">خصم العميل الأول للثاني (اختياري)</Label><Input id="secondarySaleDiscountInputForm" type="number" value={secondarySaleDiscountInput} onChange={(e) => setSecondarySaleDiscountInput(e.target.value)} min="0"/></div>
                 <div className="font-semibold text-blue-700">ربح العميل الأول المتوقع: {calculatedPrimaryClientProfit.toLocaleString()} د.ع</div>
               </div>
           )}

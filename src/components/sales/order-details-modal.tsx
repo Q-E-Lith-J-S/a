@@ -50,7 +50,7 @@ export default function OrderDetailsModal({ order, isOpen, onClose, currentUserR
 
   let clientProfit: number | null = null;
   if (order.isSecondarySale && typeof order.primaryClientSalePriceToSecondary === 'number') {
-    clientProfit = order.primaryClientSalePriceToSecondary - order.totalSalePrice;
+    clientProfit = order.primaryClientSalePriceToSecondary - order.totalSalePrice - (order.secondarySaleDiscount || 0);
   }
   
   const canSeeStoreProfit = currentUserRole !== 'client';
@@ -87,6 +87,9 @@ export default function OrderDetailsModal({ order, isOpen, onClose, currentUserR
                  <div className="mt-4 p-4 border-t border-blue-200 bg-blue-50 rounded-lg space-y-2">
                     <h4 className="text-md font-bold text-blue-700">تفاصيل البيع للعميل الثاني:</h4>
                     <p><strong>سعر بيع العميل الأول للثاني:</strong> {(order.primaryClientSalePriceToSecondary || 0).toLocaleString()} د.ع</p>
+                    {order.secondarySaleDiscount && order.secondarySaleDiscount > 0 && (
+                        <p><strong>الخصم المقدم من العميل الأول:</strong> {order.secondarySaleDiscount.toLocaleString()} د.ع</p>
+                    )}
                     {clientProfit !== null && (
                         <p className="font-semibold text-blue-700">ربح العميل الأول من هذه العملية: <span className={clientProfit >= 0 ? 'text-green-700' : 'text-red-700'}>{clientProfit.toLocaleString()} د.ع</span></p>
                     )}
