@@ -38,9 +38,9 @@ import {
   limit
 } from 'firebase/firestore';
 import { AlertCircle, ArrowUp } from 'lucide-react';
-import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
-import { Button } from '../ui/button';
+import { Button } from '@/components/ui/button';
 
 interface MainDashboardProps {
   activeStore: Store; 
@@ -543,7 +543,8 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             if (orderData.recipientPhone?.trim()) finalOrderDataForFirestore.recipientPhone = orderData.recipientPhone.trim();
             finalOrderDataForFirestore.isSecondarySale = orderData.isSecondarySale || false; 
             if (orderData.isSecondarySale) {
-                if(typeof orderData.primaryClientSalePriceToSecondary === 'number') finalOrderDataForFirestore.primaryClientSalePriceToSecondary = orderData.primaryClientSalePriceToSecondary; 
+                if(typeof orderData.primaryClientSalePriceToSecondary === 'number') finalOrderDataForFirestore.primaryClientSalePriceToSecondary = orderData.primaryClientSalePriceToSecondary;
+                if(typeof orderData.secondarySaleDiscount === 'number' && orderData.secondarySaleDiscount > 0) finalOrderDataForFirestore.secondarySaleDiscount = orderData.secondarySaleDiscount;
             }
         } else {
             finalOrderDataForFirestore.isSecondarySale = false;
@@ -729,8 +730,10 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             orderUpdatePayload.isSecondarySale = formData.isSecondarySale || false;
             if (formData.isSecondarySale) {
                 orderUpdatePayload.primaryClientSalePriceToSecondary = typeof formData.primaryClientSalePriceToSecondary === 'number' ? formData.primaryClientSalePriceToSecondary : deleteField();
+                orderUpdatePayload.secondarySaleDiscount = typeof formData.secondarySaleDiscount === 'number' && formData.secondarySaleDiscount > 0 ? formData.secondarySaleDiscount : deleteField();
             } else {
                 orderUpdatePayload.primaryClientSalePriceToSecondary = deleteField(); 
+                orderUpdatePayload.secondarySaleDiscount = deleteField();
             }
         } else { 
             orderUpdatePayload.selectedCustomerId = deleteField(); 
@@ -738,6 +741,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
             orderUpdatePayload.recipientPhone = deleteField();
             orderUpdatePayload.isSecondarySale = false; 
             orderUpdatePayload.primaryClientSalePriceToSecondary = deleteField(); 
+            orderUpdatePayload.secondarySaleDiscount = deleteField();
         }
         
         transaction.update(orderRef, orderUpdatePayload);
