@@ -4,14 +4,14 @@
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import type { Item, Order, OrderStatus, OrderDivisionStatus, ItemFormData, ItemPatchData, OrderEditFormData, Store, Customer, CustomerFormData, CustomerPatchData, StoreMemberPermissions, CustomerTransaction, CustomerTransactionFormData, OrderItem, UserRole, TabKey, Notification } from '@/types';
-import DashboardHeader from './dashboard-header';
-import OverviewTabContent from './OverviewTabContent'; 
-import ItemsTabContent from '../items/items-tab-content';
-import InventoryTabContent from '../inventory/inventory-tab-content';
-import SalesTabContent from '../sales/sales-tab-content';
-import CustomersTabContent from '../customers/CustomersTabContent';
-import AddCustomerTransactionModal from '../customers/AddCustomerTransactionModal';
-import CustomerDetailsModal from '../customers/CustomerDetailsModal'; 
+import DashboardHeader from '@/components/dashboard/dashboard-header';
+import OverviewTabContent from '@/components/dashboard/OverviewTabContent'; 
+import ItemsTabContent from '@/components/items/items-tab-content';
+import InventoryTabContent from '@/components/inventory/inventory-tab-content';
+import SalesTabContent from '@/components/sales/sales-tab-content';
+import CustomersTabContent from '@/components/customers/CustomersTabContent';
+import AddCustomerTransactionModal from '@/components/customers/AddCustomerTransactionModal';
+import CustomerDetailsModal from '@/components/customers/CustomerDetailsModal'; 
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext'; 
@@ -1055,7 +1055,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
                 onDeleteItem={handleDeleteItem}
                 canAddItem={currentUserPermissions.canAddItems}
                 canEditItems={currentUserPermissions.canEditItems}
-                canDeleteItems={currentUserPermissions.canDeleteItems}
+                canDeleteItem={currentUserPermissions.canDeleteItems}
               />
             </TabsContent>
           )}
@@ -1143,3 +1143,5 @@ export default function MainDashboard(props: MainDashboardProps) {
     </Suspense>
   )
 }
+
+    
