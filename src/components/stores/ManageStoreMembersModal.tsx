@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -201,6 +200,7 @@ const getBasePermissionsForRole = (role: UserRole, isOwner: boolean = false): St
   switch (role) {
     case 'admin':
       return {
+        ...allFalse,
         canViewOverview: true, canViewItems: true, canViewInventory: true, canViewSales: true, canViewCustomersTab: true,
         canAddItems: true, canEditItems: true, canDeleteItems: true, canSeePurchasePrices: true,
         canAddCustomers: true, canEditCustomers: true, canDeleteCustomers: true, 

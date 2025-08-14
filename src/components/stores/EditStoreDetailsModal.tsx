@@ -59,7 +59,7 @@ export default function EditStoreDetailsModal({ isOpen, onClose, store, onSave }
 
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>تعديل تفاصيل المتجر</DialogTitle>

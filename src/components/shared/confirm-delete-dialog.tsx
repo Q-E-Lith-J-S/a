@@ -1,4 +1,3 @@
-
 'use client';
 
 import type React from 'react';
@@ -32,7 +31,7 @@ export default function ConfirmDeleteDialog({
   confirmButtonText = "حذف" // Default to "حذف"
 }: ConfirmDeleteDialogProps) {
   return (
-    <AlertDialog open={isOpen} onOpenChange={onClose} dir="rtl">
+    <AlertDialog open={isOpen} onOpenChange={onClose}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
