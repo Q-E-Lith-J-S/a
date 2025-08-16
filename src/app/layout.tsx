@@ -1,13 +1,10 @@
 
+'use client';
+
 import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider } from '@/contexts/AuthContext'; // Added
-
-export const metadata: Metadata = {
-  title: 'دفتر الأستاذ - لوحة التحكم',
-  description: 'تطبيق داش بورد لإدارة العناصر والمخزون والمبيعات والعملاء',
-};
 
 export default function RootLayout({
   children,

@@ -1055,7 +1055,7 @@ function MainDashboardComponent({ activeStore }: MainDashboardProps) {
                 onDeleteItem={handleDeleteItem}
                 canAddItem={currentUserPermissions.canAddItems}
                 canEditItems={currentUserPermissions.canEditItems}
-                canDeleteItem={currentUserPermissions.canDeleteItems}
+                canDeleteItems={currentUserPermissions.canDeleteItems}
               />
             </TabsContent>
           )}
@@ -1143,5 +1143,3 @@ export default function MainDashboard(props: MainDashboardProps) {
     </Suspense>
   )
 }
-
-    
